@@ -681,6 +681,8 @@ export const TOOL_REGISTRY: AigcToolConfig[] = [
     buildComfyWorkflow: (input) => buildOutfitChangeLocalWorkflow(input),
     fields: [
       { key: "personImages", label: "待换装图片", type: "images", required: true, maxCount: 30, description: "支持批量；最多 3 路同时生成，多出的自动排队" },
+      // @图3 模特图：与批量参考图 personImages 完全独立的单图槽位
+      { key: "modelImage", label: "模特图", type: "image", required: false, description: "可选：要替换进参考图的模特形象（@图3）" },
       { key: "topImage", label: "上衣", type: "image", required: false, description: "上衣参考图" },
       { key: "bottomImage", label: "下装", type: "image", required: false, description: "下装参考图" },
       { key: "detailImage", label: "补充服装细节图", type: "image", required: false, description: "可选：单件上/下装的细节特写" },

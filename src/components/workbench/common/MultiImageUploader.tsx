@@ -29,6 +29,10 @@ interface MultiImageUploaderProps {
   examples?: string[]
   /** 缩略图左上角序号角标：传入起始序号，第 i 张显示 startIndex+i（用于提示词 @图N 引用） */
   badgeStartIndex?: number
+  /** 所有缩略图显示同一个编号（批量参考图：每张都作为同一张 @图N 分别建任务） */
+  badgeConstant?: number
+  /** 多图时的说明文案 */
+  hint?: string
 }
 
 const REORDER_MIME = "application/x-workbench-slot-index"
@@ -36,7 +40,7 @@ const REORDER_MIME = "application/x-workbench-slot-index"
 export function MultiImageUploader({
   label, items, maxCount = 10, onChange, onUpload, onPickLibrary,
   libraryLabel = "素材库",
-  uploading, onClearAll, examples, badgeStartIndex,
+  uploading, onClearAll, examples, badgeStartIndex, badgeConstant, hint,
 }: MultiImageUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [fileDragOver, setFileDragOver] = useState(false)
@@ -306,9 +310,9 @@ export function MultiImageUploader({
                       onError={() => healPreview(idx)}
                     />
                     <div className="pointer-events-none absolute inset-0 bg-foreground/0 transition-colors duration-200 group-hover:bg-foreground/10" />
-                    {badgeStartIndex != null ? (
+                    {badgeConstant != null || badgeStartIndex != null ? (
                       <span className="pointer-events-none absolute left-1 top-1 z-[1] flex h-5 w-5 items-center justify-center rounded-full bg-[#8C8C8C] text-[11px] font-semibold leading-none text-white shadow">
-                        {badgeStartIndex + idx}
+                        {badgeConstant ?? (badgeStartIndex ?? 1) + idx}
                       </span>
                     ) : (
                       <div className="pointer-events-none absolute left-1 top-1 z-[1] flex items-center gap-0.5 rounded-md bg-foreground/75 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-background opacity-0 shadow-sm backdrop-blur-[2px] transition-opacity duration-200 group-hover:opacity-100">
@@ -377,7 +381,7 @@ export function MultiImageUploader({
             </div>
             {items.length > 1 && (
               <p className="mt-2 px-0.5 text-[11px] text-muted-foreground">
-                拖动缩略图可调整顺序；提示词里的 @图片编号会自动跟着变
+                {hint ?? "拖动缩略图可调整顺序；提示词里的 @图片编号会自动跟着变"}
               </p>
             )}
           </div>

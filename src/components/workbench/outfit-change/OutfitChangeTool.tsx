@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Info, CalendarDays, ListChecks } from "lucide-react"
 import {
   Select,
@@ -7,7 +7,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { PromptTemplateEditor, OUTFIT_PROMPT_TEMPLATE } from "./PromptTemplateEditor"
+import { PromptTemplateEditor, buildOutfitPrompt } from "./PromptTemplateEditor"
 import { BatchResultPanel } from "./BatchResultPanel"
 import {
   calcOutfitBatchPlan,
@@ -26,14 +26,15 @@ interface Props {
   p: WorkbenchProps
 }
 
-type PickTarget = "top" | "bottom" | "detail" | "topDetail" | "bottomDetail" | "person"
+type PickTarget = "top" | "bottom" | "detail" | "topDetail" | "bottomDetail" | "model" | "ref"
 
-const SLOT_BY_TARGET: Record<Exclude<PickTarget, "person">, string> = {
+const SLOT_BY_TARGET: Record<Exclude<PickTarget, "ref">, string> = {
   top: "topImage",
   bottom: "bottomImage",
   detail: "detailImage",
   topDetail: "topDetailImage",
   bottomDetail: "bottomDetailImage",
+  model: "modelImage",
 }
 
 type OutfitMethod = "top" | "bottom" | "multi"
@@ -81,14 +82,6 @@ export function OutfitChangeTool({ p }: Props) {
     }
   }, [method, scalars.modelVariant, setScalar])
 
-  // 首次进入且提示词为空时，自动填入带 @图N 引用的模板（用户清除后不再反复填充）
-  const promptSeededRef = useState(false)
-  useEffect(() => {
-    if (promptSeededRef[0]) return
-    promptSeededRef[1](true)
-    if (!String(scalars.prompt ?? "").trim()) setScalar("prompt", OUTFIT_PROMPT_TEMPLATE)
-  }, [scalars.prompt, setScalar])
-
   const goToHistory = () =>
     window.dispatchEvent(new CustomEvent("switch-tool", { detail: { tool: "history", filter: "outfit-change" } }))
 
@@ -112,7 +105,7 @@ export function OutfitChangeTool({ p }: Props) {
     [method],
   )
 
-  const onPickFile = (target: Exclude<PickTarget, "person">, f: File | null) => {
+  const onPickFile = (target: Exclude<PickTarget, "ref">, f: File | null) => {
     handleSlotChange(SLOT_BY_TARGET[target], f)
   }
 
@@ -125,22 +118,42 @@ export function OutfitChangeTool({ p }: Props) {
     void addMultiSlotFiles("personImages", files)
   }
 
-  // 「选择模特」= 人物图第 1 张；「选择参考图」管理全部人物图。
-  // 两者共用 personImages，避免底层工作流出现无对应槽位的死图。
-  const modelItem = personItems[0] || null
-  const onModelChange = (f: File | null) => {
-    if (!f) {
-      setMultiSlotItems("personImages", personItems.slice(1))
-      return
-    }
-    const item: SlotItem = {
-      id: `model-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      previewUrl: URL.createObjectURL(f),
-      file: f,
-      status: "done",
-    }
-    setMultiSlotItems("personImages", [item, ...personItems.slice(1)])
+  // 三个上传位彻底独立：参考图 personImages（批量）/ 服装图 topImage / 模特图 modelImage。
+  // 模特图不再占用参考图列表第 1 张，因此不会改变批量任务数与价格。
+  const topSlot = getSlot("topImage")
+  const detailSlot = getSlot("detailImage")
+  const modelSlot = getSlot("modelImage")
+  const hasReference = personItems.length > 0
+  const hasGarment = Boolean(topSlot?.previewUrl)
+  const hasModel = Boolean(modelSlot?.previewUrl)
+  const autoPrompt = buildOutfitPrompt({ hasReference, hasGarment, hasModel })
+  const availableRefs: number[] = []
+  if (hasReference) availableRefs.push(1)
+  if (hasGarment) availableRefs.push(2)
+  if (hasModel) availableRefs.push(3)
+
+  // 提示词随上传状态生成；用户手动编辑 / 清除后不再被自动覆盖，直到点「重新生成」。
+  const promptLockedRef = useRef(false)
+  useEffect(() => {
+    if (promptLockedRef.current) return
+    if (String(scalars.prompt ?? "") === autoPrompt) return
+    setScalar("prompt", autoPrompt)
+  }, [autoPrompt, scalars.prompt, setScalar])
+
+  const onPromptUserChange = (v: string) => {
+    promptLockedRef.current = true
+    setScalar("prompt", v)
   }
+  const onPromptClear = () => {
+    promptLockedRef.current = true
+    setScalar("prompt", "")
+  }
+  const onPromptRegenerate = () => {
+    promptLockedRef.current = false
+    setScalar("prompt", autoPrompt)
+  }
+
+  const onModelChange = (f: File | null) => handleSlotChange("modelImage", f)
 
   const setMethod = (next: OutfitMethod) => {
     if (next === "multi") {
@@ -155,9 +168,6 @@ export function OutfitChangeTool({ p }: Props) {
     if (next === "top") handleSlotChange("bottomImage", null)
     else handleSlotChange("topImage", null)
   }
-
-  const topSlot = getSlot("topImage")
-  const detailSlot = getSlot("detailImage")
 
   return (
     <div className="flex min-h-[calc(100vh-4rem)] flex-col bg-[#FAFAF7]">
@@ -210,9 +220,9 @@ export function OutfitChangeTool({ p }: Props) {
                     label="模特图"
                     compact
                     badge={3}
-                    value={modelItem?.previewUrl ?? null}
+                    value={modelSlot?.previewUrl ?? null}
                     onChange={onModelChange}
-                    onPickLibrary={() => setPicker({ open: true, kind: "asset", category: "person", target: "person" })}
+                    onPickLibrary={() => setPicker({ open: true, kind: "asset", category: "person", target: "model" })}
                   />
                 </div>
               </div>
@@ -245,11 +255,12 @@ export function OutfitChangeTool({ p }: Props) {
                 label=""
                 items={personItems}
                 maxCount={OUTFIT_MAX_REFERENCE_IMAGES}
-                badgeStartIndex={1}
+                badgeConstant={1}
+                hint="多张参考图会分别创建批量任务；每张都作为 @图1 使用，上传张数决定任务数与费用。"
                 onChange={onPersonChange}
                 onUpload={onPersonUpload}
                 onClearAll={() => onPersonChange([])}
-                onPickLibrary={() => setPicker({ open: true, kind: "generated", category: null, target: "person" })}
+                onPickLibrary={() => setPicker({ open: true, kind: "generated", category: null, target: "ref" })}
                 libraryLabel="历史记录"
               />
               <div className="mt-2 flex items-center justify-between">
@@ -273,7 +284,10 @@ export function OutfitChangeTool({ p }: Props) {
           <div className="space-y-2 border-t border-[#ECEBE4] bg-white p-3">
             <PromptTemplateEditor
               value={String(scalars.prompt ?? "")}
-              onChange={(v) => setScalar("prompt", v)}
+              onChange={onPromptUserChange}
+              onClear={onPromptClear}
+              onRegenerate={onPromptRegenerate}
+              availableRefs={availableRefs}
             />
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="flex items-center gap-0.5 text-[11px] text-muted-foreground">
@@ -395,7 +409,7 @@ export function OutfitChangeTool({ p }: Props) {
           category={picker.category || undefined}
           onClose={() => setPicker({ open: false, kind: "asset", category: null, target: null })}
           onPick={(file) => {
-            if (picker.target === "person") {
+            if (picker.target === "ref") {
               void addMultiSlotFiles("personImages", [file])
             } else if (picker.target) {
               onPickFile(picker.target, file)

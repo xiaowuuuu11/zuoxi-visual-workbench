@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from "react"
-import { ImageIcon, ZoomIn, Pencil, Trash2, X, ImageOff } from "lucide-react"
+import { ImageIcon, ZoomIn, Pencil, Trash2, X, ImageOff, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { listAssets, listUserLibraryAssets, isUserLibraryAsset, assetObjectUrl, type AssetCategory, type AssetRecord } from "@/lib/assetStore"
 import { DrawingCanvas } from "./DrawingCanvas"
@@ -140,7 +140,7 @@ export function AssetPickerDialog({
 
 /** 单图虚线上传框：固定 1:1，图在框内自适应（object-contain） */
 export function DropUploadBox({
-  label, hint, value, onChange, onPickLibrary, libraryLabel = "或从素材库导入",
+  label, hint, value, onChange, onPickLibrary, libraryLabel = "或从素材库导入", compact = false,
 }: {
   label: string
   hint?: string
@@ -148,6 +148,8 @@ export function DropUploadBox({
   onChange: (f: File | null) => void
   onPickLibrary?: () => void
   libraryLabel?: string
+  /** 紧凑模式：参考格调大师的「+ 上传框」小卡片，不显示长说明文字 */
+  compact?: boolean
   /** @deprecated 已统一为 1:1，保留仅为兼容旧调用 */
   height?: number
 }) {
@@ -168,15 +170,16 @@ export function DropUploadBox({
   }
 
   // 默认铺满父级：放进双列网格时与邻格同大；单独一行时由外层 half-width 容器收窄
-  const shellClass =
-    "w-full rounded-2xl bg-muted/30 p-2.5 shadow-[inset_0_1px_2px_rgba(0,0,0,0.03)] sm:p-3"
+  const shellClass = compact
+    ? "w-full"
+    : "w-full rounded-2xl bg-muted/30 p-2.5 shadow-[inset_0_1px_2px_rgba(0,0,0,0.03)] sm:p-3"
 
   if (value) {
     return (
       <>
         {limitGate.dialog}
         <div className={shellClass}>
-          <div className="group relative aspect-square w-full overflow-hidden rounded-xl border border-border bg-card">
+          <div className={cn("group relative aspect-square w-full overflow-hidden rounded-xl border border-border bg-card", compact && "rounded-lg")}>
             <img
               src={value}
               alt={label}
@@ -184,17 +187,17 @@ export function DropUploadBox({
               className="absolute inset-0 h-full w-full cursor-pointer object-contain p-1"
               onClick={() => inputRef.current?.click()}
             />
-            <div className="absolute right-2 top-2 flex gap-1 transition-opacity">
+            <div className={cn("absolute right-2 top-2 flex gap-1 transition-opacity", compact && "right-1 top-1 gap-0.5")}>
               <button type="button" onClick={() => setLightbox(true)} title="预览大图"
-                className="flex h-8 w-8 items-center justify-center rounded-md bg-background/90 text-foreground shadow hover:bg-background">
+                className={cn("flex h-8 w-8 items-center justify-center rounded-md bg-background/90 text-foreground shadow hover:bg-background", compact && "h-6 w-6")}>
                 <ZoomIn className="h-4 w-4" />
               </button>
               <button type="button" onClick={() => setEditing(true)} title="画板编辑"
-                className="flex h-8 w-8 items-center justify-center rounded-md bg-background/90 text-foreground shadow hover:bg-background">
+                className={cn("flex h-8 w-8 items-center justify-center rounded-md bg-background/90 text-foreground shadow hover:bg-background", compact && "h-6 w-6")}>
                 <Pencil className="h-4 w-4" />
               </button>
               <button type="button" onClick={() => onChange(null)} title="删除"
-                className="flex h-8 w-8 items-center justify-center rounded-md bg-background/90 text-destructive shadow hover:bg-destructive hover:text-destructive-foreground">
+                className={cn("flex h-8 w-8 items-center justify-center rounded-md bg-background/90 text-destructive shadow hover:bg-destructive hover:text-destructive-foreground", compact && "h-6 w-6")}>
                 <Trash2 className="h-4 w-4" />
               </button>
             </div>
@@ -245,19 +248,29 @@ export function DropUploadBox({
           className={cn(
             "flex aspect-square w-full cursor-pointer flex-col items-stretch justify-center gap-2 rounded-xl border border-dashed px-3 transition-all",
             dragOver ? "border-primary bg-primary/5" : "border-border/50 bg-card/40 hover:border-primary/40 hover:bg-primary/[0.03]",
+            compact && "gap-1 rounded-lg bg-white px-1",
           )}
           style={{ textAlign: "center" }}
         >
-          <div className="mx-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted/60 text-muted-foreground/80 sm:h-12 sm:w-12">
-            <ImageIcon className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.6} />
+          <div className={cn(
+            "mx-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted/60 text-muted-foreground/80 sm:h-12 sm:w-12",
+            compact && "h-7 w-7 bg-transparent text-primary sm:h-8 sm:w-8",
+          )}>
+            {compact ? <Plus className="h-5 w-5" strokeWidth={1.8} /> : <ImageIcon className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.6} />}
           </div>
-          <div className="text-center text-xs font-normal text-foreground">点击或拖拽上传图片</div>
-          {hint && (
-            <div className="px-1 text-center text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              {hint}
-            </div>
+          {compact ? (
+            <div className="truncate text-center text-[11px] font-medium text-foreground">{label}</div>
+          ) : (
+            <>
+              <div className="text-center text-xs font-normal text-foreground">点击或拖拽上传图片</div>
+              {hint && (
+                <div className="px-1 text-center text-[11px] leading-snug text-muted-foreground sm:text-xs">
+                  {hint}
+                </div>
+              )}
+            </>
           )}
-          {onPickLibrary && (
+          {onPickLibrary && !compact && (
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onPickLibrary() }}

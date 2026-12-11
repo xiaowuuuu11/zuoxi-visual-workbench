@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Sparkles, Trash2, Copy, Check, Undo2, ChevronsUpDown } from "lucide-react"
-import { Label } from "@/components/ui/label"
-import { Button } from "@/components/ui/button"
+import { Trash2, Copy, Check, Undo2, Plus, ArrowUp, PanelLeftOpen, ChevronsUpDown } from "lucide-react"
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
@@ -17,8 +15,6 @@ import {
 import { MultiImageUploader, type SlotItem } from "@/components/workbench/common/MultiImageUploader"
 import { ResultPanel } from "@/components/workbench/product-shoot/ResultPanel"
 import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTool"
-import { ToolParamsHeader } from "@/components/workbench/common/ToolGuide"
-import { StickyParamsPanel } from "@/components/workbench/common/StickyParamsPanel"
 import {
   PromptMentionInput,
   remapPromptMentionsByIds,
@@ -2142,10 +2138,10 @@ export function FreeformGenTool({ p }: Props) {
       }
       const prev = await previewAigcPrice(modelSlug, body, priceAbort.signal)
       if (priceAbort.signal.aborted) return
-      setUnitPriceText(formatUnitPrice(prev) || "官网价格暂不可获取")
+      setUnitPriceText(formatUnitPrice(prev) || "")
     } catch {
       if (priceAbort.signal.aborted) return
-      setUnitPriceText("官网价格暂不可获取")
+      setUnitPriceText("")
     }
   }, [
     isExternalChannel,
@@ -2168,20 +2164,6 @@ export function FreeformGenTool({ p }: Props) {
     return () => window.clearTimeout(t)
   }, [refreshPrice])
 
-  const totalPriceLabel = useMemo(() => {
-    if (!unitPriceText) return ""
-    if (countNum <= 1) return unitPriceText
-    const m = unitPriceText.match(/([\d.]+)/)
-    if (m) {
-      const unit = Number.parseFloat(m[1])
-      if (Number.isFinite(unit)) {
-        const total = (unit * countNum).toFixed(2)
-        const symbol = unitPriceText.trim().startsWith("¥") ? "¥" : ""
-        return `${unitPriceText} · 共 ${countNum} 张约 ${symbol}${total}`
-      }
-    }
-    return `${unitPriceText} · ${countNum} 张`
-  }, [unitPriceText, countNum])
 
   type FreeformRunOverride = {
     presetTaskId?: string
@@ -2941,7 +2923,7 @@ export function FreeformGenTool({ p }: Props) {
   ])
 
   const handleGenerate = () => {
-    const price = totalPriceLabel || unitPriceText || "按实际用量扣费"
+    const price = unitPriceText || "按实际用量扣费"
     cost.runWithCostConfirm(() => {
       // 云端并发：每次直接开跑，不进本地串行队列
       void runGenerate()
@@ -2999,6 +2981,19 @@ export function FreeformGenTool({ p }: Props) {
     },
   } as WorkbenchProps
 
+  // 左侧历史创作栏：收起/展开与「新建对话」（只清当前创作输入与结果，不动历史记录）
+  const [historyCollapsed, setHistoryCollapsed] = useState(false)
+  const handleNewConversation = () => {
+    setItems([])
+    setPromptText("")
+    updatePromptMentionIds([])
+    setResultUrl(null)
+    setResultOutputs([])
+    setErrorMsg(null)
+    setJobDisplayStatus("")
+    markPreviewTask(null)
+  }
+
   const goToHistory = () =>
     window.dispatchEvent(new CustomEvent("switch-tool", {
       detail: { tool: "history", filter: TOOL_KEY },
@@ -3022,239 +3017,242 @@ export function FreeformGenTool({ p }: Props) {
   }))
 
   return (
-    <div className="flex items-stretch gap-5">
-      <div className="w-[75px] shrink-0">
-        <RecentTasks
-          p={p}
-          filterToolKey={TOOL_KEY}
-          // API 并发：只认本工具 runningFfIds；显式 runningTaskId=null，禁止吃到外景/棚拍的本地 running
-          runningTaskId={null}
-          runningTaskIds={runningFfIds}
-          allowMultiRunning
-          onDeleteTask={(id) => p.deleteHistoryItem?.(id)}
-          onViewAll={goToHistory}
-        />
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <StickyParamsPanel
-          header={<ToolParamsHeader toolKey={TOOL_KEY} title="一句话改图" className="mb-0" />}
-          footer={
-            <div className="flex flex-col gap-2">
-              <Button
-                type="button"
-                disabled={!canGen}
-                onClick={handleGenerate}
-                className={cn(
-                  "h-12 w-full gap-2 rounded-xl bg-primary text-base font-bold text-primary-foreground shadow-[0_6px_20px_hsl(var(--primary)/0.45)]",
-                  "hover:brightness-105 focus-visible:shadow-[var(--focus-ring)]",
-                  !canGen && "opacity-60",
-                )}
-              >
-                <>
-                  <Sparkles className="h-4 w-4" />
-                  立即生成
-                </>
-              </Button>
-              {(unitPriceText || isExternalChannel) && (
-                <p className="text-center text-xs text-muted-foreground">
-                  {totalPriceLabel || unitPriceText || (isExternalChannel ? "按渠道实际扣费" : "")}
-                </p>
-              )}
-            </div>
-          }
-        >
-          <div className="space-y-5">
-            <div className="space-y-2">
-              <Label className="text-sm font-semibold text-foreground">参考图</Label>
-              <MultiImageUploader
-                label=""
-                items={items}
-                maxCount={maxImages}
-                onChange={handleItemsChange}
-                onUpload={onUpload}
-                onClearAll={handleClearAll}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between px-0.5">
-                <Label className="text-sm font-semibold text-foreground">
-                  提示词 <span className="text-destructive">*</span>
-                </Label>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={!canUndoPrompt}
-                    onClick={() => undoPromptRef.current?.()}
-                    className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-primary disabled:pointer-events-none disabled:opacity-40"
-                    title="撤回上一步修改（Ctrl/Cmd+Z）"
-                  >
-                    <Undo2 className="h-3 w-3" /> 撤回
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!String(prompt || "").trim()}
-                    onClick={() => void handleCopyPrompt()}
-                    className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-primary disabled:pointer-events-none disabled:opacity-40"
-                    title="复制提示词（保留 @图片1、@图片2 引用）"
-                  >
-                    {promptCopied ? <Check className="h-3 w-3 text-primary" /> : <Copy className="h-3 w-3" />}
-                    {promptCopied ? "已复制" : "复制"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!String(prompt || "").trim()}
-                    onClick={() => clearPromptRef.current?.()}
-                    className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-destructive disabled:pointer-events-none disabled:opacity-40"
-                    title="清空提示词"
-                  >
-                    <Trash2 className="h-3 w-3" /> 清空
-                  </button>
-                </div>
-              </div>
-              <PromptMentionInput
-                value={prompt}
-                onChange={setPromptText}
-                items={items}
-                mentionIds={promptMentionIds}
-                onMentionIdsChange={updatePromptMentionIds}
-                disabled={false}
-                registerClear={registerPromptClear}
-                registerUndo={registerPromptUndo}
-                onCanUndoChange={setCanUndoPrompt}
-                placeholder="描述画面… 输入 @ 可引用上方参考图，例如「把 @图片1 换成红色」"
-              />
-            </div>
-
-{/* 第一行：API 渠道 + 模型 */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-muted-foreground">API 渠道</Label>
-                <Select value={channelId} onValueChange={setChannelId}>
-                  <SelectTrigger className="h-10 w-full rounded-xl border-border bg-muted/30 text-sm">
-                    <SelectValue placeholder="选择渠道" />
-                  </SelectTrigger>
-                  <SelectContent className="min-w-[10rem]">
-                    {channelOptions.map((c) => (
-                      <SelectItem key={c.id} value={c.id} disabled={c.id !== RH_CHANNEL_ID && !c.ready}>
-                        {c.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-muted-foreground">模型</Label>
-                {isExternalChannel ? (
-                  <SearchableSelect
-                    value={externalModelId || undefined}
-                    onChange={setExternalModelId}
-                    disabled={!externalModels.length}
-                    placeholder={externalModels.length ? "选择或搜索模型" : "请到 API 设置勾选要展示的模型"}
-                    searchPlaceholder="输入模型名搜索…"
-                    emptyText="没有匹配的模型"
-                    options={externalModels.map((m) => ({
-                      value: m.value,
-                      label: m.label,
-                      keywords: `${m.value} ${m.label}`,
-                    }))}
-                  />
-                ) : (
-                  <SearchableSelect
-                    value={modelFamily}
-                    onChange={(v) => setModelFamily(v as ModelFamily)}
-                    disabled={rhModelsLoading || !rhModels.length}
-                    placeholder={rhModelsLoading ? "正在加载 RunningHub AI 模型…" : "选择或搜索模型"}
-                    searchPlaceholder="输入模型名搜索…"
-                    emptyText={rhModelsError || "没有可用的 image-to-image 模型"}
-                    options={rhModels.map((model) => ({
-                      value: model.id,
-                      label: model.displayName,
-                      secondary: `${model.edition === "stable" ? "稳定版" : model.edition === "economy" ? "经济版" : model.edition === "preview" ? "预览版" : "标准版"} · ${model.fullId}`,
-                      fullId: model.fullId,
-                      group: model.edition === "stable" ? "稳定版" : model.edition === "economy" ? "经济版" : model.edition === "preview" ? "预览版" : "标准版",
-                      keywords: `${model.fullId} ${model.displayName} ${model.edition}`,
-                    }))}
-                  />
-                )}
-              </div>
-            </div>
-
-            {/* 第二行：分辨率 / 比例 / 张数 */}
-            <div
-              className={cn(
-                "grid grid-cols-2 gap-3",
-                (() => {
-                  const showRes = isExternalChannel || modelDef.supportsResolution
-                  const showRatio = isExternalChannel || modelDef.showRatio !== false
-                  const n = 1 + (showRes ? 1 : 0) + (showRatio ? 1 : 0)
-                  return n >= 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"
-                })(),
-              )}
+    <div className="flex min-h-[calc(100vh-4rem)] flex-col bg-[#FAFAF7]">
+      <div className="flex min-h-0 flex-1 items-stretch">
+        {/* ============ 左：历史创作 ============ */}
+        <div className={cn(
+          "flex shrink-0 flex-col border-r border-[#ECEBE4] bg-white transition-all",
+          historyCollapsed ? "w-[56px]" : "w-[220px]",
+        )}>
+          {historyCollapsed ? (
+            <button
+              type="button"
+              title="展开历史创作"
+              onClick={() => setHistoryCollapsed(false)}
+              className="m-3 flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5E4DC] text-muted-foreground hover:border-[#B98A3E] hover:text-[#B98A3E]"
             >
-              {(isExternalChannel || modelDef.supportsResolution) && (
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">
-                    {modelDef.sizeMode === "midjourney"
-                      ? "开启原生2K"
-                      : modelDef.sizeMode === "qwenSize"
-                        ? "清晰度"
-                        : "分辨率"}
-                  </Label>
-                  <Select value={resolution} onValueChange={setRes}>
-                    <SelectTrigger className="h-10 rounded-xl border-border bg-muted/30 text-sm">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(!isExternalChannel && modelDef.resolutions ? modelDef.resolutions : RES_OPTIONS).map((o) => (
-                        <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+              <PanelLeftOpen className="h-4 w-4" />
+            </button>
+          ) : (
+            <>
+              <div className="flex items-start justify-between px-3 py-3">
+                <div>
+                  <div className="text-[9px] font-semibold tracking-[0.18em] text-muted-foreground">CREATION HISTORY</div>
+                  <div className="mt-1 text-[13px] font-semibold text-foreground">历史创作</div>
                 </div>
-              )}
-
-              {(isExternalChannel || modelDef.showRatio !== false) && (
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">比例</Label>
-                  <Select value={aspectRatio} onValueChange={setRatio}>
-                    <SelectTrigger className="h-10 rounded-xl border-border bg-muted/30 text-sm">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ratioOptions.map((o) => (
-                        <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-muted-foreground">生成张数</Label>
-                <Select value={imageCount} onValueChange={setImageCount}>
-                  <SelectTrigger className="h-10 rounded-xl border-border bg-muted/30 text-sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {COUNT_OPTIONS.map((o) => (
-                      <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <button
+                  type="button"
+                  onClick={() => setHistoryCollapsed(true)}
+                  className="rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted"
+                >
+                  收起
+                </button>
               </div>
+              <div className="px-3 pb-3">
+                <button
+                  type="button"
+                  onClick={handleNewConversation}
+                  className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[#E5E4DC] bg-white text-[12px] font-medium text-foreground/80 transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
+                >
+                  <Plus className="h-3.5 w-3.5" /> 新建对话
+                </button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto border-t border-[#F0EFE8]">
+                <RecentTasks
+                  p={p}
+                  filterToolKey={TOOL_KEY}
+                  runningTaskId={null}
+                  runningTaskIds={runningFfIds}
+                  allowMultiRunning
+                  onDeleteTask={(id) => p.deleteHistoryItem?.(id)}
+                  onViewAll={goToHistory}
+                />
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* ============ 中：创作输入卡片 + 结果 ============ */}
+        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+          <div className="mx-auto w-full max-w-[900px] px-6 py-10">
+            <h1 className="mb-7 text-center text-[26px] font-light tracking-wide text-foreground/75">
+              你，和我一起创作
+            </h1>
+
+            <div className="rounded-2xl border border-[#ECEBE4] bg-white p-4 shadow-[0_10px_36px_rgba(60,50,30,0.07)]">
+              {/* 左上参考图小方块 + 右侧提示词输入 */}
+              <div className="flex items-start gap-3">
+                <div className="shrink-0">
+                  <MultiImageUploader
+                    label=""
+                    items={items}
+                    maxCount={maxImages}
+                    composer
+                    badgeStartIndex={1}
+                    onChange={handleItemsChange}
+                    onUpload={onUpload}
+                    onClearAll={handleClearAll}
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <PromptMentionInput
+                    value={prompt}
+                    onChange={setPromptText}
+                    items={items}
+                    mentionIds={promptMentionIds}
+                    onMentionIdsChange={updatePromptMentionIds}
+                    disabled={false}
+                    registerClear={registerPromptClear}
+                    registerUndo={registerPromptUndo}
+                    onCanUndoChange={setCanUndoPrompt}
+                    placeholder="上传参考图片、输入文字或 @ 主体，描述你的图片创作要求。"
+                  />
+                  <div className="mt-1 flex items-center justify-end gap-3">
+                    <button
+                      type="button"
+                      disabled={!canUndoPrompt}
+                      onClick={() => undoPromptRef.current?.()}
+                      title="撤回上一步修改（Ctrl/Cmd+Z）"
+                      className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-primary disabled:pointer-events-none disabled:opacity-40"
+                    >
+                      <Undo2 className="h-3 w-3" /> 撤回
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!String(prompt || "").trim()}
+                      onClick={() => void handleCopyPrompt()}
+                      title="复制提示词（保留 @图片1、@图片2 引用）"
+                      className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-primary disabled:pointer-events-none disabled:opacity-40"
+                    >
+                      {promptCopied ? <Check className="h-3 w-3 text-primary" /> : <Copy className="h-3 w-3" />}
+                      {promptCopied ? "已复制" : "复制"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!String(prompt || "").trim()}
+                      onClick={() => clearPromptRef.current?.()}
+                      title="清空提示词"
+                      className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-destructive disabled:pointer-events-none disabled:opacity-40"
+                    >
+                      <Trash2 className="h-3 w-3" /> 清空
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* 底部一排下拉 + 右下圆形发送 */}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#F2F1EA] pt-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Select value={channelId} onValueChange={setChannelId}>
+                    <SelectTrigger
+                      title={`当前渠道：${channelOptions.find((c) => c.id === channelId)?.label || ""}`}
+                      className="h-8 w-auto rounded-full border-[#E5E4DC] bg-[#FBF9F2] px-3 text-[11px]"
+                    >
+                      <span className="text-foreground/75">图片生成</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {channelOptions.map((c) => (
+                        <SelectItem key={c.id} value={c.id} disabled={c.id !== RH_CHANNEL_ID && !c.ready}>
+                          {c.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+
+                  <div className="w-[196px]">
+                    {isExternalChannel ? (
+                      <SearchableSelect
+                        value={externalModelId || undefined}
+                        onChange={setExternalModelId}
+                        disabled={!externalModels.length}
+                        placeholder={externalModels.length ? "选择或搜索模型" : "请到 API 设置勾选要展示的模型"}
+                        searchPlaceholder="输入模型名搜索…"
+                        emptyText="没有匹配的模型"
+                        options={externalModels.map((m) => ({
+                          value: m.value,
+                          label: m.label,
+                          keywords: `${m.value} ${m.label}`,
+                        }))}
+                      />
+                    ) : (
+                      <SearchableSelect
+                        value={modelFamily}
+                        onChange={(v) => setModelFamily(v as ModelFamily)}
+                        disabled={rhModelsLoading || !rhModels.length}
+                        placeholder={rhModelsLoading ? "正在加载模型…" : "选择或搜索模型"}
+                        searchPlaceholder="输入模型名搜索…"
+                        emptyText={rhModelsError || "没有可用的 image-to-image 模型"}
+                        options={rhModels.map((model) => ({
+                          value: model.id,
+                          label: model.displayName,
+                          secondary: `${model.edition === "stable" ? "稳定版" : model.edition === "economy" ? "经济版" : model.edition === "preview" ? "预览版" : "标准版"} · ${model.fullId}`,
+                          fullId: model.fullId,
+                          group: model.edition === "stable" ? "稳定版" : model.edition === "economy" ? "经济版" : model.edition === "preview" ? "预览版" : "标准版",
+                          keywords: `${model.fullId} ${model.displayName} ${model.edition}`,
+                        }))}
+                      />
+                    )}
+                  </div>
+
+                  {(isExternalChannel || modelDef.supportsResolution) && (
+                    <Select value={resolution} onValueChange={setRes}>
+                      <SelectTrigger className="h-8 w-auto rounded-full border-[#E5E4DC] bg-[#FBF9F2] px-3 text-[11px]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(!isExternalChannel && modelDef.resolutions ? modelDef.resolutions : RES_OPTIONS).map((o) => (
+                          <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+
+                  {(isExternalChannel || modelDef.showRatio !== false) && (
+                    <Select value={aspectRatio} onValueChange={setRatio}>
+                      <SelectTrigger className="h-8 w-auto rounded-full border-[#E5E4DC] bg-[#FBF9F2] px-3 text-[11px]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ratioOptions.map((o) => (
+                          <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+
+                  <Select value={imageCount} onValueChange={setImageCount}>
+                    <SelectTrigger className="h-8 w-auto rounded-full border-[#E5E4DC] bg-[#FBF9F2] px-3 text-[11px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {COUNT_OPTIONS.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={!canGen}
+                  onClick={handleGenerate}
+                  title="开始生成"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#B98A3E] text-white shadow-sm transition-colors hover:bg-[#A6792F] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <ArrowUp className="h-4 w-4" />
+                </button>
+              </div>
+              <p className="mt-2 text-right text-[10px] text-muted-foreground">
+                {unitPriceText
+                  ? `${unitPriceText} · 以实际 API 调用结算`
+                  : "费用按实际 API 调用结算"}
+              </p>
             </div>
 
-
+            <div className="mt-6 rounded-2xl border border-[#ECEBE4] bg-white p-4 shadow-sm">
+              <ResultPanel p={resultProps} />
             </div>
-        </StickyParamsPanel>
-      </div>
-
-      <div className="flex min-h-0 min-w-0 flex-[2] flex-col">
-        <div className="min-h-0 flex-1 overflow-hidden rounded-2xl bg-card p-5 shadow-md">
-          <ResultPanel p={resultProps} />
+          </div>
         </div>
       </div>
 

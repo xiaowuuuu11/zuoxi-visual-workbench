@@ -13,8 +13,8 @@ import {
   calcOutfitBatchPlan,
   OUTFIT_MAX_REFERENCE_IMAGES,
   OUTFIT_PER_IMAGE_OPTIONS,
-  OUTFIT_UNIT_PRICE,
 } from "@/config/outfitBatch"
+import { formatPriceLabel, useDynamicPrice } from "@/lib/dynamicPrice"
 import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTool"
 import { DropUploadBox, AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
 import { MultiImageUploader, type SlotItem } from "@/components/workbench/common/MultiImageUploader"
@@ -113,6 +113,18 @@ export function OutfitChangeTool({ p }: Props) {
   // 批量规则：参考图 N 张 = N 个任务；总出图 = N × 每张出图张数；价格按总张数叠加
   const batchPlan = calcOutfitBatchPlan(personItems.length, scalars.outfitCount)
   const isLocalRuntime = (p.effectiveRuntimeMode || p.runtimeMode) === "local"
+  // 价格只认后台 / 实际调用 API 的报价：前端不做任何乘法、不内置单价
+  const dynamicPrice = useDynamicPrice(
+    batchPlan.refCount > 0
+      ? {
+          toolKey: "outfit-change",
+          imageCount: batchPlan.totalImages,
+          model: String(scalars.outfitModel ?? "seedream5.5"),
+          runtimeMode: isLocalRuntime ? "local" : "cloud",
+        }
+      : null,
+  )
+  const priceLabel = formatPriceLabel(dynamicPrice.text)
   const onPersonChange = (items: SlotItem[]) => setMultiSlotItems("personImages", items)
   const onPersonUpload = (files: File[]) => {
     void addMultiSlotFiles("personImages", files)
@@ -179,8 +191,8 @@ export function OutfitChangeTool({ p }: Props) {
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
               {batchPlan.refCount > 0
-                ? `已上传 ${batchPlan.refCount} 张参考图 → ${batchPlan.refCount} 个批量任务，每张出 ${batchPlan.perImage} 张，共生成 ${batchPlan.totalImages} 张。`
-                : "可上传多张参考图：每张参考图分别创建一个批量任务，上传越多，任务与费用按张叠加。"}
+                ? `已上传 ${batchPlan.refCount} 张参考图，将分别创建批量任务，每张出 ${batchPlan.perImage} 张。`
+                : "可上传多张参考图：每张参考图分别创建一个批量任务。"}
             </span>
           </div>
 
@@ -256,7 +268,7 @@ export function OutfitChangeTool({ p }: Props) {
                 items={personItems}
                 maxCount={OUTFIT_MAX_REFERENCE_IMAGES}
                 badgeConstant={1}
-                hint="多张参考图会分别创建批量任务；每张都作为 @图1 使用，上传张数决定任务数与费用。"
+                hint="多张参考图会分别创建批量任务；每张都作为 @图1 使用。"
                 onChange={onPersonChange}
                 onUpload={onPersonUpload}
                 onClearAll={() => onPersonChange([])}
@@ -333,21 +345,13 @@ export function OutfitChangeTool({ p }: Props) {
               </Select>
             </div>
 
-            {/* 批量与费用：参考图张数 × 每张出图张数 = 总张数，价格按总张数叠加 */}
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-[#EDE9DA] bg-[#FFFDF6] px-2.5 py-1.5 text-[11px]">
-              <span className="text-foreground/70">
-                参考图 <b className="tabular-nums text-foreground">{batchPlan.refCount}</b> 张
-                <span className="mx-1 text-muted-foreground">×</span>
-                每张 <b className="tabular-nums text-foreground">{batchPlan.perImage}</b> 张
-                <span className="mx-1 text-muted-foreground">=</span>
-                共 <b className="tabular-nums text-[#B98A3E]">{batchPlan.totalImages}</b> 张
-              </span>
-              <span className="shrink-0 font-semibold tabular-nums text-[#B98A3E]">
-                合计 ¥{batchPlan.totalPrice}
-              </span>
-            </div>
+            {/* 费用：只显示后台实时报价，无报价源时不显示任何金额 */}
             <p className="text-[10px] leading-snug text-muted-foreground">
-              按 {OUTFIT_UNIT_PRICE} 元/张预估 · {isLocalRuntime ? "本机生成不扣费" : "云端以 RunningHub 实际扣费为准"}
+              {isLocalRuntime
+                ? "本机生成不计费"
+                : priceLabel
+                  ? "价格由后台实时报价，以实际 API 调用结算"
+                  : "费用按实际 API 调用结算"}
             </p>
             <button
               type="button"
@@ -357,9 +361,11 @@ export function OutfitChangeTool({ p }: Props) {
             >
               <Wand2 className="h-4 w-4" />
               开始生成
-              <span className="ml-1 rounded bg-white/20 px-1.5 py-0.5 text-[11px] font-medium tabular-nums">
-                ¥{batchPlan.totalPrice}
-              </span>
+              {priceLabel && (
+                <span className="ml-1 rounded bg-white/20 px-1.5 py-0.5 text-[11px] font-medium tabular-nums">
+                  {priceLabel}
+                </span>
+              )}
             </button>
           </div>
         </div>

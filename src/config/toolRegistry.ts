@@ -593,6 +593,8 @@ export const TOOL_REGISTRY: AigcToolConfig[] = [
     fields: [
       { key: "poseBgImages", label: "待换脸图片", type: "images", required: true, maxCount: 30, description: "支持批量；最多 3 路同时生成，多出的自动排队" },
       { key: "personImage", label: "人物形象参考图", type: "image", required: true, description: "提供要替换的人脸主图" },
+      // 背景参考图：与待换脸批量图 / 人物形象图完全独立的单图槽位（@背景参考）
+      { key: "backgroundImage", label: "背景参考图", type: "image", required: false, description: "可选：单张背景参考图" },
       { key: "personAngleImage1", label: "其他角度人物参考图 1", type: "image", required: false, description: "可选：补充侧脸、半侧脸或其他角度" },
       { key: "personAngleImage2", label: "其他角度人物参考图 2", type: "image", required: false, description: "可选：补充侧脸、半侧脸或其他角度" },
       { key: "personAngleImage3", label: "其他角度人物参考图 3", type: "image", required: false, description: "可选：补充侧脸、半侧脸或其他角度" },

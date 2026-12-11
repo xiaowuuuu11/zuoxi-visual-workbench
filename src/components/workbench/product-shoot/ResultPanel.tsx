@@ -1057,7 +1057,7 @@ export function ResultPanel({ p }: Props) {
           </div>
           <p className="text-sm font-medium text-foreground">还没有生成结果</p>
           <p className="max-w-xs text-xs text-muted-foreground">
-            上传参考图后，点左栏「开始生成」，AI 成片会显示在这里
+            上传参考图后，点击「开始生成」，AI 成片会显示在这里
           </p>
         </div>
       )}

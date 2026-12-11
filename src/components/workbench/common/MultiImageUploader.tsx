@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { ImagePlus, X, UploadCloud, Trash2, FolderOpen, Pencil, ZoomIn, GripVertical } from "lucide-react"
+import { ImagePlus, X, UploadCloud, Trash2, FolderOpen, Pencil, ZoomIn, GripVertical, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { DrawingCanvas } from "./DrawingCanvas"
@@ -33,6 +33,8 @@ interface MultiImageUploaderProps {
   badgeConstant?: number
   /** 多图时的说明文案 */
   hint?: string
+  /** 输入卡片式紧凑变体：小方块缩略图 + 末尾「+」上传块，保留预览/画板编辑/删除 */
+  composer?: boolean
 }
 
 const REORDER_MIME = "application/x-workbench-slot-index"
@@ -40,7 +42,7 @@ const REORDER_MIME = "application/x-workbench-slot-index"
 export function MultiImageUploader({
   label, items, maxCount = 10, onChange, onUpload, onPickLibrary,
   libraryLabel = "素材库",
-  uploading, onClearAll, examples, badgeStartIndex, badgeConstant, hint,
+  uploading, onClearAll, examples, badgeStartIndex, badgeConstant, hint, composer,
 }: MultiImageUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [fileDragOver, setFileDragOver] = useState(false)
@@ -143,6 +145,101 @@ export function MultiImageUploader({
   const endReorder = () => {
     setDragFromIdx(null)
     setDragOverIdx(null)
+  }
+
+  // 输入卡片内的紧凑模式：一排小方块缩略图 + 末尾「+」上传块。
+  // 与大上传器共用同一套文件处理、压缩门禁、画板编辑与灯箱预览，功能不打折。
+  if (composer) {
+    return (
+      <>
+        {limitGate.dialog}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {items.map((it, idx) => (
+            <div
+              key={it.id}
+              className="group relative h-[68px] w-[68px] shrink-0 overflow-hidden rounded-xl border border-border/60 bg-muted/30 shadow-sm"
+            >
+              <img
+                src={it.previewUrl}
+                alt={`图片${idx + 1}`}
+                onError={() => healPreview(idx)}
+                className="h-full w-full object-cover"
+              />
+              <span className="pointer-events-none absolute left-1 top-1 z-[1] flex h-4 w-4 items-center justify-center rounded-full bg-[#8C8C8C] text-[10px] font-semibold leading-none text-white shadow">
+                {badgeConstant ?? (badgeStartIndex ?? 1) + idx}
+              </span>
+              <div className="absolute right-0.5 top-0.5 z-[2] flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                <button
+                  type="button"
+                  aria-label="预览"
+                  onClick={() => setPreviewIdx(idx)}
+                  className="flex h-5 w-5 items-center justify-center rounded-full bg-foreground/80 text-background shadow hover:bg-foreground"
+                >
+                  <ZoomIn className="h-2.5 w-2.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="编辑"
+                  onClick={() => setEditingIdx(idx)}
+                  className="flex h-5 w-5 items-center justify-center rounded-full bg-foreground/80 text-background shadow hover:bg-foreground"
+                >
+                  <Pencil className="h-2.5 w-2.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="删除"
+                  onClick={() => removeAt(idx)}
+                  className="flex h-5 w-5 items-center justify-center rounded-full bg-foreground/80 text-background shadow hover:bg-destructive"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+          ))}
+          {items.length < maxCount && (
+            <button
+              type="button"
+              title="上传参考图"
+              onClick={() => inputRef.current?.click()}
+              className="flex h-[68px] w-[68px] shrink-0 flex-col items-center justify-center rounded-xl border border-dashed border-[#DCD3BC] bg-[#FBF7EC] text-[#B98A3E] transition-colors hover:border-[#B98A3E] hover:bg-[#F6EFDD]"
+            >
+              <Plus className="h-5 w-5" strokeWidth={1.8} />
+              <span className="mt-0.5 text-[10px] font-medium">参考图</span>
+            </button>
+          )}
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            accept="image/png,image/jpeg,image/webp"
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files) addFiles(e.target.files)
+              e.target.value = ""
+            }}
+          />
+        </div>
+        {previewIdx !== null && items[previewIdx] && (
+          <ImageLightbox
+            images={items.map((i) => i.previewUrl)}
+            index={previewIdx}
+            open
+            onClose={() => setPreviewIdx(null)}
+          />
+        )}
+        {editingIdx !== null && items[editingIdx] && (
+          <DrawingCanvas
+            imageUrl={items[editingIdx].previewUrl}
+            title="编辑参考图"
+            onCancel={() => setEditingIdx(null)}
+            onConfirm={(file) => {
+              replaceAt(editingIdx, file)
+              setEditingIdx(null)
+            }}
+          />
+        )}
+      </>
+    )
   }
 
   return (

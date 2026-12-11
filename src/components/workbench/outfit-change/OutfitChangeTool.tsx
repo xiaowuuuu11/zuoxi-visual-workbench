@@ -177,21 +177,6 @@ export function OutfitChangeTool({ p }: Props) {
                   <p className="text-[10px] leading-snug text-muted-foreground">
                     请确认上传的多张图片属于同一套服装
                   </p>
-                  <Select
-                    value={String(scalars.outfitCategory ?? "类型")}
-                    onValueChange={(v) => setScalar("outfitCategory", v)}
-                  >
-                    <SelectTrigger className="h-8 w-full rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px] text-foreground/70">
-                      <SelectValue placeholder="类型 | 性别 | 年龄" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="类型">类型 | 性别 | 年龄</SelectItem>
-                      <SelectItem value="上装">上装 · 女 · 成人</SelectItem>
-                      <SelectItem value="下装">下装 · 女 · 成人</SelectItem>
-                      <SelectItem value="连衣裙">连衣裙 · 女 · 成人</SelectItem>
-                      <SelectItem value="童装">童装 · 中性 · 儿童</SelectItem>
-                    </SelectContent>
-                  </Select>
                 </div>
               </div>
 
@@ -287,15 +272,16 @@ export function OutfitChangeTool({ p }: Props) {
                 免责声明 <Info className="h-3 w-3" />
               </span>
               <Select
-                value={String(scalars.outfitModel ?? "MG-Pro")}
+                value={["seedream5.5", "seedream5.0pro", "seedream5.0flash"].includes(String(scalars.outfitModel ?? "")) ? String(scalars.outfitModel) : "seedream5.5"}
                 onValueChange={(v) => setScalar("outfitModel", v)}
               >
                 <SelectTrigger className="h-8 w-auto rounded-lg border-[#E5E4DC] bg-[#F7F6F1] px-2 text-[11px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="MG-Pro">MG-Pro | 标准</SelectItem>
-                  <SelectItem value="MG">MG | 快速</SelectItem>
+                  <SelectItem value="seedream5.5">seedream5.5</SelectItem>
+                  <SelectItem value="seedream5.0pro">seedream5.0pro</SelectItem>
+                  <SelectItem value="seedream5.0flash">seedream5.0flash</SelectItem>
                 </SelectContent>
               </Select>
               <Select

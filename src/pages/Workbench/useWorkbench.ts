@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { getTool, TOOL_REGISTRY, type AigcToolConfig } from '@/config/toolRegistry'
+import { CREATIVE_BOARDS } from '@/config/creativeBoards'
 import type { SlotItem } from '@/components/workbench/common/MultiImageUploader'
 import { recordGenerated } from "@/components/workbench/dashboard/Dashboard"
 import {
@@ -253,7 +254,8 @@ async function buildSnapshotFromSlots(
   return snap
 }
 
-const DEFAULT_TOOL_KEY = TOOL_REGISTRY.find((t) => t.enabled)!.toolKey
+// 默认落到三大板块的第一个（自由换衣）；直接访问 /workbench 不再落到已隐藏的旧工具。
+const DEFAULT_TOOL_KEY = getTool(CREATIVE_BOARDS[0].toolKey)?.toolKey || TOOL_REGISTRY.find((t) => t.enabled)!.toolKey
 const ASSET_LIBRARY_KEY = 'asset-library'
 const HISTORY_KEY = 'history'
 const API_SETTINGS_KEY = 'api-settings'

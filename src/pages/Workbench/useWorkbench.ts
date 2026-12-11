@@ -90,6 +90,7 @@ import {
   PERSON_THREE_VIEW_CLOUD_WORKFLOW_ID,
 } from '@/config/personThreeViewLocalWorkflow'
 import { listFlatTo3dLocalSaveNodeIds } from '@/config/flatTo3dLocalWorkflow'
+import { parseOutfitPerImageCount } from '@/config/outfitBatch'
 
 
 function guessMime(name: string, fallback = 'image/png'): string {
@@ -5798,11 +5799,19 @@ export function useWorkbench() {
         }
         // 找多图字段（multi=true），没有就当单张提交
         const multiField = wfDef.fields.find((f) => f.multi)
-        const batchList: File[] = multiField ? (() => {
+        const sourceBatchList: File[] = multiField ? (() => {
           const key = multiField.fieldKey
           const arr = nextMulti[key] || []
           return arr.filter((i: SlotItem) => i?.file).map((i: SlotItem) => i.file as File)
         })() : []
+        // 换衣：每张参考图按「每张出图张数」重复提交，云端总出图 = 参考图数 × 每张张数。
+        // 只作用于 outfit-change，不改变高清 / 外景等其它工具的批量语义。
+        const outfitCloudPerImage = tool.toolKey === 'outfit-change'
+          ? parseOutfitPerImageCount(scalars.outfitCount)
+          : 1
+        const batchList: File[] = outfitCloudPerImage > 1
+          ? sourceBatchList.flatMap((f) => Array.from({ length: outfitCloudPerImage }, () => f))
+          : sourceBatchList
         // 批量单张失败后的瞬时重试次数（不含首次）；并发已满不计次数，会持续排队。
         const batchItemRetries = tool.toolKey === 'face-upscale' ? 3 : 2
         let uploadSeq = 0
@@ -6212,7 +6221,8 @@ export function useWorkbench() {
                 }
               }
             }
-            await Promise.all(Array.from({ length: batchList.length }, () => worker()))
+            // worker 数即并发上限；换衣多图 × 多张可能放大总任务数，锁在 8 避免瞬间打满云端并发
+            await Promise.all(Array.from({ length: Math.min(batchList.length, 8) }, () => worker()))
             finalImages.length = 0
             finalImages.push(...batchImages.filter((url): url is string => Boolean(url)))
             if (finalImages.length === 0) {
@@ -6479,8 +6489,14 @@ export function useWorkbench() {
       // 本地批量：高清/换脸/换装按张串行；结果区第1张生成中，其余排队中
       if (tool.toolKey === 'outfit-change') {
         const variant = resolveOutfitLocalVariant(scalars)
-        const personNames = (multiUploadedFilenames.personImages || []).filter(Boolean)
-        if (personNames.length === 0) throw new Error('请先上传待换装图片')
+        const sourcePersonNames = (multiUploadedFilenames.personImages || []).filter(Boolean)
+        if (sourcePersonNames.length === 0) throw new Error('请先上传待换装图片')
+        // 批量排产：每张参考图按「每张出图张数」重复提交（工作流每次随机 seed，产出不同成片）。
+        // 总任务数 = 参考图张数 × 每张出图张数，与界面上的张数 / 费用计算保持一致。
+        const outfitPerImageCount = parseOutfitPerImageCount(scalars.outfitCount)
+        const personNames = outfitPerImageCount > 1
+          ? sourcePersonNames.flatMap((name) => Array.from({ length: outfitPerImageCount }, () => name))
+          : sourcePersonNames
         if (variant === 'top' && !uploadedFilenames.topImage) throw new Error('请先上传上衣')
         if (variant === 'bottom' && !uploadedFilenames.bottomImage) throw new Error('请先上传下装')
         if (variant === 'multi') {

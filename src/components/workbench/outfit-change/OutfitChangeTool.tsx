@@ -9,6 +9,12 @@ import {
 } from "@/components/ui/select"
 import { PromptTemplateEditor, OUTFIT_PROMPT_TEMPLATE } from "./PromptTemplateEditor"
 import { BatchResultPanel } from "./BatchResultPanel"
+import {
+  calcOutfitBatchPlan,
+  OUTFIT_MAX_REFERENCE_IMAGES,
+  OUTFIT_PER_IMAGE_OPTIONS,
+  OUTFIT_UNIT_PRICE,
+} from "@/config/outfitBatch"
 import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTool"
 import { DropUploadBox, AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
 import { MultiImageUploader, type SlotItem } from "@/components/workbench/common/MultiImageUploader"
@@ -66,7 +72,8 @@ export function OutfitChangeTool({ p }: Props) {
     if (!scalars.singlePart) setScalar("singlePart", "top")
     if (!scalars.outfitResolution) setScalar("outfitResolution", "2k")
     if (!scalars.outfitAspectRatio) setScalar("outfitAspectRatio", "3:4")
-  }, [scalars.outfitMode, scalars.singlePart, scalars.outfitResolution, scalars.outfitAspectRatio, setScalar])
+    if (!scalars.outfitCount) setScalar("outfitCount", "1")
+  }, [scalars.outfitMode, scalars.singlePart, scalars.outfitResolution, scalars.outfitAspectRatio, scalars.outfitCount, setScalar])
 
   useEffect(() => {
     if (String(scalars.modelVariant ?? "") !== method) {
@@ -110,6 +117,9 @@ export function OutfitChangeTool({ p }: Props) {
   }
 
   const personItems: SlotItem[] = multiSlots.personImages || []
+  // 批量规则：参考图 N 张 = N 个任务；总出图 = N × 每张出图张数；价格按总张数叠加
+  const batchPlan = calcOutfitBatchPlan(personItems.length, scalars.outfitCount)
+  const isLocalRuntime = (p.effectiveRuntimeMode || p.runtimeMode) === "local"
   const onPersonChange = (items: SlotItem[]) => setMultiSlotItems("personImages", items)
   const onPersonUpload = (files: File[]) => {
     void addMultiSlotFiles("personImages", files)
@@ -157,7 +167,11 @@ export function OutfitChangeTool({ p }: Props) {
           {/* 顶部提示条 */}
           <div className="m-3 flex items-start gap-2 rounded-lg border border-[#F1E7C8] bg-[#FFFBF0] px-3 py-2 text-[12px] leading-relaxed text-[#8B7A3E]">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>可上传多张参考图：提交后，每张参考图将分别创建一个任务。</span>
+            <span>
+              {batchPlan.refCount > 0
+                ? `已上传 ${batchPlan.refCount} 张参考图 → ${batchPlan.refCount} 个批量任务，每张出 ${batchPlan.perImage} 张，共生成 ${batchPlan.totalImages} 张。`
+                : "可上传多张参考图：每张参考图分别创建一个批量任务，上传越多，任务与费用按张叠加。"}
+            </span>
           </div>
 
           <div className="flex-1 space-y-3 overflow-y-auto px-3 pb-4">
@@ -230,7 +244,7 @@ export function OutfitChangeTool({ p }: Props) {
               <MultiImageUploader
                 label=""
                 items={personItems}
-                maxCount={8}
+                maxCount={OUTFIT_MAX_REFERENCE_IMAGES}
                 badgeStartIndex={1}
                 onChange={onPersonChange}
                 onUpload={onPersonUpload}
@@ -249,7 +263,7 @@ export function OutfitChangeTool({ p }: Props) {
                   去除水印 <Info className="h-3 w-3" />
                 </label>
                 <span className="rounded-full bg-[#E9E8E1] px-2 py-0.5 text-[10px] tabular-nums text-muted-foreground">
-                  {personItems.length}/8
+                  {personItems.length}/{OUTFIT_MAX_REFERENCE_IMAGES}
                 </span>
               </div>
             </div>
@@ -298,22 +312,39 @@ export function OutfitChangeTool({ p }: Props) {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="1">1张</SelectItem>
-                  <SelectItem value="2">2张</SelectItem>
-                  <SelectItem value="4">4张</SelectItem>
+                  {OUTFIT_PER_IMAGE_OPTIONS.map((n) => (
+                    <SelectItem key={n} value={String(n)}>{n}张</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
+
+            {/* 批量与费用：参考图张数 × 每张出图张数 = 总张数，价格按总张数叠加 */}
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-[#EDE9DA] bg-[#FFFDF6] px-2.5 py-1.5 text-[11px]">
+              <span className="text-foreground/70">
+                参考图 <b className="tabular-nums text-foreground">{batchPlan.refCount}</b> 张
+                <span className="mx-1 text-muted-foreground">×</span>
+                每张 <b className="tabular-nums text-foreground">{batchPlan.perImage}</b> 张
+                <span className="mx-1 text-muted-foreground">=</span>
+                共 <b className="tabular-nums text-[#B98A3E]">{batchPlan.totalImages}</b> 张
+              </span>
+              <span className="shrink-0 font-semibold tabular-nums text-[#B98A3E]">
+                合计 ¥{batchPlan.totalPrice}
+              </span>
+            </div>
+            <p className="text-[10px] leading-snug text-muted-foreground">
+              按 {OUTFIT_UNIT_PRICE} 元/张预估 · {isLocalRuntime ? "本机生成不扣费" : "云端以 RunningHub 实际扣费为准"}
+            </p>
             <button
               type="button"
-              disabled={personItems.length === 0 || p.isGenerating || !p.canGenerate}
+              disabled={batchPlan.refCount === 0 || p.isGenerating || !p.canGenerate}
               onClick={() => p.handleGenerate?.()}
               className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#B98A3E] text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-[#A6792F] disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Wand2 className="h-4 w-4" />
               开始生成
-              <span className="ml-1 rounded bg-white/20 px-1.5 py-0.5 text-[11px] font-medium">
-                {p.priceText || "0.53"}
+              <span className="ml-1 rounded bg-white/20 px-1.5 py-0.5 text-[11px] font-medium tabular-nums">
+                ¥{batchPlan.totalPrice}
               </span>
             </button>
           </div>

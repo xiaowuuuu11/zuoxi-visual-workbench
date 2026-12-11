@@ -140,7 +140,7 @@ export function AssetPickerDialog({
 
 /** 单图虚线上传框：固定 1:1，图在框内自适应（object-contain） */
 export function DropUploadBox({
-  label, hint, value, onChange, onPickLibrary, libraryLabel = "或从素材库导入", compact = false,
+  label, hint, value, onChange, onPickLibrary, libraryLabel = "或从素材库导入", compact = false, badge,
 }: {
   label: string
   hint?: string
@@ -150,6 +150,8 @@ export function DropUploadBox({
   libraryLabel?: string
   /** 紧凑模式：参考格调大师的「+ 上传框」小卡片，不显示长说明文字 */
   compact?: boolean
+  /** 有图时在左上角显示的序号角标（如 "2" 代表 @图2） */
+  badge?: string | number
   /** @deprecated 已统一为 1:1，保留仅为兼容旧调用 */
   height?: number
 }) {
@@ -187,6 +189,11 @@ export function DropUploadBox({
               className="absolute inset-0 h-full w-full cursor-pointer object-contain p-1"
               onClick={() => inputRef.current?.click()}
             />
+            {badge != null && (
+              <span className="pointer-events-none absolute left-1 top-1 z-[1] flex h-5 w-5 items-center justify-center rounded-full bg-[#8C8C8C] text-[11px] font-semibold leading-none text-white shadow">
+                {badge}
+              </span>
+            )}
             <div className={cn("absolute right-2 top-2 flex gap-1 transition-opacity", compact && "right-1 top-1 gap-0.5")}>
               <button type="button" onClick={() => setLightbox(true)} title="预览大图"
                 className={cn("flex h-8 w-8 items-center justify-center rounded-md bg-background/90 text-foreground shadow hover:bg-background", compact && "h-6 w-6")}>

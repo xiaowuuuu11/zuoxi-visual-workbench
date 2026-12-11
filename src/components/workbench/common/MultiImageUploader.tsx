@@ -27,6 +27,8 @@ interface MultiImageUploaderProps {
   onClearAll?: () => void
   /** 提示示例（缩略图 URL 数组），上传区底部展示 */
   examples?: string[]
+  /** 缩略图左上角序号角标：传入起始序号，第 i 张显示 startIndex+i（用于提示词 @图N 引用） */
+  badgeStartIndex?: number
 }
 
 const REORDER_MIME = "application/x-workbench-slot-index"
@@ -34,7 +36,7 @@ const REORDER_MIME = "application/x-workbench-slot-index"
 export function MultiImageUploader({
   label, items, maxCount = 10, onChange, onUpload, onPickLibrary,
   libraryLabel = "素材库",
-  uploading, onClearAll, examples,
+  uploading, onClearAll, examples, badgeStartIndex,
 }: MultiImageUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [fileDragOver, setFileDragOver] = useState(false)
@@ -304,10 +306,16 @@ export function MultiImageUploader({
                       onError={() => healPreview(idx)}
                     />
                     <div className="pointer-events-none absolute inset-0 bg-foreground/0 transition-colors duration-200 group-hover:bg-foreground/10" />
-                    <div className="pointer-events-none absolute left-1 top-1 z-[1] flex items-center gap-0.5 rounded-md bg-foreground/75 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-background opacity-0 shadow-sm backdrop-blur-[2px] transition-opacity duration-200 group-hover:opacity-100">
-                      <GripVertical className="h-3 w-3 opacity-80" />
-                      图片{idx + 1}
-                    </div>
+                    {badgeStartIndex != null ? (
+                      <span className="pointer-events-none absolute left-1 top-1 z-[1] flex h-5 w-5 items-center justify-center rounded-full bg-[#8C8C8C] text-[11px] font-semibold leading-none text-white shadow">
+                        {badgeStartIndex + idx}
+                      </span>
+                    ) : (
+                      <div className="pointer-events-none absolute left-1 top-1 z-[1] flex items-center gap-0.5 rounded-md bg-foreground/75 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-background opacity-0 shadow-sm backdrop-blur-[2px] transition-opacity duration-200 group-hover:opacity-100">
+                        <GripVertical className="h-3 w-3 opacity-80" />
+                        图片{idx + 1}
+                      </div>
+                    )}
                     {it.status === "uploading" && (
                       <div className="absolute inset-0 flex items-center justify-center bg-foreground/40 text-background">
                         <UploadCloud className="h-4 w-4 animate-pulse" />

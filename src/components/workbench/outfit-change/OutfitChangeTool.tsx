@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
 import { Info, CalendarDays, ListChecks } from "lucide-react"
-import { Textarea } from "@/components/ui/textarea"
 import {
   Select,
   SelectContent,
@@ -8,6 +7,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { PromptTemplateEditor, OUTFIT_PROMPT_TEMPLATE } from "./PromptTemplateEditor"
 import { BatchResultPanel } from "./BatchResultPanel"
 import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTool"
 import { DropUploadBox, AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
@@ -73,6 +73,14 @@ export function OutfitChangeTool({ p }: Props) {
       setScalar("modelVariant", method)
     }
   }, [method, scalars.modelVariant, setScalar])
+
+  // 首次进入且提示词为空时，自动填入带 @图N 引用的模板（用户清除后不再反复填充）
+  const promptSeededRef = useState(false)
+  useEffect(() => {
+    if (promptSeededRef[0]) return
+    promptSeededRef[1](true)
+    if (!String(scalars.prompt ?? "").trim()) setScalar("prompt", OUTFIT_PROMPT_TEMPLATE)
+  }, [scalars.prompt, setScalar])
 
   const goToHistory = () =>
     window.dispatchEvent(new CustomEvent("switch-tool", { detail: { tool: "history", filter: "outfit-change" } }))
@@ -163,6 +171,7 @@ export function OutfitChangeTool({ p }: Props) {
                   <DropUploadBox
                     label="服装图"
                     compact
+                    badge={2}
                     value={topSlot?.previewUrl ?? null}
                     onChange={(f) => onPickFile("top", f)}
                     onPickLibrary={() => setPicker({ open: true, kind: "asset", category: "outfit", target: "top" })}
@@ -186,25 +195,11 @@ export function OutfitChangeTool({ p }: Props) {
                   <DropUploadBox
                     label="模特图"
                     compact
+                    badge={3}
                     value={modelItem?.previewUrl ?? null}
                     onChange={onModelChange}
                     onPickLibrary={() => setPicker({ open: true, kind: "asset", category: "person", target: "person" })}
                   />
-                  <Select
-                    value={String(scalars.modelGender ?? "性别")}
-                    onValueChange={(v) => setScalar("modelGender", v)}
-                  >
-                    <SelectTrigger className="h-8 w-full rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px] text-foreground/70">
-                      <SelectValue placeholder="性别 | 年龄" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="性别">性别 | 年龄</SelectItem>
-                      <SelectItem value="女成人">女 · 成人</SelectItem>
-                      <SelectItem value="男成人">男 · 成人</SelectItem>
-                      <SelectItem value="女童">女 · 儿童</SelectItem>
-                      <SelectItem value="男童">男 · 儿童</SelectItem>
-                    </SelectContent>
-                  </Select>
                 </div>
               </div>
             </div>
@@ -236,6 +231,7 @@ export function OutfitChangeTool({ p }: Props) {
                 label=""
                 items={personItems}
                 maxCount={8}
+                badgeStartIndex={1}
                 onChange={onPersonChange}
                 onUpload={onPersonUpload}
                 onClearAll={() => onPersonChange([])}
@@ -261,11 +257,9 @@ export function OutfitChangeTool({ p }: Props) {
 
           {/* 底部生成栏 */}
           <div className="space-y-2 border-t border-[#ECEBE4] bg-white p-3">
-            <Textarea
+            <PromptTemplateEditor
               value={String(scalars.prompt ?? "")}
-              onChange={(e) => setScalar("prompt", e.target.value)}
-              placeholder="可继续补充描述..."
-              className="min-h-[56px] resize-none rounded-lg border-border bg-[#FAFAF7] text-[12px]"
+              onChange={(v) => setScalar("prompt", v)}
             />
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="flex items-center gap-0.5 text-[11px] text-muted-foreground">

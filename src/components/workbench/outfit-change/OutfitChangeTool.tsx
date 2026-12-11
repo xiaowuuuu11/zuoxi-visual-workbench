@@ -30,12 +30,6 @@ const SLOT_BY_TARGET: Record<Exclude<PickTarget, "person">, string> = {
   bottomDetail: "bottomDetailImage",
 }
 
-/** 参考图顶部的二级功能 tab（来自格调大师换衣页；本工具只实现「自由换衣」入口） */
-const SUB_TABS = [
-  "自由换衣", "模特图", "双人换衣", "内衣泳衣换装", "模特套图", "服装转平铺",
-  "服装转3D", "细节图", "换头换背景", "批量出图",
-]
-
 type OutfitMethod = "top" | "bottom" | "multi"
 
 const methodOptions: { value: OutfitMethod; label: string }[] = [
@@ -45,8 +39,8 @@ const methodOptions: { value: OutfitMethod; label: string }[] = [
 ]
 
 /**
- * 自由换衣工作台 —— 完全按格调大师「自由换衣」页复刻：
- * 顶部二级 tab / 左参数面板（服装图+细节图 / 模特 / 参考图 0-8 / 生成栏）
+ * 自由换衣工作台 —— 按格调大师「自由换衣」页的排版复刻（视觉沿用本平台配色）：
+ * 左参数面板（服装图+细节图 / 模特 / 参考图 0-8 / 生成栏）
  * + 中间批次结果卡片流 + 最右侧竖排最近任务栏。
  * 底层参数与工作流完全沿用原有 outfit-change 逻辑，画板编辑由上传组件内建提供。
  */
@@ -149,24 +143,6 @@ export function OutfitChangeTool({ p }: Props) {
 
   return (
     <div className="flex min-h-[calc(100vh-4rem)] flex-col bg-[#FAFAF7]">
-      {/* ============ 顶部二级 tab ============ */}
-      <div className="flex shrink-0 items-center gap-6 overflow-x-auto border-b border-[#ECEBE4] bg-white px-5">
-        {SUB_TABS.map((tab, i) => (
-          <button
-            key={tab}
-            type="button"
-            onClick={() => { if (i !== 0) setScalar("outfitMode", method === "multi" ? "multi" : "single") }}
-            className={`shrink-0 whitespace-nowrap py-3 text-[13px] transition-colors ${
-              i === 0
-                ? "border-b-2 border-[#C08A3E] font-semibold text-[#8A6A32]"
-                : "text-foreground/55 hover:text-foreground"
-            }`}
-          >
-            {tab}
-          </button>
-        ))}
-      </div>
-
       <div className="flex min-h-0 flex-1 items-stretch">
         {/* ============ 左：参数面板 ============ */}
         <div className="flex w-[340px] shrink-0 flex-col border-r border-[#ECEBE4] bg-white">

@@ -1,0 +1,1799 @@
+{
+  "id": "afdcea25-5655-4674-8de2-495cfcd5cc7b",
+  "revision": 0,
+  "last_node_id": 130,
+  "last_link_id": 269,
+  "nodes": [
+    {
+      "id": 101,
+      "type": "CR Text",
+      "pos": [
+        -4154.1103515625,
+        -1032.273193359375
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "text",
+          "name": "text",
+          "type": "*"
+        },
+        {
+          "label": "show_help",
+          "name": "show_help",
+          "type": "STRING",
+          "links": [
+            182
+          ]
+        }
+      ],
+      "title": "3. 补充提示词",
+      "properties": {
+        "cnr_id": "ComfyUI_Comfyroll_CustomNodes",
+        "ver": "d78b780ae43fcf8c6b7c6505e6ffb4584281ceca",
+        "Node name for S&R": "CR Text",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        ""
+      ],
+      "color": "#322",
+      "bgcolor": "#533"
+    },
+    {
+      "id": 103,
+      "type": "InpaintCropImproved",
+      "pos": [
+        -2545.873046875,
+        -716.9887084960938
+      ],
+      "size": [
+        348.09375,
+        770
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 190
+        },
+        {
+          "label": "mask",
+          "name": "mask",
+          "shape": 7,
+          "type": "MASK",
+          "link": 262
+        },
+        {
+          "label": "optional_context_mask",
+          "name": "optional_context_mask",
+          "shape": 7,
+          "type": "MASK"
+        },
+        {
+          "label": "downscale_algorithm",
+          "name": "downscale_algorithm",
+          "type": "COMBO",
+          "widget": {
+            "name": "downscale_algorithm"
+          }
+        },
+        {
+          "label": "upscale_algorithm",
+          "name": "upscale_algorithm",
+          "type": "COMBO",
+          "widget": {
+            "name": "upscale_algorithm"
+          }
+        },
+        {
+          "label": "preresize",
+          "name": "preresize",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "preresize"
+          }
+        },
+        {
+          "label": "preresize_mode",
+          "name": "preresize_mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "preresize_mode"
+          }
+        },
+        {
+          "label": "preresize_min_width",
+          "name": "preresize_min_width",
+          "type": "INT",
+          "widget": {
+            "name": "preresize_min_width"
+          }
+        },
+        {
+          "label": "preresize_min_height",
+          "name": "preresize_min_height",
+          "type": "INT",
+          "widget": {
+            "name": "preresize_min_height"
+          }
+        },
+        {
+          "label": "preresize_max_width",
+          "name": "preresize_max_width",
+          "type": "INT",
+          "widget": {
+            "name": "preresize_max_width"
+          }
+        },
+        {
+          "label": "preresize_max_height",
+          "name": "preresize_max_height",
+          "type": "INT",
+          "widget": {
+            "name": "preresize_max_height"
+          }
+        },
+        {
+          "label": "mask_fill_holes",
+          "name": "mask_fill_holes",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "mask_fill_holes"
+          }
+        },
+        {
+          "label": "mask_expand_pixels",
+          "name": "mask_expand_pixels",
+          "type": "INT",
+          "widget": {
+            "name": "mask_expand_pixels"
+          }
+        },
+        {
+          "label": "mask_invert",
+          "name": "mask_invert",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "mask_invert"
+          }
+        },
+        {
+          "label": "mask_blend_pixels",
+          "name": "mask_blend_pixels",
+          "type": "INT",
+          "widget": {
+            "name": "mask_blend_pixels"
+          }
+        },
+        {
+          "label": "mask_hipass_filter",
+          "name": "mask_hipass_filter",
+          "type": "FLOAT",
+          "widget": {
+            "name": "mask_hipass_filter"
+          }
+        },
+        {
+          "label": "extend_for_outpainting",
+          "name": "extend_for_outpainting",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "extend_for_outpainting"
+          }
+        },
+        {
+          "label": "extend_up_factor",
+          "name": "extend_up_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "extend_up_factor"
+          }
+        },
+        {
+          "label": "extend_down_factor",
+          "name": "extend_down_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "extend_down_factor"
+          }
+        },
+        {
+          "label": "extend_left_factor",
+          "name": "extend_left_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "extend_left_factor"
+          }
+        },
+        {
+          "label": "extend_right_factor",
+          "name": "extend_right_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "extend_right_factor"
+          }
+        },
+        {
+          "label": "context_from_mask_extend_factor",
+          "name": "context_from_mask_extend_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "context_from_mask_extend_factor"
+          }
+        },
+        {
+          "label": "output_resize_to_target_size",
+          "name": "output_resize_to_target_size",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "output_resize_to_target_size"
+          }
+        },
+        {
+          "label": "output_target_width",
+          "name": "output_target_width",
+          "type": "INT",
+          "widget": {
+            "name": "output_target_width"
+          }
+        },
+        {
+          "label": "output_target_height",
+          "name": "output_target_height",
+          "type": "INT",
+          "widget": {
+            "name": "output_target_height"
+          }
+        },
+        {
+          "label": "output_padding",
+          "name": "output_padding",
+          "type": "COMBO",
+          "widget": {
+            "name": "output_padding"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "stitcher",
+          "name": "stitcher",
+          "type": "STITCHER",
+          "links": [
+            196
+          ]
+        },
+        {
+          "label": "cropped_image",
+          "name": "cropped_image",
+          "type": "IMAGE",
+          "links": [
+            249
+          ]
+        },
+        {
+          "label": "cropped_mask",
+          "name": "cropped_mask",
+          "type": "MASK",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "InpaintCropImproved",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "bilinear",
+        "bicubic",
+        false,
+        "ensure minimum resolution",
+        2048,
+        2048,
+        16384,
+        16384,
+        true,
+        0,
+        false,
+        32,
+        0.1,
+        false,
+        1,
+        1,
+        1,
+        1,
+        1.2,
+        true,
+        2048,
+        2048,
+        "32",
+        "cpu (compatible)"
+      ]
+    },
+    {
+      "id": 121,
+      "type": "ShowAnything|Mie",
+      "pos": [
+        -2626.118408203125,
+        -902.2689819335938
+      ],
+      "size": [
+        225,
+        126
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "anything",
+          "name": "anything",
+          "type": "*",
+          "link": 230
+        }
+      ],
+      "outputs": [
+        {
+          "label": "STRING",
+          "name": "STRING",
+          "type": "STRING"
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui_mienodes",
+        "ver": "2b6ec699abc7aeed5cc523a9b6da503af33f8f90",
+        "Node name for S&R": "ShowAnything|Mie",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "80"
+      ]
+    },
+    {
+      "id": 109,
+      "type": "InpaintStitchImproved",
+      "pos": [
+        -828.0109252929688,
+        276.75384521484375
+      ],
+      "size": [
+        256.765625,
+        78
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "stitcher",
+          "name": "stitcher",
+          "type": "STITCHER",
+          "link": 196
+        },
+        {
+          "label": "inpainted_image",
+          "name": "inpainted_image",
+          "type": "IMAGE",
+          "link": 256
+        }
+      ],
+      "outputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            198
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "InpaintStitchImproved",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 93,
+      "type": "RHSettingsNode",
+      "pos": [
+        -1934.657470703125,
+        480.1230773925781
+      ],
+      "size": [
+        225,
+        0
+      ],
+      "flags": {
+        "collapsed": true
+      },
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "base_url",
+          "name": "base_url",
+          "type": "STRING",
+          "widget": {
+            "name": "base_url"
+          }
+        },
+        {
+          "label": "apiKey",
+          "name": "apiKey",
+          "type": "STRING",
+          "widget": {
+            "name": "apiKey"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "api_config",
+          "name": "api_config",
+          "type": "RH_OPENAPI_CONFIG",
+          "links": [
+            254
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "HM-RunningHub/ComfyUI_RH_OpenAPI",
+        "Node name for S&R": "RHSettingsNode",
+        "ver": "unknown",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "https://www.runninghub.ai/openapi/v2",
+        "b9ebd5148ef94bb2afd4abbec544b443"
+      ]
+    },
+    {
+      "id": 125,
+      "type": "GetImageSize",
+      "pos": [
+        -3378.6679889076077,
+        -1248.9863137720624
+      ],
+      "size": [
+        225,
+        138
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 258
+        }
+      ],
+      "outputs": [
+        {
+          "name": "width",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "links": [
+            259
+          ]
+        },
+        {
+          "name": "batch_size",
+          "type": "INT",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "GetImageSize"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 104,
+      "type": "ClothesSegment",
+      "pos": [
+        -3313.23974609375,
+        -724.8775024414062
+      ],
+      "size": [
+        340,
+        772
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 189
+        },
+        {
+          "label": "Hat",
+          "name": "Hat",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Hat"
+          }
+        },
+        {
+          "label": "Hair",
+          "name": "Hair",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Hair"
+          }
+        },
+        {
+          "label": "Face",
+          "name": "Face",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Face"
+          }
+        },
+        {
+          "label": "Sunglasses",
+          "name": "Sunglasses",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Sunglasses"
+          }
+        },
+        {
+          "label": "Upper-clothes",
+          "name": "Upper-clothes",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Upper-clothes"
+          }
+        },
+        {
+          "label": "Skirt",
+          "name": "Skirt",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Skirt"
+          }
+        },
+        {
+          "label": "Dress",
+          "name": "Dress",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Dress"
+          }
+        },
+        {
+          "label": "Belt",
+          "name": "Belt",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Belt"
+          }
+        },
+        {
+          "label": "Pants",
+          "name": "Pants",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Pants"
+          }
+        },
+        {
+          "label": "Left-arm",
+          "name": "Left-arm",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Left-arm"
+          }
+        },
+        {
+          "label": "Right-arm",
+          "name": "Right-arm",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Right-arm"
+          }
+        },
+        {
+          "label": "Left-leg",
+          "name": "Left-leg",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Left-leg"
+          }
+        },
+        {
+          "label": "Right-leg",
+          "name": "Right-leg",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Right-leg"
+          }
+        },
+        {
+          "label": "Bag",
+          "name": "Bag",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Bag"
+          }
+        },
+        {
+          "label": "Scarf",
+          "name": "Scarf",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Scarf"
+          }
+        },
+        {
+          "label": "Left-shoe",
+          "name": "Left-shoe",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Left-shoe"
+          }
+        },
+        {
+          "label": "Right-shoe",
+          "name": "Right-shoe",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Right-shoe"
+          }
+        },
+        {
+          "label": "Background",
+          "name": "Background",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Background"
+          }
+        },
+        {
+          "label": "process_res",
+          "name": "process_res",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "process_res"
+          }
+        },
+        {
+          "label": "mask_blur",
+          "name": "mask_blur",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "mask_blur"
+          }
+        },
+        {
+          "label": "mask_offset",
+          "name": "mask_offset",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "mask_offset"
+          }
+        },
+        {
+          "label": "invert_output",
+          "name": "invert_output",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "invert_output"
+          }
+        },
+        {
+          "label": "background",
+          "name": "background",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "background"
+          }
+        },
+        {
+          "label": "background_color",
+          "name": "background_color",
+          "shape": 7,
+          "type": "COLORCODE",
+          "widget": {
+            "name": "background_color"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK",
+          "links": [
+            260
+          ]
+        },
+        {
+          "label": "MASK_IMAGE",
+          "name": "MASK_IMAGE",
+          "type": "IMAGE"
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-rmbg",
+        "ver": "a1ca256ce5ef3d2d990935415bad76c4269aa80d",
+        "Node name for S&R": "ClothesSegment",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        512,
+        0,
+        0,
+        false,
+        "Alpha",
+        "#222222"
+      ],
+      "color": "#222e40",
+      "bgcolor": "#364254"
+    },
+    {
+      "id": 113,
+      "type": "ComfyMathExpression",
+      "pos": [
+        -2961.42333984375,
+        -954.3981323242188
+      ],
+      "size": [
+        254.34375,
+        142
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "values.a",
+          "name": "values.a",
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 259
+        },
+        {
+          "label": "b",
+          "name": "values.b",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN"
+        },
+        {
+          "label": "expression",
+          "name": "expression",
+          "type": "STRING",
+          "widget": {
+            "name": "expression"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "FLOAT",
+          "name": "FLOAT",
+          "type": "FLOAT"
+        },
+        {
+          "label": "INT",
+          "name": "INT",
+          "type": "INT",
+          "links": [
+            230,
+            261
+          ]
+        },
+        {
+          "label": "BOOL",
+          "name": "BOOL",
+          "type": "BOOLEAN"
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "ComfyMathExpression",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "a / 15"
+      ]
+    },
+    {
+      "id": 126,
+      "type": "GrowMask",
+      "pos": [
+        -2892.98432801777,
+        -711.576135537176
+      ],
+      "size": [
+        270,
+        86
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mask",
+          "type": "MASK",
+          "link": 260
+        },
+        {
+          "name": "expand",
+          "type": "INT",
+          "widget": {
+            "name": "expand"
+          },
+          "link": 261
+        }
+      ],
+      "outputs": [
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": [
+            262
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "GrowMask"
+      },
+      "widgets_values": [
+        0,
+        true
+      ]
+    },
+    {
+      "id": 13,
+      "type": "LoadImage",
+      "pos": [
+        -4162.2587890625,
+        282.54888916015625
+      ],
+      "size": [
+        718.765625,
+        975.484375
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          }
+        },
+        {
+          "label": "upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            250
+          ]
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK"
+        }
+      ],
+      "title": "人物形象图",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.19.2",
+        "Node name for S&R": "LoadImage",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "input_ue_unconnectable": {},
+          "version": "7.8"
+        },
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "2026 5 24 左西女童10462.jpg",
+        "image"
+      ],
+      "color": "#322",
+      "bgcolor": "#533"
+    },
+    {
+      "id": 102,
+      "type": "LoadImage",
+      "pos": [
+        -4167.12744140625,
+        1361.23291015625
+      ],
+      "size": [
+        480.15625,
+        618.4375
+      ],
+      "flags": {
+        "collapsed": false
+      },
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          }
+        },
+        {
+          "label": "upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            251
+          ]
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK"
+        }
+      ],
+      "title": "人物形象-其他角度",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "LoadImage",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "2026 5 24 左西女童10955.jpg",
+        "image"
+      ],
+      "color": "#323",
+      "bgcolor": "#535"
+    },
+    {
+      "id": 107,
+      "type": "LoadImage",
+      "pos": [
+        -3612.99365234375,
+        1366.0650634765625
+      ],
+      "size": [
+        481.109375,
+        618.4375
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          }
+        },
+        {
+          "label": "upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            252
+          ]
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK"
+        }
+      ],
+      "title": "人物形象-其他角度2",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "LoadImage",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "2026 4 21 左西女童6588.jpg",
+        "image"
+      ],
+      "color": "#323",
+      "bgcolor": "#535"
+    },
+    {
+      "id": 108,
+      "type": "LoadImage",
+      "pos": [
+        -3055.791015625,
+        1360.3446044921875
+      ],
+      "size": [
+        481.109375,
+        618.4375
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 4,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          }
+        },
+        {
+          "label": "upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            253
+          ]
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK"
+        }
+      ],
+      "title": "人物形象-其他角度3",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "LoadImage",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "f9a729883a87ec834f420d8c43eae3d641d4280395e7c87c29536a8e94f1a604.jpg",
+        "image"
+      ],
+      "color": "#323",
+      "bgcolor": "#535"
+    },
+    {
+      "id": 124,
+      "type": "RH_RhartImageNG31FlashImageToImage",
+      "pos": [
+        -1936.715711237163,
+        -83.46095828524142
+      ],
+      "size": [
+        533.359375,
+        438
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image1",
+          "name": "image1",
+          "type": "IMAGE",
+          "link": 249
+        },
+        {
+          "label": "image2",
+          "name": "image2",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 250
+        },
+        {
+          "label": "image3",
+          "name": "image3",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 251
+        },
+        {
+          "label": "image4",
+          "name": "image4",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 252
+        },
+        {
+          "label": "image5",
+          "name": "image5",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 253
+        },
+        {
+          "label": "image6",
+          "name": "image6",
+          "shape": 7,
+          "type": "IMAGE"
+        },
+        {
+          "label": "image7",
+          "name": "image7",
+          "shape": 7,
+          "type": "IMAGE"
+        },
+        {
+          "label": "image8",
+          "name": "image8",
+          "shape": 7,
+          "type": "IMAGE"
+        },
+        {
+          "label": "image9",
+          "name": "image9",
+          "shape": 7,
+          "type": "IMAGE"
+        },
+        {
+          "label": "image10",
+          "name": "image10",
+          "shape": 7,
+          "type": "IMAGE"
+        },
+        {
+          "label": "api_config",
+          "name": "api_config",
+          "shape": 7,
+          "type": "RH_OPENAPI_CONFIG",
+          "link": 254
+        },
+        {
+          "label": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": 255
+        },
+        {
+          "label": "resolution",
+          "name": "resolution",
+          "type": "COMBO",
+          "widget": {
+            "name": "resolution"
+          }
+        },
+        {
+          "label": "aspectRatio",
+          "name": "aspectRatio",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "aspectRatio"
+          }
+        },
+        {
+          "label": "skip_error",
+          "name": "skip_error",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "skip_error"
+          }
+        },
+        {
+          "label": "seed",
+          "name": "seed",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            256
+          ]
+        },
+        {
+          "label": "url",
+          "name": "url",
+          "type": "STRING"
+        },
+        {
+          "label": "response",
+          "name": "response",
+          "type": "STRING"
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "RH_RhartImageNG31FlashImageToImage",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "",
+        "2k",
+        "1:1",
+        false,
+        767060580273093,
+        "randomize"
+      ],
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 99,
+      "type": "CR Combine Prompt",
+      "pos": [
+        -2612.353515625,
+        256.2232666015625
+      ],
+      "size": [
+        501.5625,
+        433.265625
+      ],
+      "flags": {
+        "collapsed": false
+      },
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "part1",
+          "name": "part1",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part1"
+          }
+        },
+        {
+          "label": "part2",
+          "name": "part2",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part2"
+          },
+          "link": 182
+        },
+        {
+          "label": "part3",
+          "name": "part3",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part3"
+          }
+        },
+        {
+          "label": "part4",
+          "name": "part4",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part4"
+          }
+        },
+        {
+          "label": "separator",
+          "name": "separator",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "separator"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            255
+          ]
+        },
+        {
+          "label": "show_help",
+          "name": "show_help",
+          "type": "STRING"
+        }
+      ],
+      "properties": {
+        "cnr_id": "ComfyUI_Comfyroll_CustomNodes",
+        "ver": "d78b780ae43fcf8c6b7c6505e6ffb4584281ceca",
+        "Node name for S&R": "CR Combine Prompt",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "将图1 的人物形象替换为图2的人物，发型、妆容完全参照图2，图3、图4、图5为图2人物的其他角度，根据图1的人物角度自行调用图2、图3、图4、图5形象，人物姿势完全参照图1 ，并保持图1的背景不变",
+        "",
+        "",
+        "",
+        ","
+      ]
+    },
+    {
+      "id": 98,
+      "type": "SaveImage",
+      "pos": [
+        -1009.1449452317692,
+        -2323.488526876961
+      ],
+      "size": [
+        985.78125,
+        1639.984375
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 198
+        },
+        {
+          "label": "filename_prefix",
+          "name": "filename_prefix",
+          "type": "STRING",
+          "widget": {
+            "name": "filename_prefix"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "image_urls",
+          "name": "images",
+          "type": "IMAGE"
+        },
+        {
+          "label": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": []
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "SaveImage",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "ComfyUI"
+      ]
+    },
+    {
+      "id": 1,
+      "type": "LoadImage",
+      "pos": [
+        -1187.6182493914844,
+        -444.31736497987714
+      ],
+      "size": [
+        1147.21875,
+        1514.953125
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          }
+        },
+        {
+          "label": "upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            189,
+            190,
+            258
+          ]
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK",
+          "links": []
+        }
+      ],
+      "title": "1. 上传待换脸人物图片",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.19.1",
+        "Node name for S&R": "LoadImage",
+        "image": "clipspace/clipspace-painted-masked-1783499024163.png [input]",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "input_ue_unconnectable": {},
+          "version": "7.5.2"
+        },
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "O1CN01he9cLF1RqFPlXwV3E_!!2200727382162.jpg",
+        "image"
+      ],
+      "color": "#322",
+      "bgcolor": "#533"
+    },
+    {
+      "id": 130,
+      "type": "AILab_ImageCompare",
+      "pos": [
+        664.3566921807267,
+        -734.2148288770915
+      ],
+      "size": [
+        300,
+        222
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image1",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image2",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image3",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-rmbg",
+        "ver": "a1ca256ce5ef3d2d990935415bad76c4269aa80d",
+        "Node name for S&R": "AILab_ImageCompare"
+      },
+      "widgets_values": [
+        "Image 1",
+        "Image 2",
+        "Image 3",
+        "largest",
+        "#000000",
+        "#FFFFFF"
+      ],
+      "color": "#2e3e57",
+      "bgcolor": "#4b5b73"
+    }
+  ],
+  "links": [
+    [
+      182,
+      101,
+      1,
+      99,
+      1,
+      "STRING"
+    ],
+    [
+      189,
+      1,
+      0,
+      104,
+      0,
+      "IMAGE"
+    ],
+    [
+      190,
+      1,
+      0,
+      103,
+      0,
+      "IMAGE"
+    ],
+    [
+      196,
+      103,
+      0,
+      109,
+      0,
+      "STITCHER"
+    ],
+    [
+      198,
+      109,
+      0,
+      98,
+      0,
+      "IMAGE"
+    ],
+    [
+      230,
+      113,
+      1,
+      121,
+      0,
+      "*"
+    ],
+    [
+      249,
+      103,
+      1,
+      124,
+      0,
+      "IMAGE"
+    ],
+    [
+      250,
+      13,
+      0,
+      124,
+      1,
+      "IMAGE"
+    ],
+    [
+      251,
+      102,
+      0,
+      124,
+      2,
+      "IMAGE"
+    ],
+    [
+      252,
+      107,
+      0,
+      124,
+      3,
+      "IMAGE"
+    ],
+    [
+      253,
+      108,
+      0,
+      124,
+      4,
+      "IMAGE"
+    ],
+    [
+      254,
+      93,
+      0,
+      124,
+      10,
+      "RH_OPENAPI_CONFIG"
+    ],
+    [
+      255,
+      99,
+      0,
+      124,
+      11,
+      "STRING"
+    ],
+    [
+      256,
+      124,
+      0,
+      109,
+      1,
+      "IMAGE"
+    ],
+    [
+      258,
+      1,
+      0,
+      125,
+      0,
+      "IMAGE"
+    ],
+    [
+      259,
+      125,
+      1,
+      113,
+      0,
+      "INT"
+    ],
+    [
+      260,
+      104,
+      1,
+      126,
+      0,
+      "MASK"
+    ],
+    [
+      261,
+      113,
+      1,
+      126,
+      1,
+      "INT"
+    ],
+    [
+      262,
+      126,
+      0,
+      103,
+      1,
+      "MASK"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "links_added_by_ue": [],
+    "VHS_KeepIntermediate": true,
+    "KKvideo_latentpreview": false,
+    "ue_links": [],
+    "VHS_MetadataImage": true,
+    "KKvideo_latentpreviewrate": 0,
+    "0246.VERSION": [
+      0,
+      0,
+      4
+    ],
+    "VHS_latentpreviewrate": 0,
+    "frontendVersion": "1.47.11",
+    "VHS_latentpreview": false,
+    "ds": {
+      "scale": 0.27941459537663343,
+      "offset": [
+        3590.401596210124,
+        1584.0072068261968
+      ]
+    },
+    "anomalous_hashes": {}
+  },
+  "version": 0.4
+}

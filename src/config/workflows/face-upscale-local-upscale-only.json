@@ -1,0 +1,324 @@
+{
+  "1": {
+    "class_type": "FluxKVCache",
+    "inputs": {
+      "model": [
+        "27",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "FluxKVCache"
+    }
+  },
+  "6": {
+    "class_type": "ConditioningZeroOut",
+    "inputs": {
+      "conditioning": [
+        "21",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "ConditioningZeroOut"
+    }
+  },
+  "7": {
+    "class_type": "ReferenceLatent",
+    "inputs": {
+      "conditioning": [
+        "21",
+        0
+      ],
+      "latent": [
+        "14",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "ReferenceLatent"
+    }
+  },
+  "8": {
+    "class_type": "ReferenceLatent",
+    "inputs": {
+      "conditioning": [
+        "6",
+        0
+      ],
+      "latent": [
+        "14",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "ReferenceLatent"
+    }
+  },
+  "9": {
+    "class_type": "VAEEncodeTiled",
+    "inputs": {
+      "pixels": [
+        "15",
+        0
+      ],
+      "vae": [
+        "12",
+        0
+      ],
+      "tile_size": 512,
+      "overlap": 64,
+      "temporal_size": 64,
+      "temporal_overlap": 8
+    },
+    "_meta": {
+      "title": "VAEEncodeTiled"
+    }
+  },
+  "10": {
+    "class_type": "SZ_KleinTiledKSampler",
+    "inputs": {
+      "model": [
+        "1",
+        0
+      ],
+      "positive": [
+        "7",
+        0
+      ],
+      "negative": [
+        "8",
+        0
+      ],
+      "latent_image": [
+        "14",
+        0
+      ],
+      "latent_blend": [
+        "9",
+        0
+      ],
+      "seed": 539414769991929,
+      "steps": 4,
+      "cfg": 1,
+      "sampler_name": "sa_solver",
+      "scheduler": "FlowMatchEulerDiscreteScheduler",
+      "denoise": 1,
+      "tile_width": 512,
+      "tile_height": 512,
+      "overlap": 128,
+      "blend_strength": 0.3,
+      "color_preserve": 0.1
+    },
+    "_meta": {
+      "title": "SZ_KleinTiledKSampler"
+    }
+  },
+  "11": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen_3_8b_fp8mixed.safetensors",
+      "type": "flux2",
+      "device": "default"
+    },
+    "_meta": {
+      "title": "CLIPLoader"
+    }
+  },
+  "12": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "flux2-vae.safetensors"
+    },
+    "_meta": {
+      "title": "VAELoader"
+    }
+  },
+  "13": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "flux-2-klein-9b-kv.safetensors",
+      "weight_dtype": "default"
+    },
+    "_meta": {
+      "title": "UNETLoader"
+    }
+  },
+  "14": {
+    "class_type": "VAEEncodeTiled",
+    "inputs": {
+      "pixels": [
+        "24",
+        0
+      ],
+      "vae": [
+        "12",
+        0
+      ],
+      "tile_size": 512,
+      "overlap": 64,
+      "temporal_size": 64,
+      "temporal_overlap": 8
+    },
+    "_meta": {
+      "title": "VAEEncodeTiled"
+    }
+  },
+  "15": {
+    "class_type": "LayerUtility: ImageScaleByAspectRatio V2",
+    "inputs": {
+      "image": [
+        "20",
+        0
+      ],
+      "aspect_ratio": "original",
+      "proportional_width": 1,
+      "proportional_height": 1,
+      "fit": "letterbox",
+      "method": "lanczos",
+      "round_to_multiple": "8",
+      "scale_to_side": "longest",
+      "scale_to_length": 1024,
+      "background_color": "#000000"
+    },
+    "_meta": {
+      "title": "LayerUtility: ImageScaleByAspectRatio V2"
+    }
+  },
+  "17": {
+    "class_type": "easy imageColorMatch",
+    "inputs": {
+      "image_ref": [
+        "20",
+        0
+      ],
+      "image_target": [
+        "22",
+        0
+      ],
+      "method": "wavelet",
+      "image_output": "Preview",
+      "save_prefix": "ComfyUI"
+    },
+    "_meta": {
+      "title": "easy imageColorMatch"
+    }
+  },
+  "20": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    },
+    "_meta": {
+      "title": "上传图片"
+    }
+  },
+  "21": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": [
+        "11",
+        0
+      ],
+      "text": [
+        "28",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "CLIPTextEncode"
+    }
+  },
+  "22": {
+    "class_type": "VAEDecodeTiled",
+    "inputs": {
+      "samples": [
+        "10",
+        0
+      ],
+      "vae": [
+        "12",
+        0
+      ],
+      "tile_size": 512,
+      "overlap": 64,
+      "temporal_size": 64,
+      "temporal_overlap": 8
+    },
+    "_meta": {
+      "title": "VAEDecodeTiled"
+    }
+  },
+  "24": {
+    "class_type": "LayerUtility: ImageScaleByAspectRatio V2",
+    "inputs": {
+      "image": [
+        "20",
+        0
+      ],
+      "aspect_ratio": "original",
+      "proportional_width": 1,
+      "proportional_height": 1,
+      "fit": "letterbox",
+      "method": "lanczos",
+      "round_to_multiple": "8",
+      "scale_to_side": "longest",
+      "scale_to_length": 4096,
+      "background_color": "#000000"
+    },
+    "_meta": {
+      "title": "LayerUtility: ImageScaleByAspectRatio V2"
+    }
+  },
+  "27": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "13",
+        0
+      ],
+      "lora_name": "f2k_9B_lcs_consist_20260415.safetensors",
+      "strength_model": 1
+    },
+    "_meta": {
+      "title": "LoraLoaderModelOnly"
+    }
+  },
+  "28": {
+    "class_type": "CR Text",
+    "inputs": {
+      "text": "1. 构图冻结（100% Consistency）：\n8K超清摄影，画质极度细腻。完全保留图中的服装款式外观形象，包括所有服饰细节、材质，禁止任何位移或修改。100%维持原始光影色调、对比度、亮度和饱和度，降低噪点，杜绝颜色污染。\n注意：preserve the exact colors and color balance of the reference image, neutral color temperature, accurate color reproduction, natural skin tones, no red cast, no warm tint, perfectly calibrated colors, high resolution details，纯白色背景，8K超清，不准随意添加人物。不要腿毛、手毛、胳膊毛。"
+    },
+    "_meta": {
+      "title": "CR Text"
+    }
+  },
+  "30": {
+    "class_type": "ImageSharpen",
+    "inputs": {
+      "image": [
+        "17",
+        0
+      ],
+      "sharpen_radius": 1,
+      "sigma": 0.4,
+      "alpha": 1
+    },
+    "_meta": {
+      "title": "ImageSharpen"
+    }
+  },
+  "35": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "30",
+        0
+      ],
+      "filename_prefix": "ComfyUI"
+    },
+    "_meta": {
+      "title": "SaveImage"
+    }
+  }
+}

@@ -1,0 +1,1187 @@
+{
+  "id": "7a0d7025-d8ef-4fea-960d-8781efa84d15",
+  "revision": 0,
+  "last_node_id": 32,
+  "last_link_id": 77,
+  "nodes": [
+    {
+      "id": 8,
+      "type": "RHSettingsNode",
+      "pos": [
+        83.16666582293585,
+        2780.7193790187034
+      ],
+      "size": [
+        342.99774401276864,
+        82
+      ],
+      "flags": {
+        "collapsed": true
+      },
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "base_url",
+          "name": "base_url",
+          "type": "STRING",
+          "widget": {
+            "name": "base_url"
+          },
+          "link": null
+        },
+        {
+          "label": "apiKey",
+          "name": "apiKey",
+          "type": "STRING",
+          "widget": {
+            "name": "apiKey"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "label": "api_config",
+          "name": "api_config",
+          "type": "RH_OPENAPI_CONFIG",
+          "links": [
+            19,
+            69
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "HM-RunningHub/ComfyUI_RH_OpenAPI",
+        "ver": "9a77e78cb4f2e118c9fc64ab677588577c16769d",
+        "Node name for S&R": "RHSettingsNode",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "https://www.runninghub.ai/openapi/v2",
+        ""
+      ]
+    },
+    {
+      "id": 25,
+      "type": "LoadImage",
+      "pos": [
+        -471.0007420152657,
+        1817.764184476655
+      ],
+      "size": [
+        270,
+        314.0000000000002
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            66
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "title": "款式细节1",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "C1.png",
+        "image"
+      ],
+      "color": "#322",
+      "bgcolor": "#533"
+    },
+    {
+      "id": 18,
+      "type": "CR Combine Prompt",
+      "pos": [
+        975.9820395884163,
+        3155.994255921797
+      ],
+      "size": [
+        417.7017120950195,
+        403.750614989121
+      ],
+      "flags": {
+        "collapsed": false
+      },
+      "order": 12,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "part2",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part2"
+          },
+          "link": 28
+        },
+        {
+          "name": "part3",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part3"
+          },
+          "link": 27
+        }
+      ],
+      "outputs": [
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            24
+          ]
+        },
+        {
+          "name": "show_help",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "ComfyUI_Comfyroll_CustomNodes",
+        "ver": "d78b780ae43fcf8c6b7c6505e6ffb4584281ceca",
+        "Node name for S&R": "CR Combine Prompt"
+      },
+      "widgets_values": [
+        "核心指令：请严格执行“姿态锁定”与“光影融合”任务。以图1为像素级参考模板，不要改变其动作架构，将图1的人物替换为图2、图3、图4的人物，图1为背景和姿势参考，图2、3、4为人物形象及穿搭参考，图5、6、7为服装的细节参考（严格参照服装颜色、面料、图标，不能有任何改变）",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "id": 22,
+      "type": "LoadImage",
+      "pos": [
+        -166.57363758960122,
+        1814.903363112374
+      ],
+      "size": [
+        270,
+        314.0000000000002
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            67
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "title": "款式细节2",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "A1 (2).png",
+        "image"
+      ],
+      "color": "#322",
+      "bgcolor": "#533"
+    },
+    {
+      "id": 16,
+      "type": "RH_RhartImageNG31FlashImageToImage",
+      "pos": [
+        813.7055325886179,
+        1309.137630195817
+      ],
+      "size": [
+        400,
+        408
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 4,
+      "inputs": [
+        {
+          "name": "image1",
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image2",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image3",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image4",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image5",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image6",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image7",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image8",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image9",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image10",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "api_config",
+          "shape": 7,
+          "type": "RH_OPENAPI_CONFIG",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "name": "url",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "name": "response",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "aux_id": "HM-RunningHub/ComfyUI_RH_OpenAPI",
+        "ver": "9a77e78cb4f2e118c9fc64ab677588577c16769d",
+        "Node name for S&R": "RH_RhartImageNG31FlashImageToImage"
+      },
+      "widgets_values": [
+        "",
+        "2k",
+        "3:2",
+        false,
+        486735932621632,
+        "randomize"
+      ]
+    },
+    {
+      "id": 24,
+      "type": "LoadImage",
+      "pos": [
+        -489.58609411441836,
+        1438.2356265431463
+      ],
+      "size": [
+        270,
+        314.0000000000002
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            63,
+            74
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "title": "替换人物1",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "模特-3.jpg",
+        "image"
+      ],
+      "color": "#322",
+      "bgcolor": "#533"
+    },
+    {
+      "id": 10,
+      "type": "LoadImage",
+      "pos": [
+        -179.0319743366257,
+        1454.1854927547072
+      ],
+      "size": [
+        270,
+        314.0000000000002
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            64,
+            72
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "title": "替换人物2",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "模特-2.jpg",
+        "image"
+      ],
+      "color": "#322",
+      "bgcolor": "#533"
+    },
+    {
+      "id": 19,
+      "type": "RHLLMChatNode",
+      "pos": [
+        333.253423368828,
+        2657.765675241349
+      ],
+      "size": [
+        400,
+        562
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image1",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 22
+        },
+        {
+          "name": "image2",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 74
+        },
+        {
+          "name": "image3",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 72
+        },
+        {
+          "name": "image4",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 73
+        },
+        {
+          "name": "image5",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image6",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image7",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image8",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "video",
+          "shape": 7,
+          "type": "VIDEO",
+          "link": null
+        },
+        {
+          "name": "api_config",
+          "shape": 7,
+          "type": "RH_OPENAPI_CONFIG",
+          "link": 19
+        },
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": 21
+        }
+      ],
+      "outputs": [
+        {
+          "name": "response",
+          "type": "STRING",
+          "links": [
+            27
+          ]
+        },
+        {
+          "name": "raw_response",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "aux_id": "HM-RunningHub/ComfyUI_RH_OpenAPI",
+        "ver": "9a77e78cb4f2e118c9fc64ab677588577c16769d",
+        "Node name for S&R": "RHLLMChatNode"
+      },
+      "widgets_values": [
+        "google/gemini-3.6-flash",
+        "你是一个童装类目的高级视觉经理，有很高的审美，",
+        "",
+        0.6,
+        4096,
+        1,
+        0,
+        0,
+        "none",
+        841476324,
+        "randomize",
+        false
+      ],
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 21,
+      "type": "easy showAnything",
+      "pos": [
+        933.5227731386593,
+        2531.73963407336
+      ],
+      "size": [
+        463.5650624197351,
+        540.0562628490038
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "anything",
+          "shape": 7,
+          "type": "*",
+          "link": 24
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output",
+          "type": "*",
+          "links": [
+            70
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-easy-use",
+        "ver": "4de1ab3b66e48da916b6f263bacd001df53a2720",
+        "Node name for S&R": "easy showAnything"
+      },
+      "widgets_values": [
+        "核心指令：请严格执行“姿态锁定”与“光影融合”任务。以图1为像素级参考模板，不要改变其动作架构，将图1的人物替换为图2、图3、图4的人物，图1为背景和姿势参考，图2、3、4为人物形象及穿搭参考，图5、6、7为服装的细节参考（严格参照服装颜色、面料、图标，不能有任何改变）半身构图1. 姿态锁定：必须严格锁定@图片1的物理姿态，即：前景男孩身体大幅度向前倾斜弯曲，双手折叠在胸前并攥紧，呈现背负后方人物的姿势；背景女孩从后方贴近，双手向前自然搭在前景男孩的肩膀两侧，头部微倾，两人呈互动重叠姿态。背景为竹林与杂木交织的户外自然丛林，伴有斑驳的阳光光斑与高对比度的明暗光影。严禁改变肢体结构，严禁出现图1中人物的穿着。保持图1的拍摄视角、构图与高角度侧逆光的光影环境。\n\n2. 穿搭替换与光影重构：将图1中的人物模型替换为图2、图3中的人物形象及穿搭。强制映射：\n- 将图1的前景男孩替换为【图2】的小男孩形象及穿搭：身穿湖蓝色/孔雀蓝连帽户外冲锋衣外套，搭配黑色工装长裤，短发微卷，面容清秀。\n- 将图1的背景女孩替换为【图3】的小男孩形象及穿搭：身穿姜黄色/土黄色连帽户外冲锋衣外套，搭配黑色工装长裤，黑发蓬松。\n环境物理渲染：严禁直接贴图，必须让人物、服装与环境的光影进行融合。使冲锋衣的面料质感（微哑光防风材质）精确吸收并反射图1丛林中的斑驳阳光，阳光穿过树叶落在大衣肩部与背部形成高光与阴影断层，湖蓝色与姜黄色服装在林间自然产生环境色反光，色彩饱和度与明暗对比度完全适配图1的高调阳光氛围。\n\n3. 面部迁移：\n- 眉毛状态：弯曲上扬，呈自然开朗的弧度。\n- 眼睛状态：弯成月牙状，充满孩童的灵动与欢乐。\n- 眼睑状态：下眼睑略微收缩，形成自然的卧蚕。\n- 瞳孔状态：清亮有神，折射出环境高光。\n- 鼻部状态：鼻翼微张，鼻梁处有自然顺应光线的亮面。\n- 嘴部状态：张口大笑，露出上排整齐的牙齿。\n- 嘴唇状态：唇形拉宽，上唇呈明显的弓形。\n- 嘴角状态：大幅度向上向外扬起，充满感染力。\n- 面颊状态：因笑容而微微鼓起，带有健康的户外红润感。\n- 下巴状态：随着大笑自然下拉，线条圆润。\n- 面部肌肉状态：苹果肌提拉，面部表情肌处于活跃的大笑状态。\n- 头部姿势：前景人物头部向前微低并朝镜头倾斜；背景人物头部向一侧微倾，贴近前景人物。\n- 视线方向：两人均直视镜头，眼神充满互动感与快乐。\n- 颈部方向：顺应身体前倾与贴近的动态自然弯曲。\n\n4. 执行约束（视觉一体化）：不要尝试重新构思动作，仅替换素材。保持图1的拍摄角度与透视关系。商业童装大片质感，严禁拼接痕迹。全局色彩一致性：强制统一整体画面的色温与色彩曲线，确保湖蓝色与姜黄色服装与绿色丛林环境产生自然的色彩互补感，使人物像是在现场拍摄一样与环境融为一体。"
+      ],
+      "color": "#223",
+      "bgcolor": "#335"
+    },
+    {
+      "id": 14,
+      "type": "SaveImage",
+      "pos": [
+        1349.2475413418856,
+        1231.586595045539
+      ],
+      "size": [
+        971.6303702898579,
+        714.0522835681086
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 71
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            77
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "Node name for S&R": "SaveImage"
+      },
+      "widgets_values": [
+        "ComfyUI"
+      ]
+    },
+    {
+      "id": 27,
+      "type": "LoadImage",
+      "pos": [
+        165.80741310199207,
+        1438.0106580356537
+      ],
+      "size": [
+        270,
+        314
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            65,
+            73
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "title": "替换人物3",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "20260529左西79133.jpg",
+        "image"
+      ],
+      "color": "#322",
+      "bgcolor": "#533"
+    },
+    {
+      "id": 28,
+      "type": "LoadImage",
+      "pos": [
+        147.85452726983573,
+        1813.42653393592
+      ],
+      "size": [
+        270,
+        314.0000000000002
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            68
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "title": "款式细节3",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "B1 (2).png",
+        "image"
+      ],
+      "color": "#322",
+      "bgcolor": "#533"
+    },
+    {
+      "id": 32,
+      "type": "Image Comparer (rgthree)",
+      "pos": [
+        2579.297178337576,
+        720.1619028467173
+      ],
+      "size": [
+        1093.9738965922634,
+        828.3717573404706
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "inputs": [
+        {
+          "dir": 3,
+          "name": "image_a",
+          "type": "IMAGE",
+          "link": 76
+        },
+        {
+          "dir": 3,
+          "name": "image_b",
+          "type": "IMAGE",
+          "link": 77
+        }
+      ],
+      "outputs": [
+        {
+          "dir": 4,
+          "name": "images",
+          "shape": 3,
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "rgthree-comfy",
+        "ver": "6b76ee6f2c5a007710b5a16f97c94330d6ecc871",
+        "comparer_mode": "Slide"
+      },
+      "widgets_values": [
+        [
+          {
+            "name": "A",
+            "selected": true,
+            "url": "/api/view?filename=rgthree.compare._temp_pyhpi_00005_.png&type=temp&subfolder=&rand=0.49172179554647133"
+          },
+          {
+            "name": "B",
+            "selected": true,
+            "url": "/api/view?filename=rgthree.compare._temp_pyhpi_00006_.png&type=temp&subfolder=&rand=0.6782103846460785"
+          }
+        ]
+      ]
+    },
+    {
+      "id": 20,
+      "type": "CR Prompt Text",
+      "pos": [
+        -260.28301173003763,
+        2843.4301570647294
+      ],
+      "size": [
+        452.2996659006251,
+        503.5913071652708
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            21
+          ]
+        },
+        {
+          "name": "show_help",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "ComfyUI_Comfyroll_CustomNodes",
+        "ver": "d78b780ae43fcf8c6b7c6505e6ffb4584281ceca",
+        "Node name for S&R": "CR Prompt Text"
+      },
+      "widgets_values": [
+        "图片为多人大片，核心指令：将图1中的人物均替换，替换为图2、图3、图4中的人物，保证人物的形象、服装、身材比例不变，且光影与场景融合。详细描绘图1多主体人物的姿态以及背景以及面部表情，描述图2、图3、图4人物的穿搭和人物形象。输出提示词严格按照以下示例\n\n示例：1. 姿态锁定：必须严格锁定@图片1的物理姿态，即：[具体动作描述]， 严禁改变肢体结构，严禁出现图1中人物的穿着。保持图1的拍摄视角、构图与光影环境。\n\n2. 穿搭替换与光影重构：将图1中的人物模型替换为图2、图3、图4中的人物形象及穿搭。强制映射：[具体人物形象及穿搭描述]，如果图1中有两个人就分别替换为图2、图3，如果图1中有三个人则分别替换为图2、图3、图4，环境物理渲染：严禁直接贴图，必须让人物、服装与环境的光影进行融合。[具体怎么融合光影]。\n\n3. 面部迁移：分以下几个模块描述，眉毛状态、眼睛状态、眼睑状态、瞳孔状态、鼻部状态、嘴部状态、嘴唇状态、嘴角状态、面颊状态、下巴状态、面部肌肉状态、头部姿势、视线方向、颈部方向\n\n4. 执行约束（视觉一体化）：不要尝试重新构思动作，仅替换素材。保持图1的拍摄角度与透视关系。商业童装大片质感，严禁拼接痕迹。全局色彩一致性：强制统一整体画面的色温与色彩曲线，确保服装的与环境产生自然的色彩互补感，使人物像是在现场拍摄一样与环境融为一体。\n\n最终按照上述分类输出提示词，不要多余的话"
+      ]
+    },
+    {
+      "id": 9,
+      "type": "LoadImage",
+      "pos": [
+        -1053.046180812562,
+        708.676030789423
+      ],
+      "size": [
+        696.3236676745744,
+        561.4391334613308
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            22,
+            62,
+            76
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "title": "主参考图",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "lQDPJx8HX98LRgvNEZTNC7iw3z8ts26OdroKIs-LnNklAA_3000_4500.jpg",
+        "image"
+      ],
+      "color": "#322",
+      "bgcolor": "#533"
+    },
+    {
+      "id": 30,
+      "type": "RH_RhartImageNG31FlashImageToImage",
+      "pos": [
+        817.297945072227,
+        1307.2706201795527
+      ],
+      "size": [
+        400,
+        408
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image1",
+          "type": "IMAGE",
+          "link": 62
+        },
+        {
+          "name": "image2",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 63
+        },
+        {
+          "name": "image3",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 64
+        },
+        {
+          "name": "image4",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 65
+        },
+        {
+          "name": "image5",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 66
+        },
+        {
+          "name": "image6",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 67
+        },
+        {
+          "name": "image7",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 68
+        },
+        {
+          "name": "image8",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image9",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image10",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "api_config",
+          "shape": 7,
+          "type": "RH_OPENAPI_CONFIG",
+          "link": 69
+        },
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": 70
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            71
+          ]
+        },
+        {
+          "name": "url",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "name": "response",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "aux_id": "HM-RunningHub/ComfyUI_RH_OpenAPI",
+        "ver": "9a77e78cb4f2e118c9fc64ab677588577c16769d",
+        "Node name for S&R": "RH_RhartImageNG31FlashImageToImage"
+      },
+      "widgets_values": [
+        "",
+        "2k",
+        "2:3",
+        false,
+        432150220250923,
+        "randomize"
+      ]
+    },
+    {
+      "id": 23,
+      "type": "CR Prompt Text",
+      "pos": [
+        -816.3359847212068,
+        2857.817326862696
+      ],
+      "size": [
+        375.16314707763377,
+        136.52804253173053
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            28
+          ]
+        },
+        {
+          "name": "show_help",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "补充提示词",
+      "properties": {
+        "cnr_id": "ComfyUI_Comfyroll_CustomNodes",
+        "ver": "d78b780ae43fcf8c6b7c6505e6ffb4584281ceca",
+        "Node name for S&R": "CR Prompt Text"
+      },
+      "widgets_values": [
+        "半身构图"
+      ],
+      "color": "#322",
+      "bgcolor": "#533"
+    }
+  ],
+  "links": [
+    [
+      19,
+      8,
+      0,
+      19,
+      9,
+      "RH_OPENAPI_CONFIG"
+    ],
+    [
+      21,
+      20,
+      0,
+      19,
+      10,
+      "STRING"
+    ],
+    [
+      22,
+      9,
+      0,
+      19,
+      0,
+      "IMAGE"
+    ],
+    [
+      24,
+      18,
+      0,
+      21,
+      0,
+      "STRING"
+    ],
+    [
+      27,
+      19,
+      0,
+      18,
+      1,
+      "STRING"
+    ],
+    [
+      28,
+      23,
+      0,
+      18,
+      0,
+      "STRING"
+    ],
+    [
+      62,
+      9,
+      0,
+      30,
+      0,
+      "IMAGE"
+    ],
+    [
+      63,
+      24,
+      0,
+      30,
+      1,
+      "IMAGE"
+    ],
+    [
+      64,
+      10,
+      0,
+      30,
+      2,
+      "IMAGE"
+    ],
+    [
+      65,
+      27,
+      0,
+      30,
+      3,
+      "IMAGE"
+    ],
+    [
+      66,
+      25,
+      0,
+      30,
+      4,
+      "IMAGE"
+    ],
+    [
+      67,
+      22,
+      0,
+      30,
+      5,
+      "IMAGE"
+    ],
+    [
+      68,
+      28,
+      0,
+      30,
+      6,
+      "IMAGE"
+    ],
+    [
+      69,
+      8,
+      0,
+      30,
+      10,
+      "RH_OPENAPI_CONFIG"
+    ],
+    [
+      70,
+      21,
+      0,
+      30,
+      11,
+      "STRING"
+    ],
+    [
+      71,
+      30,
+      0,
+      14,
+      0,
+      "IMAGE"
+    ],
+    [
+      72,
+      10,
+      0,
+      19,
+      2,
+      "IMAGE"
+    ],
+    [
+      73,
+      27,
+      0,
+      19,
+      3,
+      "IMAGE"
+    ],
+    [
+      74,
+      24,
+      0,
+      19,
+      1,
+      "IMAGE"
+    ],
+    [
+      76,
+      9,
+      0,
+      32,
+      0,
+      "IMAGE"
+    ],
+    [
+      77,
+      14,
+      0,
+      32,
+      1,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.25937424601000136,
+      "offset": [
+        2800.924380529089,
+        247.71088520709182
+      ]
+    },
+    "anomalous_hashes": {},
+    "frontendVersion": "1.48.7",
+    "VHS_latentpreview": false,
+    "VHS_latentpreviewrate": 0,
+    "VHS_MetadataImage": true,
+    "VHS_KeepIntermediate": true
+  },
+  "version": 0.4
+}

@@ -1,0 +1,2867 @@
+{
+  "id": "1ac3803e-3cfd-4aa8-9157-6163fca1270a",
+  "revision": 0,
+  "last_node_id": 65,
+  "last_link_id": 98,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Text",
+      "pos": [
+        981.1410522460938,
+        1620.6585693359375
+      ],
+      "size": [
+        225,
+        140.375
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "string",
+          "name": "string",
+          "type": "STRING",
+          "links": [
+            33
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "TFL-TFL/ComfyUI_Text_Translation",
+        "ver": "495f9773dd3651a366ebac664fc4b0f301e9b1b3",
+        "Node name for S&R": "Text",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "半身构图，"
+      ],
+      "color": "#a9912a",
+      "bgcolor": "#242424"
+    },
+    {
+      "id": 2,
+      "type": "Text",
+      "pos": [
+        624.0591430664062,
+        1621.6077880859375
+      ],
+      "size": [
+        225,
+        140.375
+      ],
+      "flags": {
+        "collapsed": false
+      },
+      "order": 1,
+      "mode": 2,
+      "inputs": [
+        {
+          "label": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "string",
+          "name": "string",
+          "type": "STRING",
+          "links": [
+            32
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "TFL-TFL/ComfyUI_Text_Translation",
+        "ver": "495f9773dd3651a366ebac664fc4b0f301e9b1b3",
+        "Node name for S&R": "Text",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "全身构图，"
+      ],
+      "color": "#a9912a",
+      "bgcolor": "#242424"
+    },
+    {
+      "id": 3,
+      "type": "Text",
+      "pos": [
+        976.594482421875,
+        2320.37451171875
+      ],
+      "size": [
+        343.5,
+        140.375
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 2,
+      "inputs": [
+        {
+          "label": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "string",
+          "name": "string",
+          "type": "STRING",
+          "links": [
+            24
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "TFL-TFL/ComfyUI_Text_Translation",
+        "ver": "495f9773dd3651a366ebac664fc4b0f301e9b1b3",
+        "Node name for S&R": "Text",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        ""
+      ],
+      "color": "#2a363b",
+      "bgcolor": "#3f5159"
+    },
+    {
+      "id": 4,
+      "type": "Text",
+      "pos": [
+        1927.29296875,
+        2329.640380859375
+      ],
+      "size": [
+        354.875,
+        140.375
+      ],
+      "flags": {
+        "collapsed": false
+      },
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "string",
+          "name": "string",
+          "type": "STRING",
+          "links": [
+            26
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "TFL-TFL/ComfyUI_Text_Translation",
+        "ver": "495f9773dd3651a366ebac664fc4b0f301e9b1b3",
+        "Node name for S&R": "Text",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "不戴帽子，"
+      ],
+      "color": "#2a363b",
+      "bgcolor": "#3f5159"
+    },
+    {
+      "id": 5,
+      "type": "Text",
+      "pos": [
+        2867.728515625,
+        2321.065673828125
+      ],
+      "size": [
+        343.5,
+        140.375
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "string",
+          "name": "string",
+          "type": "STRING",
+          "links": [
+            28
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "TFL-TFL/ComfyUI_Text_Translation",
+        "ver": "495f9773dd3651a366ebac664fc4b0f301e9b1b3",
+        "Node name for S&R": "Text",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        ""
+      ],
+      "color": "#2a363b",
+      "bgcolor": "#3f5159"
+    },
+    {
+      "id": 25,
+      "type": "Text",
+      "pos": [
+        3764.35546875,
+        2312.692626953125
+      ],
+      "size": [
+        354.875,
+        140.375
+      ],
+      "flags": {
+        "collapsed": false
+      },
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "string",
+          "name": "string",
+          "type": "STRING",
+          "links": [
+            30
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "TFL-TFL/ComfyUI_Text_Translation",
+        "ver": "495f9773dd3651a366ebac664fc4b0f301e9b1b3",
+        "Node name for S&R": "Text",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "不背包"
+      ],
+      "color": "#2a363b",
+      "bgcolor": "#3f5159"
+    },
+    {
+      "id": 26,
+      "type": "Text",
+      "pos": [
+        4199.46142578125,
+        2845.03564453125
+      ],
+      "size": [
+        354.375,
+        140.375
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 2,
+      "inputs": [
+        {
+          "label": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "string",
+          "name": "string",
+          "type": "STRING",
+          "links": [
+            29
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "TFL-TFL/ComfyUI_Text_Translation",
+        "ver": "495f9773dd3651a366ebac664fc4b0f301e9b1b3",
+        "Node name for S&R": "Text",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "背着包参照图7，"
+      ],
+      "color": "#2a363b",
+      "bgcolor": "#3f5159"
+    },
+    {
+      "id": 32,
+      "type": "PreviewAny",
+      "pos": [
+        2936.981689453125,
+        1309.3599853515625
+      ],
+      "size": [
+        448.35504150390625,
+        216.48936462402344
+      ],
+      "flags": {
+        "collapsed": false
+      },
+      "order": 35,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "source",
+          "name": "source",
+          "type": "*",
+          "link": 19
+        }
+      ],
+      "outputs": [
+        {
+          "label": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            97
+          ]
+        }
+      ],
+      "title": "最终提示词",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.28.0",
+        "Node name for S&R": "PreviewAny",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 34,
+      "type": "CR Combine Prompt",
+      "pos": [
+        2815.669189453125,
+        1731.3397216796875
+      ],
+      "size": [
+        223.8832244873047,
+        294
+      ],
+      "flags": {
+        "collapsed": false
+      },
+      "order": 32,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "part1",
+          "name": "part1",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part1"
+          },
+          "link": 21
+        },
+        {
+          "label": "part2",
+          "name": "part2",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part2"
+          },
+          "link": 22
+        },
+        {
+          "label": "part3",
+          "name": "part3",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part3"
+          }
+        },
+        {
+          "label": "part4",
+          "name": "part4",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part4"
+          }
+        },
+        {
+          "label": "separator",
+          "name": "separator",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "separator"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            13
+          ]
+        },
+        {
+          "label": "show_help",
+          "name": "show_help",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "title": "搭配提示词组合",
+      "properties": {
+        "cnr_id": "ComfyUI_Comfyroll_CustomNodes",
+        "ver": "d78b780ae43fcf8c6b7c6505e6ffb4584281ceca",
+        "Node name for S&R": "CR Combine Prompt",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "part1": true,
+            "part2": true,
+            "part3": true,
+            "part4": true
+          },
+          "input_ue_unconnectable": {},
+          "version": "7.8"
+        },
+        "widget_ue_connectable": {
+          "part1": true,
+          "part2": true,
+          "part3": true,
+          "part4": true
+        }
+      },
+      "widgets_values": [
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "id": 35,
+      "type": "CR Combine Prompt",
+      "pos": [
+        2307.7255859375,
+        1747.1412353515625
+      ],
+      "size": [
+        225,
+        294
+      ],
+      "flags": {
+        "collapsed": false
+      },
+      "order": 27,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "part1",
+          "name": "part1",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part1"
+          },
+          "link": 23
+        },
+        {
+          "label": "part2",
+          "name": "part2",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part2"
+          },
+          "link": 24
+        },
+        {
+          "label": "part3",
+          "name": "part3",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part3"
+          },
+          "link": 25
+        },
+        {
+          "label": "part4",
+          "name": "part4",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part4"
+          },
+          "link": 26
+        },
+        {
+          "label": "separator",
+          "name": "separator",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "separator"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            21
+          ]
+        },
+        {
+          "label": "show_help",
+          "name": "show_help",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "title": "下装/帽子提示词组合",
+      "properties": {
+        "cnr_id": "ComfyUI_Comfyroll_CustomNodes",
+        "ver": "d78b780ae43fcf8c6b7c6505e6ffb4584281ceca",
+        "Node name for S&R": "CR Combine Prompt",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "part1": true,
+            "part2": true,
+            "part3": true,
+            "part4": true
+          },
+          "input_ue_unconnectable": {},
+          "version": "7.8"
+        },
+        "widget_ue_connectable": {
+          "part1": true,
+          "part2": true,
+          "part3": true,
+          "part4": true
+        }
+      },
+      "widgets_values": [
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "id": 36,
+      "type": "CR Combine Prompt",
+      "pos": [
+        2559.132568359375,
+        1746.0806884765625
+      ],
+      "size": [
+        225,
+        294
+      ],
+      "flags": {
+        "collapsed": false
+      },
+      "order": 28,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "part1",
+          "name": "part1",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part1"
+          },
+          "link": 27
+        },
+        {
+          "label": "part2",
+          "name": "part2",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part2"
+          },
+          "link": 28
+        },
+        {
+          "label": "part3",
+          "name": "part3",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part3"
+          },
+          "link": 29
+        },
+        {
+          "label": "part4",
+          "name": "part4",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part4"
+          },
+          "link": 30
+        },
+        {
+          "label": "separator",
+          "name": "separator",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "separator"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            22
+          ]
+        },
+        {
+          "label": "show_help",
+          "name": "show_help",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "title": "鞋子/包提示词组合",
+      "properties": {
+        "cnr_id": "ComfyUI_Comfyroll_CustomNodes",
+        "ver": "d78b780ae43fcf8c6b7c6505e6ffb4584281ceca",
+        "Node name for S&R": "CR Combine Prompt",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "part1": true,
+            "part2": true,
+            "part3": true,
+            "part4": true
+          },
+          "input_ue_unconnectable": {},
+          "version": "7.8"
+        },
+        "widget_ue_connectable": {
+          "part1": true,
+          "part2": true,
+          "part3": true,
+          "part4": true
+        }
+      },
+      "widgets_values": [
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "id": 41,
+      "type": "Text",
+      "pos": [
+        1416.238525390625,
+        2980.3408203125
+      ],
+      "size": [
+        343.5,
+        140.375
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "string",
+          "name": "string",
+          "type": "STRING",
+          "links": [
+            23
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "TFL-TFL/ComfyUI_Text_Translation",
+        "ver": "495f9773dd3651a366ebac664fc4b0f301e9b1b3",
+        "Node name for S&R": "Text",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "下装参照图4，"
+      ],
+      "color": "#2a363b",
+      "bgcolor": "#3f5159"
+    },
+    {
+      "id": 14,
+      "type": "ImageSizeAdjustment",
+      "pos": [
+        2517.5966796875,
+        2854.57958984375
+      ],
+      "size": [
+        225,
+        26
+      ],
+      "flags": {
+        "collapsed": true
+      },
+      "order": 29,
+      "mode": 2,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 72
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            92
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui_lg_tools",
+        "ver": "8606cd06eae3c407a8fb74f70772602f3aab9ee9",
+        "Node name for S&R": "ImageSizeAdjustment",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        0,
+        -250,
+        ""
+      ]
+    },
+    {
+      "id": 24,
+      "type": "Text",
+      "pos": [
+        2358.7890625,
+        2896.197998046875
+      ],
+      "size": [
+        354.875,
+        140.375
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 2,
+      "inputs": [
+        {
+          "label": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "string",
+          "name": "string",
+          "type": "STRING",
+          "links": [
+            25
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "TFL-TFL/ComfyUI_Text_Translation",
+        "ver": "495f9773dd3651a366ebac664fc4b0f301e9b1b3",
+        "Node name for S&R": "Text",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "真实地戴着帽子参照图5，"
+      ],
+      "color": "#2a363b",
+      "bgcolor": "#3f5159"
+    },
+    {
+      "id": 16,
+      "type": "Text",
+      "pos": [
+        3317.093017578125,
+        2851.323486328125
+      ],
+      "size": [
+        328.875,
+        140.375
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 2,
+      "inputs": [
+        {
+          "label": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "string",
+          "name": "string",
+          "type": "STRING",
+          "links": [
+            27
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "TFL-TFL/ComfyUI_Text_Translation",
+        "ver": "495f9773dd3651a366ebac664fc4b0f301e9b1b3",
+        "Node name for S&R": "Text",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "穿着鞋子参照图6，"
+      ],
+      "color": "#2a363b",
+      "bgcolor": "#3f5159"
+    },
+    {
+      "id": 39,
+      "type": "CR Combine Prompt",
+      "pos": [
+        2292.3994140625,
+        1297.4901123046875
+      ],
+      "size": [
+        225,
+        294
+      ],
+      "flags": {
+        "collapsed": false
+      },
+      "order": 30,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "part1",
+          "name": "part1",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part1"
+          },
+          "link": 32
+        },
+        {
+          "label": "part2",
+          "name": "part2",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part2"
+          },
+          "link": 33
+        },
+        {
+          "label": "part3",
+          "name": "part3",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part3"
+          }
+        },
+        {
+          "label": "part4",
+          "name": "part4",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part4"
+          },
+          "link": 34
+        },
+        {
+          "label": "separator",
+          "name": "separator",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "separator"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            14
+          ]
+        },
+        {
+          "label": "show_help",
+          "name": "show_help",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "title": "构图/表情/背景组合",
+      "properties": {
+        "cnr_id": "ComfyUI_Comfyroll_CustomNodes",
+        "ver": "d78b780ae43fcf8c6b7c6505e6ffb4584281ceca",
+        "Node name for S&R": "CR Combine Prompt",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "part1": true,
+            "part2": true,
+            "part3": true,
+            "part4": true
+          },
+          "input_ue_unconnectable": {},
+          "version": "7.8"
+        },
+        "widget_ue_connectable": {
+          "part1": true,
+          "part2": true,
+          "part3": true,
+          "part4": true
+        }
+      },
+      "widgets_values": [
+        "",
+        "",
+        "背景参照图8",
+        "",
+        ""
+      ]
+    },
+    {
+      "id": 48,
+      "type": "RHSettingsNode",
+      "pos": [
+        3789.715576171875,
+        1374.1541748046875
+      ],
+      "size": [
+        270,
+        82
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "base_url",
+          "name": "base_url",
+          "type": "STRING",
+          "widget": {
+            "name": "base_url"
+          }
+        },
+        {
+          "label": "apiKey",
+          "name": "apiKey",
+          "type": "STRING",
+          "widget": {
+            "name": "apiKey"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "api_config",
+          "name": "api_config",
+          "type": "RH_OPENAPI_CONFIG",
+          "links": [
+            96
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "RHSettingsNode",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "https://www.runninghub.ai/openapi/v2",
+        "b9ebd5148ef94bb2afd4abbec544b443"
+      ]
+    },
+    {
+      "id": 55,
+      "type": "GroupSwitcher",
+      "pos": [
+        -144.875,
+        1485.1900634765625
+      ],
+      "size": [
+        240,
+        80
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "boolean",
+          "name": "boolean",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "boolean"
+          }
+        }
+      ],
+      "outputs": [],
+      "title": "下装开关",
+      "properties": {
+        "cnr_id": "comfyui_lg_tools",
+        "ver": "8606cd06eae3c407a8fb74f70772602f3aab9ee9",
+        "Node name for S&R": "GroupSwitcher",
+        "GROUP_A_Mode": "mute",
+        "GROUP_B_Mode": "mute",
+        "widget_ue_connectable": {},
+        "groupB": "下装无",
+        "groupA": "下装"
+      },
+      "widgets_values": [
+        true,
+        "下装",
+        "下装无"
+      ]
+    },
+    {
+      "id": 28,
+      "type": "LoadImage",
+      "pos": [
+        4231.3505859375,
+        2330.83056640625
+      ],
+      "size": [
+        338.9375,
+        446.75
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 2,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          }
+        },
+        {
+          "label": "upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            94
+          ]
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK",
+          "links": []
+        }
+      ],
+      "title": "包包图",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.27.0",
+        "Node name for S&R": "LoadImage",
+        "#sdppp_simple_content": "canvas",
+        "#sdppp_label": "",
+        "#sdppp_variant": "default",
+        "#sdppp_simple_boundary": "canvas",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "input_ue_unconnectable": {},
+          "version": "7.8"
+        },
+        "widget_ue_connectable": {},
+        "#sdppp_simple_mask": "canvas"
+      },
+      "widgets_values": [
+        "2026 7 2 左西男童25471.png",
+        "image"
+      ],
+      "color": "#2a363b",
+      "bgcolor": "#3f5159"
+    },
+    {
+      "id": 49,
+      "type": "Qwen3_VQA",
+      "pos": [
+        1890.6798095703125,
+        244.21490478515625
+      ],
+      "size": [
+        400,
+        348
+      ],
+      "flags": {},
+      "order": 31,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "source_path",
+          "name": "source_path",
+          "shape": 7,
+          "type": "PATH"
+        },
+        {
+          "label": "image",
+          "name": "image",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 65
+        },
+        {
+          "label": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          }
+        },
+        {
+          "label": "model",
+          "name": "model",
+          "type": "COMBO",
+          "widget": {
+            "name": "model"
+          }
+        },
+        {
+          "label": "quantization",
+          "name": "quantization",
+          "type": "COMBO",
+          "widget": {
+            "name": "quantization"
+          }
+        },
+        {
+          "label": "keep_model_loaded",
+          "name": "keep_model_loaded",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "keep_model_loaded"
+          }
+        },
+        {
+          "label": "temperature",
+          "name": "temperature",
+          "type": "FLOAT",
+          "widget": {
+            "name": "temperature"
+          }
+        },
+        {
+          "label": "max_new_tokens",
+          "name": "max_new_tokens",
+          "type": "INT",
+          "widget": {
+            "name": "max_new_tokens"
+          }
+        },
+        {
+          "label": "min_pixels",
+          "name": "min_pixels",
+          "type": "INT",
+          "widget": {
+            "name": "min_pixels"
+          }
+        },
+        {
+          "label": "max_pixels",
+          "name": "max_pixels",
+          "type": "INT",
+          "widget": {
+            "name": "max_pixels"
+          }
+        },
+        {
+          "label": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          }
+        },
+        {
+          "label": "attention",
+          "name": "attention",
+          "type": "COMBO",
+          "widget": {
+            "name": "attention"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            66
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "IuvenisSapiens/ComfyUI_Qwen3-VL-Instruct",
+        "ver": "70cc35edacfd5979cbe7a15caf56bd2f715bc3b5",
+        "Node name for S&R": "Qwen3_VQA",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "请用中文描述以下图片中的人物姿态，字数200字以内。要求：只描述肢体位置、重心、朝向和互动动作，忽略所有表情、配饰、衣物细节，道具需要保留",
+        "Qwen3-VL-4B-Instruct-FP8",
+        "8bit",
+        false,
+        0.7,
+        2048,
+        200704,
+        1003520,
+        879,
+        "randomize",
+        "eager"
+      ]
+    },
+    {
+      "id": 52,
+      "type": "GroupSwitcher",
+      "pos": [
+        147.28099060058594,
+        1345.5384521484375
+      ],
+      "size": [
+        240,
+        80
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "boolean",
+          "name": "boolean",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "boolean"
+          }
+        }
+      ],
+      "outputs": [],
+      "title": "上装开关",
+      "properties": {
+        "cnr_id": "comfyui_lg_tools",
+        "ver": "8606cd06eae3c407a8fb74f70772602f3aab9ee9",
+        "Node name for S&R": "GroupSwitcher",
+        "GROUP_A_Mode": "mute",
+        "GROUP_B_Mode": "mute",
+        "widget_ue_connectable": {},
+        "groupB": "下装无",
+        "groupA": "上装"
+      },
+      "widgets_values": [
+        true,
+        "上装",
+        "下装无"
+      ]
+    },
+    {
+      "id": 60,
+      "type": "ShowAnything|Mie",
+      "pos": [
+        2408.0224735875645,
+        68.24296579944125
+      ],
+      "size": [
+        411.8016662597656,
+        235.45237731933594
+      ],
+      "flags": {},
+      "order": 33,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "anything",
+          "name": "anything",
+          "type": "*",
+          "link": 66
+        }
+      ],
+      "outputs": [
+        {
+          "label": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            67
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui_mienodes",
+        "ver": "2b6ec699abc7aeed5cc523a9b6da503af33f8f90",
+        "Node name for S&R": "ShowAnything|Mie",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "['人物站立，重心略偏右，身体微侧向左，头部朝向镜头。左臂抬起，手置于嘴边，右手自然垂于身侧，握着一个斜挎包的带子。双腿微屈，脚尖略向外，双脚平稳落地，整体姿态放松但略带思考状。包带从左肩斜跨至右腰，包身悬垂于左侧。无其他明显互动动作，姿态呈现静态自然状态。']"
+      ]
+    },
+    {
+      "id": 38,
+      "type": "SaveImage",
+      "pos": [
+        4856.114028652586,
+        1075.422312133432
+      ],
+      "size": [
+        1461.900146484375,
+        2405.591796875
+      ],
+      "flags": {},
+      "order": 37,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 98
+        },
+        {
+          "label": "filename_prefix",
+          "name": "filename_prefix",
+          "type": "STRING",
+          "widget": {
+            "name": "filename_prefix"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "image_urls",
+          "name": "images",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "label": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": []
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.28.0",
+        "Node name for S&R": "SaveImage",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "ComfyUI"
+      ],
+      "color": "#232",
+      "bgcolor": "#353"
+    },
+    {
+      "id": 6,
+      "type": "LoadImage",
+      "pos": [
+        1426.0729880327256,
+        1319.494187991204
+      ],
+      "size": [
+        445.8103332519531,
+        711.1978759765625
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          }
+        },
+        {
+          "label": "upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            90
+          ]
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK"
+        }
+      ],
+      "title": "款式图",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.27.0",
+        "Node name for S&R": "LoadImage",
+        "#sdppp_simple_content": "canvas",
+        "#sdppp_label": "",
+        "#sdppp_variant": "default",
+        "#sdppp_simple_boundary": "canvas",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "input_ue_unconnectable": {},
+          "version": "7.8"
+        },
+        "widget_ue_connectable": {},
+        "#sdppp_simple_mask": "canvas"
+      },
+      "widgets_values": [
+        "A1 (2).png",
+        "image"
+      ],
+      "color": "#2a363b",
+      "bgcolor": "#3f5159"
+    },
+    {
+      "id": 61,
+      "type": "LoadImage",
+      "pos": [
+        4973.119861866862,
+        -735.9189030555681
+      ],
+      "size": [
+        851.2942965439506,
+        1288.6626846610516
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          }
+        },
+        {
+          "label": "upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            89
+          ]
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK"
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "LoadImage",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "3-终.png",
+        "image"
+      ]
+    },
+    {
+      "id": 12,
+      "type": "LoadImage",
+      "pos": [
+        3092.1034096070857,
+        -394.4160752089412
+      ],
+      "size": [
+        665.8891495779812,
+        1081.2864978062098
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          }
+        },
+        {
+          "label": "upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            88
+          ]
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK",
+          "links": []
+        }
+      ],
+      "title": "人物形象图",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.28.0",
+        "Node name for S&R": "LoadImage",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "未标题-1.png",
+        "image"
+      ]
+    },
+    {
+      "id": 13,
+      "type": "LoadImage",
+      "pos": [
+        4062.1418763411475,
+        165.38515125880497
+      ],
+      "size": [
+        399.4266052246094,
+        591.5451049804688
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          }
+        },
+        {
+          "label": "upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            95
+          ]
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK",
+          "links": []
+        }
+      ],
+      "title": "背景图",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.27.0",
+        "Node name for S&R": "LoadImage",
+        "#sdppp_simple_content": "canvas",
+        "#sdppp_label": "",
+        "#sdppp_variant": "default",
+        "#sdppp_simple_boundary": "canvas",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "input_ue_unconnectable": {},
+          "version": "7.8"
+        },
+        "widget_ue_connectable": {},
+        "#sdppp_simple_mask": "canvas"
+      },
+      "widgets_values": [
+        "image5-背景参考图.png",
+        "image"
+      ]
+    },
+    {
+      "id": 27,
+      "type": "CR Combine Prompt",
+      "pos": [
+        2555.203369140625,
+        1305.128662109375
+      ],
+      "size": [
+        350.8399963378906,
+        294
+      ],
+      "flags": {
+        "collapsed": false
+      },
+      "order": 34,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "part1",
+          "name": "part1",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part1"
+          }
+        },
+        {
+          "label": "part2",
+          "name": "part2",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part2"
+          },
+          "link": 67
+        },
+        {
+          "label": "part3",
+          "name": "part3",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part3"
+          },
+          "link": 13
+        },
+        {
+          "label": "part4",
+          "name": "part4",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part4"
+          },
+          "link": 14
+        },
+        {
+          "label": "separator",
+          "name": "separator",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "separator"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            19
+          ]
+        },
+        {
+          "label": "show_help",
+          "name": "show_help",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "title": "最终提示词组合",
+      "properties": {
+        "cnr_id": "ComfyUI_Comfyroll_CustomNodes",
+        "ver": "d78b780ae43fcf8c6b7c6505e6ffb4584281ceca",
+        "Node name for S&R": "CR Combine Prompt",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "part1": true,
+            "part2": true,
+            "part3": true,
+            "part4": true
+          },
+          "input_ue_unconnectable": {},
+          "version": "7.8"
+        },
+        "widget_ue_connectable": {
+          "part1": true,
+          "part2": true,
+          "part3": true,
+          "part4": true
+        }
+      },
+      "widgets_values": [
+        "图1的青少年穿上图3的上衣，上衣是非常非常宽松的版型，模特人物身高比例参照图2，头身比1:8，身材修长，人物动作：",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "id": 7,
+      "type": "LoadImage",
+      "pos": [
+        1413.15234375,
+        2348.108642578125
+      ],
+      "size": [
+        366.7138977050781,
+        561.3932495117188
+      ],
+      "flags": {},
+      "order": 18,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          }
+        },
+        {
+          "label": "upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            91
+          ]
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK"
+        }
+      ],
+      "title": "上/下装搭配",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.27.0",
+        "Node name for S&R": "LoadImage",
+        "#sdppp_simple_content": "canvas",
+        "#sdppp_label": "",
+        "#sdppp_variant": "default",
+        "#sdppp_simple_boundary": "canvas",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "input_ue_unconnectable": {},
+          "version": "7.8"
+        },
+        "widget_ue_connectable": {},
+        "#sdppp_simple_mask": "canvas"
+      },
+      "widgets_values": [
+        "A1 (3).png",
+        "image"
+      ],
+      "color": "#2a363b",
+      "bgcolor": "#3f5159"
+    },
+    {
+      "id": 15,
+      "type": "LoadImage",
+      "pos": [
+        2358.865966796875,
+        2324.60400390625
+      ],
+      "size": [
+        350.75,
+        452.875
+      ],
+      "flags": {},
+      "order": 19,
+      "mode": 2,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          }
+        },
+        {
+          "label": "upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            72
+          ]
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK",
+          "links": []
+        }
+      ],
+      "title": "帽子图",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.27.0",
+        "Node name for S&R": "LoadImage",
+        "#sdppp_simple_content": "canvas",
+        "#sdppp_label": "",
+        "#sdppp_variant": "default",
+        "#sdppp_simple_boundary": "canvas",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "input_ue_unconnectable": {},
+          "version": "7.8"
+        },
+        "widget_ue_connectable": {},
+        "#sdppp_simple_mask": "canvas"
+      },
+      "widgets_values": [
+        "pasted/50b6c50fd66ec58639a0c9b01b86a7524393f460eef83427b92e6b6834336980.png",
+        "image"
+      ],
+      "color": "#2a363b",
+      "bgcolor": "#3f5159"
+    },
+    {
+      "id": 17,
+      "type": "LoadImage",
+      "pos": [
+        3308.664794921875,
+        2332.463134765625
+      ],
+      "size": [
+        335.375,
+        453.5
+      ],
+      "flags": {},
+      "order": 20,
+      "mode": 2,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          }
+        },
+        {
+          "label": "upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            93
+          ]
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK"
+        }
+      ],
+      "title": "鞋子图",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.27.0",
+        "Node name for S&R": "LoadImage",
+        "#sdppp_simple_content": "canvas",
+        "#sdppp_label": "",
+        "#sdppp_variant": "default",
+        "#sdppp_simple_boundary": "canvas",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "input_ue_unconnectable": {},
+          "version": "7.8"
+        },
+        "widget_ue_connectable": {},
+        "#sdppp_simple_mask": "canvas"
+      },
+      "widgets_values": [
+        "2026 7 2 左西男童25471.png",
+        "image"
+      ],
+      "color": "#2a363b",
+      "bgcolor": "#3f5159"
+    },
+    {
+      "id": 54,
+      "type": "GroupSwitcher",
+      "pos": [
+        148.13766479492188,
+        1483.47705078125
+      ],
+      "size": [
+        240,
+        80
+      ],
+      "flags": {},
+      "order": 21,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "boolean",
+          "name": "boolean",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "boolean"
+          }
+        }
+      ],
+      "outputs": [],
+      "title": "帽子开关",
+      "properties": {
+        "cnr_id": "comfyui_lg_tools",
+        "ver": "8606cd06eae3c407a8fb74f70772602f3aab9ee9",
+        "Node name for S&R": "GroupSwitcher",
+        "GROUP_A_Mode": "mute",
+        "GROUP_B_Mode": "mute",
+        "widget_ue_connectable": {},
+        "groupB": "帽子无",
+        "groupA": "帽子"
+      },
+      "widgets_values": [
+        false,
+        "帽子",
+        "帽子无"
+      ]
+    },
+    {
+      "id": 57,
+      "type": "GroupSwitcher",
+      "pos": [
+        151.9195556640625,
+        1618.9342041015625
+      ],
+      "size": [
+        240,
+        80
+      ],
+      "flags": {
+        "collapsed": false
+      },
+      "order": 22,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "boolean",
+          "name": "boolean",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "boolean"
+          }
+        }
+      ],
+      "outputs": [],
+      "title": "背包开关",
+      "properties": {
+        "cnr_id": "comfyui_lg_tools",
+        "ver": "8606cd06eae3c407a8fb74f70772602f3aab9ee9",
+        "Node name for S&R": "GroupSwitcher",
+        "GROUP_A_Mode": "mute",
+        "GROUP_B_Mode": "mute",
+        "widget_ue_connectable": {},
+        "groupB": "包包无",
+        "groupA": "包包"
+      },
+      "widgets_values": [
+        false,
+        "包包",
+        "包包无"
+      ]
+    },
+    {
+      "id": 56,
+      "type": "GroupSwitcher",
+      "pos": [
+        -141.09310913085938,
+        1620.647216796875
+      ],
+      "size": [
+        240,
+        80
+      ],
+      "flags": {},
+      "order": 23,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "boolean",
+          "name": "boolean",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "boolean"
+          }
+        }
+      ],
+      "outputs": [],
+      "title": "鞋子开关",
+      "properties": {
+        "cnr_id": "comfyui_lg_tools",
+        "ver": "8606cd06eae3c407a8fb74f70772602f3aab9ee9",
+        "Node name for S&R": "GroupSwitcher",
+        "GROUP_A_Mode": "mute",
+        "GROUP_B_Mode": "mute",
+        "widget_ue_connectable": {},
+        "groupB": "鞋子无",
+        "groupA": "鞋子"
+      },
+      "widgets_values": [
+        false,
+        "鞋子",
+        "鞋子无"
+      ]
+    },
+    {
+      "id": 53,
+      "type": "GroupSwitcher",
+      "pos": [
+        -145.73184204101562,
+        1347.25146484375
+      ],
+      "size": [
+        240,
+        80
+      ],
+      "flags": {},
+      "order": 24,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "boolean",
+          "name": "boolean",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "boolean"
+          }
+        }
+      ],
+      "outputs": [],
+      "title": "构图开关",
+      "properties": {
+        "cnr_id": "comfyui_lg_tools",
+        "ver": "8606cd06eae3c407a8fb74f70772602f3aab9ee9",
+        "Node name for S&R": "GroupSwitcher",
+        "GROUP_A_Mode": "mute",
+        "GROUP_B_Mode": "mute",
+        "widget_ue_connectable": {},
+        "groupB": "半身构图",
+        "groupA": "全身构图"
+      },
+      "widgets_values": [
+        false,
+        "全身构图",
+        "半身构图"
+      ]
+    },
+    {
+      "id": 23,
+      "type": "Text",
+      "pos": [
+        587.5909423828125,
+        1307.7254638671875
+      ],
+      "size": [
+        637.8125,
+        189
+      ],
+      "flags": {},
+      "order": 25,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "string",
+          "name": "string",
+          "type": "STRING",
+          "links": [
+            34
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "TFL-TFL/ComfyUI_Text_Translation",
+        "ver": "495f9773dd3651a366ebac664fc4b0f301e9b1b3",
+        "Node name for S&R": "Text",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "拉链是拉上的"
+      ],
+      "color": "#a9912a",
+      "bgcolor": "#242424"
+    },
+    {
+      "id": 65,
+      "type": "RH_RhartImageG2ImageToImage",
+      "pos": [
+        4307.945520782776,
+        1322.4349435056085
+      ],
+      "size": [
+        400,
+        408
+      ],
+      "flags": {},
+      "order": 36,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image1",
+          "type": "IMAGE",
+          "link": 88
+        },
+        {
+          "name": "image2",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 89
+        },
+        {
+          "name": "image3",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 90
+        },
+        {
+          "name": "image4",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 91
+        },
+        {
+          "name": "image5",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 92
+        },
+        {
+          "name": "image6",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 93
+        },
+        {
+          "name": "image7",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 94
+        },
+        {
+          "name": "image8",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 95
+        },
+        {
+          "name": "image9",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "image10",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "api_config",
+          "shape": 7,
+          "type": "RH_OPENAPI_CONFIG",
+          "link": 96
+        },
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": 97
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            98
+          ]
+        },
+        {
+          "name": "url",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "name": "response",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "RH_RhartImageG2ImageToImage"
+      },
+      "widgets_values": [
+        "",
+        "3:4",
+        "2k",
+        false,
+        184344841083660,
+        "randomize"
+      ]
+    },
+    {
+      "id": 59,
+      "type": "LoadImage",
+      "pos": [
+        30.082360315680447,
+        -739.1066577300829
+      ],
+      "size": [
+        1175.0729347458855,
+        1733.347167749674
+      ],
+      "flags": {},
+      "order": 26,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          }
+        },
+        {
+          "label": "upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            65
+          ]
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK"
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "LoadImage",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "26.6.1431888 拷贝.jpg",
+        "image"
+      ]
+    }
+  ],
+  "links": [
+    [
+      13,
+      34,
+      0,
+      27,
+      2,
+      "STRING"
+    ],
+    [
+      14,
+      39,
+      0,
+      27,
+      3,
+      "STRING"
+    ],
+    [
+      19,
+      27,
+      0,
+      32,
+      0,
+      "STRING"
+    ],
+    [
+      21,
+      35,
+      0,
+      34,
+      0,
+      "STRING"
+    ],
+    [
+      22,
+      36,
+      0,
+      34,
+      1,
+      "STRING"
+    ],
+    [
+      23,
+      41,
+      0,
+      35,
+      0,
+      "STRING"
+    ],
+    [
+      24,
+      3,
+      0,
+      35,
+      1,
+      "STRING"
+    ],
+    [
+      25,
+      24,
+      0,
+      35,
+      2,
+      "STRING"
+    ],
+    [
+      26,
+      4,
+      0,
+      35,
+      3,
+      "STRING"
+    ],
+    [
+      27,
+      16,
+      0,
+      36,
+      0,
+      "STRING"
+    ],
+    [
+      28,
+      5,
+      0,
+      36,
+      1,
+      "STRING"
+    ],
+    [
+      29,
+      26,
+      0,
+      36,
+      2,
+      "STRING"
+    ],
+    [
+      30,
+      25,
+      0,
+      36,
+      3,
+      "STRING"
+    ],
+    [
+      32,
+      2,
+      0,
+      39,
+      0,
+      "STRING"
+    ],
+    [
+      33,
+      1,
+      0,
+      39,
+      1,
+      "STRING"
+    ],
+    [
+      34,
+      23,
+      0,
+      39,
+      3,
+      "STRING"
+    ],
+    [
+      65,
+      59,
+      0,
+      49,
+      1,
+      "IMAGE"
+    ],
+    [
+      66,
+      49,
+      0,
+      60,
+      0,
+      "*"
+    ],
+    [
+      67,
+      60,
+      0,
+      27,
+      1,
+      "STRING"
+    ],
+    [
+      72,
+      15,
+      0,
+      14,
+      0,
+      "IMAGE"
+    ],
+    [
+      88,
+      12,
+      0,
+      65,
+      0,
+      "IMAGE"
+    ],
+    [
+      89,
+      61,
+      0,
+      65,
+      1,
+      "IMAGE"
+    ],
+    [
+      90,
+      6,
+      0,
+      65,
+      2,
+      "IMAGE"
+    ],
+    [
+      91,
+      7,
+      0,
+      65,
+      3,
+      "IMAGE"
+    ],
+    [
+      92,
+      14,
+      0,
+      65,
+      4,
+      "IMAGE"
+    ],
+    [
+      93,
+      17,
+      0,
+      65,
+      5,
+      "IMAGE"
+    ],
+    [
+      94,
+      28,
+      0,
+      65,
+      6,
+      "IMAGE"
+    ],
+    [
+      95,
+      13,
+      0,
+      65,
+      7,
+      "IMAGE"
+    ],
+    [
+      96,
+      48,
+      0,
+      65,
+      10,
+      "RH_OPENAPI_CONFIG"
+    ],
+    [
+      97,
+      32,
+      0,
+      65,
+      11,
+      "STRING"
+    ],
+    [
+      98,
+      65,
+      0,
+      38,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "下装",
+      "bounding": [
+        1384.791259765625,
+        2250.69921875,
+        456.6280822753906,
+        894.3862915039062
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "帽子",
+      "bounding": [
+        2317.93701171875,
+        2234.969482421875,
+        456.2981262207031,
+        863.7192993164062
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "鞋子",
+      "bounding": [
+        3273.685546875,
+        2242.7724609375,
+        410.7620544433594,
+        790.3783569335938
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 4,
+      "title": "包包",
+      "bounding": [
+        4155.2880859375,
+        2232.471923828125,
+        465.22845458984375,
+        764.7911987304688
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 5,
+      "title": "半身构图",
+      "bounding": [
+        963.3165893554688,
+        1545.6158447265625,
+        262.337890625,
+        235.7559051513672
+      ],
+      "color": "#444",
+      "flags": {}
+    },
+    {
+      "id": 6,
+      "title": "全身构图",
+      "bounding": [
+        614.0591430664062,
+        1551.6077880859375,
+        245,
+        220.390625
+      ],
+      "color": "#444",
+      "flags": {}
+    },
+    {
+      "id": 7,
+      "title": "下装无",
+      "bounding": [
+        966.594482421875,
+        2250.37451171875,
+        386.85931396484375,
+        220.390625
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 8,
+      "title": "帽子无",
+      "bounding": [
+        1917.29296875,
+        2259.640380859375,
+        374.921875,
+        220.390625
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 9,
+      "title": "鞋子无",
+      "bounding": [
+        2857.728515625,
+        2251.0654296875,
+        363.515625,
+        220.390625
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 10,
+      "title": "包包无",
+      "bounding": [
+        3754.35546875,
+        2242.692626953125,
+        374.921875,
+        220.390625
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 11,
+      "title": "上装",
+      "bounding": [
+        1359.504638671875,
+        1224.16650390625,
+        568.932861328125,
+        873.8801879882812
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 12,
+      "title": "搭配提示词",
+      "bounding": [
+        2291.02490234375,
+        1651.2886962890625,
+        767.462158203125,
+        399.68597412109375
+      ],
+      "color": "#ffe5e5",
+      "flags": {}
+    },
+    {
+      "id": 13,
+      "title": "开关控制",
+      "bounding": [
+        -155.73182678222656,
+        1271.9384765625,
+        557.6513671875,
+        438.7087707519531
+      ],
+      "color": "#b58b2a",
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "VHS_KeepIntermediate": true,
+    "links_added_by_ue": [],
+    "anomalous_hashes": {},
+    "VHS_MetadataImage": true,
+    "ue_links": [],
+    "0246.VERSION": [
+      0,
+      0,
+      4
+    ],
+    "VHS_latentpreviewrate": 0,
+    "frontendVersion": "1.47.12",
+    "VHS_latentpreview": false,
+    "ds": {
+      "scale": 0.1,
+      "offset": [
+        5123.68686546882,
+        3837.1823387749264
+      ]
+    }
+  },
+  "version": 0.4
+}

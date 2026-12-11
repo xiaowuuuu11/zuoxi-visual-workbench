@@ -1,0 +1,3272 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Sparkles, Trash2, Copy, Check, Undo2, ChevronsUpDown } from "lucide-react"
+import { Label } from "@/components/ui/label"
+import { Button } from "@/components/ui/button"
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command"
+import { MultiImageUploader, type SlotItem } from "@/components/workbench/common/MultiImageUploader"
+import { ResultPanel } from "@/components/workbench/product-shoot/ResultPanel"
+import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTool"
+import { ToolParamsHeader } from "@/components/workbench/common/ToolGuide"
+import { StickyParamsPanel } from "@/components/workbench/common/StickyParamsPanel"
+import {
+  PromptMentionInput,
+  remapPromptMentionsByIds,
+} from "@/components/workbench/freeform-gen/PromptMentionInput"
+import { CostConfirmDialog } from "@/components/rh/CostConfirmDialog"
+import { recordGenerated } from "@/components/workbench/dashboard/Dashboard"
+import { useCostConfirm } from "@/hooks/useCostConfirm"
+import {
+  callAigcAndPoll,
+  resumeAigcJob,
+  uploadAigcMedia,
+  formatAigcFailureMessage,
+  previewAigcPrice,
+} from "@/lib/aigc"
+import {
+  saveGeneratedImage,
+  saveJobInputImages,
+  listJobInputImages,
+  listJobGeneratedImages,
+  type ParamsSnapshot,
+  type SnapshotImage,
+} from "@/lib/assetStore"
+import {
+  loadProviders,
+  saveProviders,
+  type Provider,
+} from "@/lib/apiSettings"
+import { loadRhConfig, getAiWalletKey } from "@/lib/rhStore"
+import {
+  loadRunningHubAiImageModels,
+  modelSupports,
+  type RunningHubAiImageModel,
+} from "@/lib/runninghubAiModels"
+import { runExternalImageGeneration, uploadSeedanceFile } from "@/lib/openaiMedia"
+import { makeThumbDataUrl as makeSharedThumbDataUrl } from "@/lib/imageThumb"
+import {
+  compressImageForUploadLevel,
+  isImageLimitErrorText,
+} from "@/lib/imageCompress"
+import { useImageLimitGate } from "@/components/workbench/common/ImageCompressDialog"
+import { cn } from "@/lib/utils"
+import type { WorkbenchProps, LocalHistoryItem } from "@/pages/Workbench/useWorkbench"
+
+const TOOL_KEY = "freeform-gen"
+
+function mentionIdsFromPrompt(text: string, list: SlotItem[]): string[] {
+  return Array.from(String(text || "").matchAll(/@图片(\d+)/g)).map((m) => list[Number(m[1]) - 1]?.id || "")
+}
+
+function friendlyFreeformError(raw: unknown): string {
+  const msg = String((raw as { message?: string })?.message || raw || "").trim()
+  if (isImageLimitErrorText(msg)) {
+    return "参考图过大，请重新上传；系统会自动压缩后再生成"
+  }
+  if (/421|429|queue|rate limit|too many requests|并发|队列/i.test(msg)) {
+    return "当前生成较忙，请稍后再试"
+  }
+  if (/401|403|unauthorized|invalid.*key|api.?key|鉴权|token/i.test(msg)) {
+    return "当前渠道验证失败，请到「API 设置」检查后再试"
+  }
+  if (/余额|balance|insufficient|quota/i.test(msg)) return "账户余额或额度不足，请充值后再试"
+  if (/timeout|超时|deadline|ETIMEDOUT/i.test(msg)) return "处理时间较长，请稍后重试"
+  if (/审核|违规|nsfw|sensitive|content policy/i.test(msg)) return "内容未通过审核，请调整图片或描述后再试"
+  if (/rh_upload_no_public_url/i.test(msg)) {
+    return "RunningHub 上传接口没有返回公网图片地址，请检查 AI 站接口配置"
+  }
+  if (/image read failed|cannot read image|file not found|empty image|Invalid image|invalid image url/i.test(msg)) {
+    const detail = msg.replace(/^.*?(image read failed|cannot read image)[:：]?\s*/i, "").trim()
+    return detail && detail.length < 180
+      ? `参考图读取失败：${detail}`
+      : "参考图读取失败：上游无法访问上传后的图片地址，请检查 AI 站上传接口"
+  }
+  if (/upload|上传|空图/i.test(msg)) {
+    return "参考图上传失败，请检查 AI 站密钥和上传接口后重试"
+  }
+  if (/没有图片|未返回成片|no image|empty result/i.test(msg)) {
+    return "任务已完成，但没有返回成片，请重新生成"
+  }
+  if (/failed to fetch|networkerror|load failed|ECONN|网络|连接失败/i.test(msg)) {
+    return "无法连接当前渠道，请检查网络和「API 设置」后重试"
+  }
+  if (/502|503|504|bad gateway|网关|暂时不可用/i.test(msg)) {
+    const detail = msg.replace(/\s+/g, " ").trim().slice(0, 260)
+    return detail && !/^外部渠道暂时不可用$/i.test(detail)
+      ? `当前渠道返回网关错误：${detail}`
+      : "当前渠道暂时不可用，请稍后重试，或改用默认云端渠道"
+  }
+  return msg
+    ? `当前渠道生成失败：${msg.slice(0, 260)}`
+    : "生成失败，请稍后重试；若持续失败，请检查参考图和渠道设置"
+}
+
+/** 可输入模糊搜索的下拉（模型选择） */
+function SearchableSelect({
+  value,
+  onChange,
+  options,
+  placeholder = "请选择",
+  searchPlaceholder = "输入关键字搜索…",
+  emptyText = "没有匹配项",
+  disabled,
+  className,
+}: {
+  value?: string
+  onChange: (v: string) => void
+  options: Array<{ value: string; label: string; keywords?: string; secondary?: string; fullId?: string; group?: string }>
+  placeholder?: string
+  searchPlaceholder?: string
+  emptyText?: string
+  disabled?: boolean
+  className?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const selected = options.find((o) => o.value === value)
+  const label = selected?.label || ""
+
+  return (
+    <Popover open={open} onOpenChange={(next) => !disabled && setOpen(next)}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          disabled={disabled}
+          className={cn(
+            "flex h-10 w-full items-center justify-between rounded-xl border border-border bg-muted/30 px-3 text-left text-sm outline-none transition-colors",
+            "hover:bg-muted/45 focus-visible:shadow-[var(--focus-ring)]",
+            "disabled:cursor-not-allowed disabled:opacity-50",
+            !label && "text-muted-foreground",
+            className,
+          )}
+          aria-expanded={open}
+        >
+          <span className="min-w-0 flex-1 truncate">{label || placeholder}</span>
+          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        className="w-[min(520px,calc(100vw-2rem))] min-w-[360px] max-w-[calc(100vw-2rem)] p-0"
+        align="start"
+        sideOffset={4}
+      >
+        <Command
+          filter={(val, search) => {
+            const q = String(search || "").trim().toLowerCase()
+            if (!q) return 1
+            const hay = String(val || "").toLowerCase()
+            // 连续子串优先；也支持去空格匹配（如 g2 / G-2.0）
+            if (hay.includes(q)) return 1
+            const compactHay = hay.replace(/[\s\-_.]/g, "")
+            const compactQ = q.replace(/[\s\-_.]/g, "")
+            if (compactQ && compactHay.includes(compactQ)) return 1
+            // 简单分词：每个词都命中
+            const parts = q.split(/\s+/).filter(Boolean)
+            if (parts.length > 1 && parts.every((p) => hay.includes(p) || compactHay.includes(p.replace(/[\s\-_.]/g, "")))) {
+              return 1
+            }
+            return 0
+          }}
+        >
+          <CommandInput placeholder={searchPlaceholder} />
+          <CommandList>
+            <CommandEmpty>{emptyText}</CommandEmpty>
+            {Array.from(new Set(options.map((opt) => opt.group || "全部"))).map((group) => (
+            <CommandGroup key={group} heading={group === "全部" ? undefined : group}>
+              {options.filter((opt) => (opt.group || "全部") === group).map((opt) => {
+                const active = opt.value === value
+                const searchValue = [opt.label, opt.value, opt.keywords || ""].filter(Boolean).join(" ")
+                return (
+                  <CommandItem
+                    key={opt.value}
+                    value={searchValue}
+                    onSelect={() => {
+                      onChange(opt.value)
+                      setOpen(false)
+                    }}
+                    className="cursor-pointer items-start py-2"
+                    title={opt.fullId || opt.value}
+                  >
+                    <Check
+                      className={cn(
+                        "mr-2 h-4 w-4 shrink-0",
+                        active ? "opacity-100 text-primary" : "opacity-0",
+                      )}
+                    />
+                    <span className="min-w-0 flex-1"><span className="block break-words leading-5">{opt.label}</span>{opt.secondary && <span className="block break-all text-xs font-normal text-muted-foreground">{opt.secondary}</span>}</span>
+                  </CommandItem>
+                )
+              })}
+            </CommandGroup>
+            ))}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/**
+ * 一句话改图：界面只保留常用模型；
+ * 全能图片系列后台走低价渠道；Seedream 走标准接口（按宽高）；
+ * Midjourney / 千问 3.0 Pro 走 RunningHub 自带 API。
+ */
+type ModelFamily = string
+
+type ModelDef = {
+  value: ModelFamily
+  label: string
+  /** 文生图 slug */
+  textSlug: string
+  /** 图生图 slug */
+  imageSlug?: string
+  supportsResolution: boolean
+  /**
+   * aspectRatio: 全能图片系列
+   * widthHeight: Seedream 4.5（宽高 + sequential）
+   * seedreamV5: Seedream 5.0 Pro（宽高 + resolution 1k/2k）
+   * midjourney: 比例写入提示词 --ar；resolution=hd 对应接口必填 hd（原生2K）
+   * qwenSize: 千问 3.0 / 3.0 Pro — 分辨率标准/高清 + 比例 → size（不扩写）
+   */
+  sizeMode: "aspectRatio" | "widthHeight" | "seedreamV5" | "midjourney" | "qwenSize"
+  /** 该模型可用的分辨率选项；缺省用全局 1k/2k/4k */
+  resolutions?: Array<{ value: string; label: string }>
+  ratios: string[]
+  maxRefImages: number
+  imageField?: "imageUrls" | "imageUrl"
+  /** 是否显示比例选择（midjourney 会把比例写进提示词） */
+  showRatio?: boolean
+}
+
+const MODEL_DEFS: ModelDef[] = [
+  {
+    value: "gpt-image-2",
+    label: "全能图片 G-2.0",
+    textSlug: "gpt-image-2-0-text-to-image-channel-low-price",
+    imageSlug: "gpt-image-2-0-edit-channel-low-price",
+    supportsResolution: true,
+    sizeMode: "aspectRatio",
+    ratios: [
+      "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9",
+      "9:21", "1:2", "2:1", "1:3", "3:1",
+    ],
+    maxRefImages: 10,
+    showRatio: true,
+  },
+  {
+    value: "gpt-image-2.5-stable-token",
+    label: "GPT Image 2.5 稳定版",
+    textSlug: "gpt-image-2.5/flare/image-to-image/stable-token",
+    imageSlug: "gpt-image-2.5/flare/image-to-image/stable-token",
+    supportsResolution: true,
+    sizeMode: "aspectRatio",
+    ratios: [
+      "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9",
+    ],
+    maxRefImages: 10,
+    showRatio: true,
+  },
+  {
+    value: "gpt-image-2.5-economy",
+    label: "GPT Image 2.5 经济版",
+    textSlug: "gpt-image-2.5/flare/image-to-image/economy",
+    imageSlug: "gpt-image-2.5/flare/image-to-image/economy",
+    supportsResolution: true,
+    sizeMode: "aspectRatio",
+    ratios: [
+      "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9",
+    ],
+    maxRefImages: 10,
+    showRatio: true,
+  },
+  {
+    value: "nano-banana2",
+    label: "全能图片 V2",
+    textSlug: "nano-banana2",
+    imageSlug: "nano-banana2-gemini31flash-image-to-image-channel-low-price",
+    supportsResolution: true,
+    sizeMode: "aspectRatio",
+    ratios: [
+      "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "5:4", "4:5", "21:9",
+      "1:4", "4:1", "1:8", "8:1",
+    ],
+    maxRefImages: 10,
+    showRatio: true,
+  },
+  {
+    value: "nano-banana-pro",
+    label: "全能图片 PRO",
+    textSlug: "nano-banana-pro",
+    imageSlug: "nano-banana-pro-edit-channel-low-price",
+    supportsResolution: true,
+    sizeMode: "aspectRatio",
+    ratios: [
+      "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "5:4", "4:5", "21:9",
+    ],
+    maxRefImages: 10,
+    showRatio: true,
+  },
+  {
+    value: "seedream",
+    label: "Seedream 4.5",
+    textSlug: "seedream-v4-5-text-to-image",
+    imageSlug: "seedream-v4-5-image-to-image",
+    supportsResolution: true,
+    sizeMode: "widthHeight",
+    ratios: [
+      "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9",
+    ],
+    maxRefImages: 10,
+    showRatio: true,
+  },
+  {
+    value: "seedream-v5-pro",
+    label: "Seedream 5.0 Pro",
+    textSlug: "seedream-v5-pro-text-to-image",
+    imageSlug: "seedream-v5-pro-image-to-image",
+    supportsResolution: true,
+    sizeMode: "seedreamV5",
+    // 官方 resolution 枚举只有 1k / 2k
+    resolutions: [
+      { value: "1k", label: "1K" },
+      { value: "2k", label: "2K" },
+    ],
+    ratios: [
+      "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9",
+    ],
+    maxRefImages: 10,
+    showRatio: true,
+  },
+  {
+    value: "midjourney-v8-2",
+    label: "Midjourney 8.2",
+    textSlug: "midjourney-text-to-image-v8-2-preview",
+    // 同一接口：可选 imageUrl / sref；比例写进 prompt --ar；hd=开启原生2K
+    imageSlug: "midjourney-text-to-image-v8-2-preview",
+    supportsResolution: true,
+    sizeMode: "midjourney",
+    // 对应接口必填 hd：否=false / 是=true（原生2K）
+    resolutions: [
+      { value: "off", label: "否" },
+      { value: "hd", label: "是" },
+    ],
+    // 与 RunningHub 页面一致的比例（含自适应）
+    ratios: [
+      "auto", "1:1", "4:3", "3:2", "16:9", "3:4", "2:3", "9:16",
+    ],
+    maxRefImages: 1,
+    imageField: "imageUrl",
+    showRatio: true,
+  },
+  {
+    value: "qwen-image-3",
+    label: "千问 3.0",
+    textSlug: "qwen-image-3-0-text-to-image",
+    imageSlug: "qwen-image-3-0-image-edit",
+    supportsResolution: true,
+    sizeMode: "qwenSize",
+    // 接口常见 size：标准档 / 高清档（按比例映射到具体像素）
+    resolutions: [
+      { value: "standard", label: "标准" },
+      { value: "hd", label: "高清" },
+    ],
+    ratios: [
+      "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9",
+    ],
+    maxRefImages: 3,
+    imageField: "imageUrls",
+    showRatio: true,
+  },
+  {
+    value: "qwen-image-3-pro",
+    label: "千问 3.0 Pro",
+    textSlug: "qwen-image-3-0-pro-text-to-image",
+    imageSlug: "qwen-image-3-0-pro-image-edit",
+    supportsResolution: true,
+    sizeMode: "qwenSize",
+    resolutions: [
+      { value: "standard", label: "标准" },
+      { value: "hd", label: "高清" },
+    ],
+    ratios: [
+      "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9",
+    ],
+    maxRefImages: 3,
+    imageField: "imageUrls",
+    showRatio: true,
+  },
+]
+
+const RES_OPTIONS = [
+  { value: "1k", label: "1K" },
+  { value: "2k", label: "2K" },
+  { value: "4k", label: "4K" },
+]
+
+/** 内置 RunningHub 低价渠道（不占用 API 设置里的自定义平台） */
+export const RH_CHANNEL_ID = "__rh_builtin__"
+const FREEFORM_CHANNEL_KEY = "workbench_freeform_api_channel"
+
+/** 自定义渠道模型展示名（尽量可读） */
+function prettyModelLabel(id: string): string {
+  const s = String(id || "").trim()
+  if (!s) return "未命名模型"
+  const map: Record<string, string> = {
+    "gpt-image-2": "GPT Image 2",
+    "nano-banana-pro": "全能图片 PRO",
+    "nano-banana": "全能图片",
+    "gemini-3-pro-image-preview": "Gemini 3 Pro Image",
+    "gemini-3.1-flash-image-preview": "Gemini 3.1 Flash Image",
+    "doubao-seedream-5-0-pro-260628": "Seedream 5.0 Pro",
+    "doubao-seedream-4-0-250828": "Seedream 4.0",
+    "wan2.7-image": "万相 2.7",
+    "wanx2.7-t2i": "万相文生图 2.7",
+    "mj_imagine": "Midjourney Imagine",
+    "mj_v6": "Midjourney V6",
+    "niji6": "Niji 6",
+  }
+  if (map[s]) return map[s]
+  return s
+}
+
+/** 自定义渠道粗略参考价（仅展示，实际以平台账单为准） */
+function estimateExternalUnitPrice(modelId: string): string {
+  const m = String(modelId || "").toLowerCase()
+  if (m.includes("gpt-image") || m.includes("gpt_image")) return "约 ¥0.20/张 · 按渠道账单"
+  if (m.includes("seedream") || m.includes("doubao")) return "约 ¥0.15/张 · 按渠道账单"
+  if (m.includes("nano") || m.includes("banana") || m.includes("gemini")) return "约 ¥0.12/张 · 按渠道账单"
+  if (m.includes("wan") || m.includes("wanx")) return "约 ¥0.10/张 · 按渠道账单"
+  if (m.includes("mj") || m.includes("niji") || m.includes("midjourney")) return "约 ¥0.30/张 · 按渠道账单"
+  return "按渠道实际扣费"
+}
+
+function readSavedChannelId(): string {
+  try {
+    return localStorage.getItem(FREEFORM_CHANNEL_KEY) || RH_CHANNEL_ID
+  } catch {
+    return RH_CHANNEL_ID
+  }
+}
+
+function writeSavedChannelId(id: string) {
+  try {
+    localStorage.setItem(FREEFORM_CHANNEL_KEY, id)
+  } catch { /* ignore */ }
+}
+
+function providerReady(p: Provider | null | undefined): boolean {
+  if (!p) return false
+  return Boolean(String(p.baseUrl || "").trim() && String(p.apiKey || "").trim())
+}
+
+/** 只读 API 设置里「已勾选展示」的生图模型，不读全量目录 */
+function listExternalImageModels(p: Provider | null | undefined): Array<{ value: string; label: string }> {
+  if (!p) return []
+  const ids = Array.isArray(p.imageModels) ? p.imageModels.map(String).filter(Boolean) : []
+  const uniq = Array.from(new Set(ids))
+  return uniq.map((id) => ({ value: id, label: prettyModelLabel(id) }))
+}
+
+/** 外部渠道默认比例/尺寸（尽量通用） */
+const EXTERNAL_RATIOS = [
+  "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9",
+]
+
+function ratioToOpenAISize(aspectRatio: string, resolution = "1k"): string {
+  // 外部兼容渠道常优先读取 size；仅传 resolution 会被部分渠道忽略并回落到 1K。
+  const long = resolution === "4k" ? 4096 : resolution === "2k" ? 2048 : 1024
+  const parts = String(aspectRatio || "1:1").split(":").map(Number)
+  const rw = parts[0] > 0 ? parts[0] : 1
+  const rh = parts[1] > 0 ? parts[1] : 1
+  const width = rw >= rh ? long : Math.max(512, Math.round((long * rw) / rh))
+  const height = rh >= rw ? long : Math.max(512, Math.round((long * rh) / rw))
+  return `${width}x${height}`
+}
+
+/** 把比例 + 分辨率换成 Seedream 需要的宽高 */
+function ratioToSeedreamSize(aspectRatio: string, resolution: string): { width: number; height: number } {
+  const long =
+    resolution === "4k" ? 4096 :
+    resolution === "1k" ? 1024 :
+    2048
+  const parts = aspectRatio.split(":").map((x) => Number(x))
+  const rw = parts[0] > 0 ? parts[0] : 1
+  const rh = parts[1] > 0 ? parts[1] : 1
+  if (rw >= rh) {
+    const width = long
+    const height = Math.max(512, Math.round((long * rh) / rw))
+    return { width, height }
+  }
+  const height = long
+  const width = Math.max(512, Math.round((long * rw) / rh))
+  return { width, height }
+}
+
+/** Midjourney：把 --ar 写进提示词（接口无 aspectRatio 字段，靠 prompt 参数） */
+function withMidjourneyAr(prompt: string, aspectRatio: string): string {
+  const ar = String(aspectRatio || "auto").trim() || "auto"
+  // 先清掉已有 --ar，避免重复
+  const base = String(prompt || "").replace(/\s+--ar\s+\S+/gi, "").trim()
+  if (!base) return base
+  // 自适应：不写 --ar
+  if (ar === "auto" || ar === "自适应" || ar === "empty") return base
+  return `${base} --ar ${ar}`
+}
+
+/** 开启原生2K → 接口必填 hd */
+function midjourneyHdFromResolution(resolution: string): boolean {
+  const r = String(resolution || "").trim().toLowerCase()
+  // 兼容旧值 2k/high
+  return r === "hd" || r === "on" || r === "yes" || r === "true" || r === "是" || r === "2k" || r === "high"
+}
+
+/** 千问 3.0：分辨率（标准/高清）+ 比例 → 接口 size（宽*高） */
+function qwenSizeFromRatioAndRes(aspectRatio: string, resolution: string): string {
+  const hd = (() => {
+    const r = String(resolution || "").trim().toLowerCase()
+    return r === "hd" || r === "high" || r === "2k" || r === "高清" || r === "4k"
+  })()
+  const ar = String(aspectRatio || "1:1").trim()
+  // 像素表对齐千问 2.x / 常见 RH size 枚举
+  const table: Record<string, { standard: string; hd: string }> = {
+    "1:1": { standard: "1024*1024", hd: "1536*1536" },
+    "2:3": { standard: "768*1152", hd: "1024*1536" },
+    "3:2": { standard: "1152*768", hd: "1536*1024" },
+    "3:4": { standard: "960*1280", hd: "1080*1440" },
+    "4:3": { standard: "1280*960", hd: "1440*1080" },
+    "4:5": { standard: "960*1280", hd: "1080*1440" },
+    "5:4": { standard: "1280*960", hd: "1440*1080" },
+    "9:16": { standard: "720*1280", hd: "1080*1920" },
+    "16:9": { standard: "1280*720", hd: "1920*1080" },
+    "21:9": { standard: "1344*576", hd: "2048*872" },
+  }
+  const row = table[ar] || table["1:1"]
+  return hd ? row.hd : row.standard
+}
+
+
+/** 侧栏小缩略图：稳定 dataURL，避免 blob: 预览被 revoke 后最近任务空白 */
+async function makeThumbDataUrl(
+  source: Blob | File | string | null | undefined,
+  maxEdge = 192,
+): Promise<string | null> {
+  return makeSharedThumbDataUrl(source, maxEdge)
+}
+
+/** 全局串行上传：并发生成时避免多路 multipart 同时打满预览网关 */
+let uploadChain: Promise<void> = Promise.resolve()
+function enqueueUpload<T>(job: () => Promise<T>): Promise<T> {
+  const run = uploadChain.then(job, job)
+  uploadChain = run.then(
+    () => undefined,
+    () => undefined,
+  )
+  return run
+}
+
+function formatUploadError(err: unknown): string {
+  const anyErr = err as { status?: number; message?: string; body?: string }
+  const raw = `${anyErr?.message || ""} ${anyErr?.body || ""} ${err || ""}`
+  if (anyErr?.status === 412 || raw.includes("login_required")) {
+    return "登录已失效，请点右上角重新登录后再试"
+  }
+  if (anyErr?.status === 413 || isImageLimitErrorText(raw)) {
+    return "参考图过大（分辨率或单张超过 20MB），已自动压缩后重试；若仍失败请重新上传该图"
+  }
+  const msg = String(anyErr?.message || err || "")
+  if (
+    msg === "Failed to fetch" ||
+    msg.includes("Failed to fetch") ||
+    msg.includes("NetworkError") ||
+    msg.includes("network") ||
+    msg.includes("Load failed")
+  ) {
+    return "图片上传中断（网络或预览通道不稳定），已自动压缩重试；仍失败请稍后再试"
+  }
+  if (/failed to parse multipart form|multipart form|emaster/i.test(raw)) {
+    return "图片上传格式被拒绝，请改用 JPG/PNG，或先压缩后再试"
+  }
+  if (msg.includes("AIGC upload failed") || msg.includes("图片上传格式被拒绝") || msg.includes("上传格式被上游拒绝")) {
+    return msg.includes("请") ? msg : `图片上传失败（${msg.replace(/^AIGC upload failed:\s*/i, "")}），请重试`
+  }
+  return msg || "图片上传失败，请重试"
+}
+
+async function uploadWithRetry(file: File, tries = 5): Promise<string> {
+  return enqueueUpload(async () => {
+    let lastErr: unknown
+    // 第 1 次：仅把超限分辨率收敛到接口上限（长边 8192 / 总像素 4000 万），尽量保清晰
+    // 后续网关失败才逐步压边长
+    for (let i = 0; i < tries; i++) {
+      try {
+        const prepared = await compressImageForUploadLevel(
+          file,
+          i,
+          // 出站文件名保持 ASCII，避免 RH multipart 解析失败
+          `image-${Date.now()}.jpg`,
+        )
+        const up = await uploadAigcMedia(prepared)
+        const url =
+          (up as { download_url?: string; downloadUrl?: string; url?: string }).download_url ||
+          (up as { downloadUrl?: string }).downloadUrl ||
+          (up as { url?: string }).url ||
+          ""
+        if (url) return url
+        throw new Error("上传成功但未返回图片地址")
+      } catch (e) {
+        lastErr = e
+        const httpStatus = (e as { status?: number })?.status
+        const errText = `${(e as { message?: string })?.message || ""} ${(e as { body?: string })?.body || ""}`
+        // 登录失效不重试
+        if (httpStatus === 412) break
+        // 分辨率/体积过大：立刻升一级更狠地压再试
+        if (isImageLimitErrorText(errText)) {
+          if (i < tries - 1) {
+            await new Promise((r) => window.setTimeout(r, 200))
+            continue
+          }
+        }
+        // 4xx（非瞬时）少重试；网络断开/5xx 继续压图重试
+        if (httpStatus && httpStatus >= 400 && httpStatus < 500 && httpStatus !== 408 && httpStatus !== 429) {
+          if (httpStatus !== 413) break
+        }
+        if (i < tries - 1) {
+          await new Promise((r) => window.setTimeout(r, 600 + i * 700))
+        }
+      }
+    }
+    const pretty = formatUploadError(lastErr)
+    throw lastErr instanceof Error
+      ? Object.assign(new Error(pretty), { status: (lastErr as { status?: number }).status, cause: lastErr })
+      : new Error(pretty)
+  })
+}
+
+function pbBasePrefix(): string {
+  // 与 aigc/pb 一致：预览子路径下走 __pb 代理
+  try {
+    const path = window.location.pathname || ""
+    const m = path.match(/^(.*?\/app-preview\/[^/]+)/)
+    if (m?.[1]) return `${m[1]}/__pb`
+  } catch { /* ignore */ }
+  return "/__pb"
+}
+
+function base64ToBlob(b64: string, contentType: string): Blob {
+  const bin = atob(b64)
+  const len = bin.length
+  const bytes = new Uint8Array(len)
+  for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i)
+  return new Blob([bytes], { type: contentType || "image/png" })
+}
+
+/**
+ * 把远端成片尽快拉成本地 blob URL。
+ * 优先走后端 /api/aigc/fetch-result（无 CORS、可避开错误 CDN 改写）；
+ * 失败再尝试浏览器直拉。
+ * 注意：调用方应先用远程 URL 立刻上屏，再 await 本函数升级本地副本，避免「已完成却空白」。
+ */
+async function materializeResultUrl(
+  remoteUrl: string,
+  opts?: { timeoutMs?: number },
+): Promise<{ displayUrl: string; blob: Blob | null }> {
+  if (!remoteUrl) return { displayUrl: "", blob: null }
+  if (remoteUrl.startsWith("blob:") || remoteUrl.startsWith("data:")) {
+    return { displayUrl: remoteUrl, blob: null }
+  }
+  // 非 http(s) 不走代理，避免后端 400 刷屏
+  if (!/^https?:\/\//i.test(remoteUrl)) {
+    return { displayUrl: remoteUrl, blob: null }
+  }
+
+  const timeoutMs = Math.max(1500, opts?.timeoutMs ?? 4500)
+
+  // 1) 后端代理（最稳）：把 CDN 图拉成本地 blob，避免 CORS/过期链。
+  // 但这一步必须限时，避免把结果区卡在「已完成却不出图」。
+  try {
+    const ctrl = new AbortController()
+    const timer = window.setTimeout(() => ctrl.abort(), timeoutMs)
+    try {
+      const res = await fetch(`${pbBasePrefix()}/api/aigc/fetch-result`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: remoteUrl }),
+        signal: ctrl.signal,
+      })
+      if (res.ok) {
+        const data = (await res.json()) as { ok?: boolean; base64?: string; contentType?: string }
+        if (data?.ok && data.base64) {
+          const blob = base64ToBlob(data.base64, data.contentType || "image/png")
+          if (blob.size >= 32) {
+            return { displayUrl: URL.createObjectURL(blob), blob }
+          }
+        }
+      }
+    } finally {
+      window.clearTimeout(timer)
+    }
+  } catch { /* fall through */ }
+
+  // 2) 浏览器直拉（同样限时）
+  try {
+    const ctrl = new AbortController()
+    const timer = window.setTimeout(() => ctrl.abort(), Math.min(4000, timeoutMs))
+    try {
+      const res = await fetch(remoteUrl, { cache: "no-store", mode: "cors", signal: ctrl.signal })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const blob = await res.blob()
+      if (!blob || blob.size < 32) throw new Error("empty image")
+      return { displayUrl: URL.createObjectURL(blob), blob }
+    } finally {
+      window.clearTimeout(timer)
+    }
+  } catch {
+    // 3) 原链兜底；调用方会先展示远程 URL，ResultPanel 裂图时再重试代理
+    return { displayUrl: remoteUrl, blob: null }
+  }
+}
+
+async function blobFromSlot(it: SlotItem): Promise<Blob | null> {
+  if (it.file && it.file.size >= 32) return it.file
+  const src = it.previewUrl || it.serverUrl
+  if (!src) return null
+  try {
+    const res = await fetch(src, {
+      mode: "cors",
+      credentials: src.startsWith("blob:") || src.startsWith("data:") ? "same-origin" : "omit",
+      cache: "no-store",
+    })
+    if (!res.ok) return null
+    const blob = await res.blob()
+    if (!blob || blob.size < 32) return null
+    return blob
+  } catch {
+    return null
+  }
+}
+
+async function buildFreeformSnapshot(opts: {
+  prompt: string
+  scalars: Record<string, string | boolean>
+  items: SlotItem[]
+}): Promise<ParamsSnapshot> {
+  const imgs: SnapshotImage[] = []
+  const names: string[] = []
+  for (let i = 0; i < opts.items.length; i++) {
+    const it = opts.items[i]
+    const blob = await blobFromSlot(it)
+    if (!blob) continue
+    const filename =
+      (it.file && it.file.name) ||
+      (it.serverUrl ? `ref-${i + 1}.jpg` : `ref-${i + 1}.png`)
+    imgs.push({ filename, blob, mime: blob.type || "image/jpeg" })
+    names.push(filename)
+  }
+  return {
+    toolKey: TOOL_KEY,
+    scalars: opts.scalars,
+    uploadedFilenames: {},
+    multiUploadedFilenames: names.length ? { refImages: names } : {},
+    multiUploadedImages: imgs.length ? { refImages: imgs } : {},
+    prompt: opts.prompt,
+  }
+}
+
+/** 同会话内存缓存：localStorage 会剥 blob，点最近任务时优先从这里回填参考图 */
+const freeformRefCache = new Map<string, SnapshotImage[]>()
+/** 选图预上传 Promise，生成时优先 await，避免重复打上传 */
+const preuploadById = new Map<string, Promise<string>>()
+
+/** 模块级并发状态：切走工具会卸载组件，但云端任务仍在跑，不能丢 */
+const globalRunningFfIds = new Set<string>()
+const globalAbortByTask: Record<string, AbortController | null> = {}
+
+function snapshotImagesToSlotItems(imgs: SnapshotImage[] | undefined | null): SlotItem[] {
+  if (!imgs?.length) return []
+  return imgs
+    .filter((img) => img?.blob && img.blob.size >= 32)
+    .map((img, i) => {
+      const filename = img.filename || `ref-${i + 1}.png`
+      const file = new File([img.blob], filename, {
+        type: img.mime || img.blob.type || "image/png",
+      })
+      return {
+        id: `restore-ref-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+        previewUrl: URL.createObjectURL(file),
+        file,
+        serverUrl: undefined,
+        status: "done" as const,
+      }
+    })
+}
+
+function restoreItemsFromSnapshot(snap?: ParamsSnapshot | null): SlotItem[] {
+  return snapshotImagesToSlotItems(snap?.multiUploadedImages?.refImages)
+}
+
+async function loadFreeformRefItems(taskId: string, snap?: ParamsSnapshot | null): Promise<SlotItem[]> {
+  // 1) 入参快照（内存里可能还带着 blob）
+  let next = restoreItemsFromSnapshot(snap)
+  if (next.length) return next
+
+  // 2) 同会话缓存（生成一开始就写入）
+  const cached = freeformRefCache.get(taskId)
+  next = snapshotImagesToSlotItems(cached)
+  if (next.length) return next
+
+  // 3) IndexedDB：刚生成完可能还在写，短重试
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (attempt > 0) {
+      await new Promise((r) => window.setTimeout(r, 120 * attempt))
+    }
+    try {
+      const stored = await listJobInputImages(taskId)
+      next = snapshotImagesToSlotItems(stored)
+      if (next.length) {
+        freeformRefCache.set(taskId, stored)
+        return next
+      }
+    } catch { /* ignore */ }
+  }
+  return []
+}
+
+/** 判断 dataURL 是否像「侧栏小缩略图」（绝不能当 2K 成片展示/下载） */
+function isTinyThumbDataUrl(u: string): boolean {
+  if (!u || !u.startsWith("data:")) return false
+  // 我们侧栏缩略故意压到 ≤120KB；真成片 data 通常远更大
+  if (u.length > 0 && u.length <= 140_000) {
+    // 进一步：jpeg 小图 / 明确 thumb 标记
+    if (/image\/(jpeg|jpg|webp)/i.test(u.slice(0, 40)) && u.length <= 140_000) return true
+  }
+  return false
+}
+
+/** 结果图去重：同一张图常同时有 dataURL / 远程 http / blob，只保留一份，并按生成张数截断
+ *  硬规则：coverDataUrl / 侧栏小缩略图永远不算成片（否则会显示成 256×256） */
+function pickUniqueResultUrls(
+  item: LocalHistoryItem,
+  opts?: { preferLocalBlobs?: string[] },
+): string[] {
+  const expected = Math.max(
+    1,
+    Math.min(
+      8,
+      Number.parseInt(String(item.scalars?.imageCount || item.paramsSnapshot?.scalars?.imageCount || "1"), 10) || 1,
+    ),
+  )
+
+  const localBlobs = (opts?.preferLocalBlobs || []).filter(
+    (u) => typeof u === "string" && !!u && (u.startsWith("blob:") || (u.startsWith("data:") && !isTinyThumbDataUrl(u))),
+  )
+  if (localBlobs.length) {
+    return Array.from(new Set(localBlobs)).slice(0, expected)
+  }
+
+  // 1) 优先远程成片 http(s)（真 2K）
+  const httpUrls = (item.images || [])
+    .filter((u): u is string => typeof u === "string" && !!u && /^https?:\/\//i.test(u))
+  if (httpUrls.length) {
+    return Array.from(new Set(httpUrls)).slice(0, expected)
+  }
+
+  // 2) 大 dataURL 成片（排除 cover 缩略）
+  const dataUrls = (item.imageDataUrls || [])
+    .filter((u): u is string => typeof u === "string" && !!u && u.startsWith("data:") && !isTinyThumbDataUrl(u))
+  if (dataUrls.length) {
+    return Array.from(new Set(dataUrls)).slice(0, expected)
+  }
+
+  // 3) images 里的 blob（当前会话物化）
+  const blobUrls = (item.images || [])
+    .filter((u): u is string => typeof u === "string" && !!u && u.startsWith("blob:"))
+  if (blobUrls.length) {
+    return Array.from(new Set(blobUrls)).slice(0, expected)
+  }
+
+  // 4) coverUrl 仅当它是 http(s) 且不是 thumb 字段误用
+  const cover = String(item.coverUrl || "")
+  if (/^https?:\/\//i.test(cover)) return [cover]
+  // 绝不返回 coverDataUrl（256 缩略）
+  return []
+}
+
+function applyScalarsToForm(
+  scalars: Record<string, string | boolean> | undefined,
+  setters: {
+    setModelFamily: (v: ModelFamily) => void
+    setRes: (v: string) => void
+    setRatio: (v: string) => void
+    setImageCount: (v: string) => void
+  },
+) {
+  if (!scalars) return
+  const fam = String(scalars.modelFamily || "")
+  if (fam) setters.setModelFamily(fam as ModelFamily)
+  if (scalars.resolution) setters.setRes(String(scalars.resolution))
+  if (scalars.aspectRatio) setters.setRatio(String(scalars.aspectRatio))
+  if (scalars.imageCount != null && scalars.imageCount !== "") {
+    setters.setImageCount(String(scalars.imageCount))
+  }
+}
+
+const COUNT_OPTIONS = [
+  { value: "1", label: "1 张" },
+  { value: "2", label: "2 张" },
+  { value: "3", label: "3 张" },
+  { value: "4", label: "4 张" },
+  { value: "6", label: "6 张" },
+  { value: "8", label: "8 张" },
+]
+
+function formatUnitPrice(prev: {
+  ok: boolean
+  priceText?: string
+  estimatedPrice?: number
+  currency?: string
+}): string {
+  if (!prev.ok) return ""
+  const cur = (prev.currency || "CNY").toUpperCase()
+  const symbol = cur === "CNY" || cur === "RMB" ? "¥" : `${cur} `
+  if (typeof prev.estimatedPrice === "number" && Number.isFinite(prev.estimatedPrice)) {
+    return `${symbol}${prev.estimatedPrice.toFixed(2)} / 张`
+  }
+  if (prev.priceText) {
+    let t = prev.priceText.trim()
+    // 部分接口文案带 {price} 占位，没有数字时不算有效单价
+    if (!t || t.includes("{price}")) return ""
+    if (/\/\s*张/.test(t)) return t
+    return `${t} / 张`
+  }
+  return ""
+}
+
+function getModelDef(family: ModelFamily): ModelDef {
+  return MODEL_DEFS.find((m) => m.value === family) || MODEL_DEFS[0]
+}
+
+function dynamicModelDef(model: RunningHubAiImageModel | null): ModelDef {
+  const ratios = model?.parameters.find((p) => p.key === "aspectRatio")?.options?.map((p) => p.value) || []
+  const resolutions = model?.parameters.find((p) => p.key === "resolution")?.options
+  const imageField = model?.imageField === "imageUrl" ? "imageUrl" : "imageUrls"
+  return {
+    value: model?.id || "",
+    label: model?.displayName || "未选择模型",
+    textSlug: model?.id || "",
+    imageSlug: model?.id,
+    supportsResolution: !!resolutions?.length,
+    sizeMode: "aspectRatio",
+    resolutions,
+    ratios,
+    maxRefImages: model?.maxImages || 1,
+    imageField,
+    showRatio: ratios.length > 0,
+  }
+}
+
+function buildSchemaRequestBody(
+  model: RunningHubAiImageModel,
+  text: string,
+  imageUrls: string[],
+  ratio: string,
+  resolution: string,
+  count: number,
+): { body: Record<string, unknown>; missing: string[] } {
+  const body: Record<string, unknown> = { page: TOOL_KEY }
+  const supports = (key: string) => modelSupports(model, key)
+  const params = model.parameters
+  for (const param of params) {
+    if (param.defaultValue !== undefined && param.type !== "images") body[param.key] = param.defaultValue
+  }
+  const set = (key: string, value: unknown) => { if (supports(key)) body[key] = value }
+  set("prompt", text)
+  set("aspectRatio", ratio)
+  set("aspect_ratio", ratio)
+  set("resolution", resolution)
+  set("n", count)
+  set("count", count)
+  set("imageNum", String(count))
+  set("width", ratioToSeedreamSize(ratio, resolution).width)
+  set("height", ratioToSeedreamSize(ratio, resolution).height)
+  set("size", qwenSizeFromRatioAndRes(ratio, resolution))
+  const media = model.source.media_params || []
+  const image = media.find((item) => item.type === "image")
+  if (image && imageUrls.length) {
+    body[image.name] = image.multiple ? imageUrls.slice(0, model.maxImages) : imageUrls.slice(0, 1)
+  }
+  const missing = params
+    .filter((param) => param.required && param.key !== "prompt" && param.type !== "images" && body[param.key] == null)
+    .map((param) => param.label)
+  if (image?.required && !imageUrls.length) missing.push(image.name)
+  return { body, missing }
+}
+
+interface Props {
+  p: WorkbenchProps
+}
+
+export function FreeformGenTool({ p }: Props) {
+  const cost = useCostConfirm()
+  const limitGate = useImageLimitGate()
+  const [items, setItems] = useState<SlotItem[]>([])
+  const [promptMentionIds, setPromptMentionIds] = useState<string[]>([])
+  // 提示词引用的语义顺序独立于缩略图当前顺序，支持「新图替换旧图位置」后继续引用原编号。
+  const mentionBindingIdsRef = useRef<string[]>([])
+  const newlyUploadedIdsRef = useRef<Set<string>>(new Set())
+  const updatePromptMentionIds = useCallback((ids: string[]) => {
+    mentionBindingIdsRef.current = ids.slice()
+    setPromptMentionIds(ids.slice())
+  }, [])
+  const [prompt, setPromptText] = useState("")
+  const clearPromptRef = useRef<(() => void) | null>(null)
+  const undoPromptRef = useRef<(() => void) | null>(null)
+  const [canUndoPrompt, setCanUndoPrompt] = useState(false)
+  const registerPromptClear = useCallback((fn: (() => void) | null) => {
+    clearPromptRef.current = fn
+  }, [])
+  const registerPromptUndo = useCallback((fn: (() => void) | null) => {
+    undoPromptRef.current = fn
+  }, [])
+
+  // API 渠道：默认内置 RunningHub；用户手动切换后才记住
+  // 不要跟随工作台「当前 API 平台」——那会把默认渠道带成优创等外部平台
+  const [channelId, setChannelIdState] = useState<string>(() => {
+    const saved = readSavedChannelId()
+    // 仅当本地明确存过且仍是可用平台时沿用；否则固定 RunningHub
+    if (saved && saved !== RH_CHANNEL_ID) {
+      try {
+        const list = ((p as any)?.providerList as Provider[] | undefined) || loadProviders()
+        if (list.some((x) => x.id === saved && providerReady(x))) return saved
+      } catch { /* ignore */ }
+    }
+    return RH_CHANNEL_ID
+  })
+  const [providerTick, setProviderTick] = useState(0)
+  useEffect(() => {
+    const refresh = () => setProviderTick((n) => n + 1)
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === "workbench_api_providers_v1") refresh()
+    }
+    window.addEventListener("storage", onStorage)
+    const t = window.setInterval(refresh, 2500)
+    return () => {
+      window.removeEventListener("storage", onStorage)
+      window.clearInterval(t)
+    }
+  }, [])
+  const channelProviders = useMemo(() => {
+    void providerTick
+    // 优先用工作台实时列表，否则读本地
+    const fromP = ((p as any)?.providerList as Provider[] | undefined) || null
+    const list = Array.isArray(fromP) && fromP.length ? fromP : loadProviders()
+    return list.filter((x) => x && x.id)
+  }, [p, providerTick])
+  const channelOptions = useMemo(() => {
+    const shortName = (raw: string) => {
+      const s = String(raw || "").trim()
+      if (!s) return "未命名"
+      const lower = s.toLowerCase()
+      if (lower.includes("runninghub") || s.includes("瑞幸") || s.includes("跑通")) return "RunningHub"
+      if (s.includes("优创") || lower.includes("youchuang") || lower.includes("you chuang")) return "优创"
+      // 去掉常见后缀，只留品牌短名
+      return s
+        .replace(/(内置|平台|渠道|API|api|设置|配置)/g, "")
+        .replace(/[-_\s]+$/g, "")
+        .trim() || s
+    }
+    const opts: Array<{ id: string; label: string; ready: boolean }> = [
+      { id: RH_CHANNEL_ID, label: "RunningHub AI", ready: true },
+    ]
+    for (const prov of channelProviders) {
+      opts.push({
+        id: prov.id,
+        label: shortName(prov.name || ""),
+        ready: providerReady(prov),
+      })
+    }
+    return opts
+  }, [channelProviders])
+  const activeChannelProvider = useMemo(
+    () => channelProviders.find((x) => x.id === channelId) || null,
+    [channelProviders, channelId],
+  )
+  const isExternalChannel = channelId !== RH_CHANNEL_ID
+  const setChannelId = useCallback((id: string) => {
+    setChannelIdState(id)
+    writeSavedChannelId(id)
+    // 同步工作台全局 activeProvider（Comfy 等其它页也能感知）
+    try {
+      if (id !== RH_CHANNEL_ID) (p as any)?.setActiveProviderId?.(id)
+    } catch { /* ignore */ }
+  }, [p])
+
+  // 内置渠道默认：全能图片 G-2.0
+  const [modelFamily, setModelFamily] = useState<ModelFamily>("gpt-image-2")
+  const [rhModels, setRhModels] = useState<RunningHubAiImageModel[]>([])
+  const [rhModelsLoading, setRhModelsLoading] = useState(true)
+  const [rhModelsError, setRhModelsError] = useState("")
+  /** 外部渠道当前模型 id（来自平台 imageModels） */
+  const [externalModelId, setExternalModelId] = useState<string>("")
+
+  // RunningHub AI 模型由目录决定；目录未加载前不猜测默认模型。
+  const [resolution, setRes] = useState("2k")
+  const [aspectRatio, setRatio] = useState("2:3")
+  const [imageCount, setImageCount] = useState("1")
+  // 一句话改图走 API 渠道，与本地 Comfy 工作流排队完全隔离；平台侧可高并发
+  const FF_MAX_CONCURRENT = 100
+  // 与模块级共享：切工具卸载后，其它单仍可完成并 patch 历史
+  const runningFfIdsRef = useRef<Set<string>>(globalRunningFfIds)
+  const abortByTaskRef = useRef<Record<string, AbortController | null>>(globalAbortByTask)
+  const previewTaskIdRef = useRef<string | null>(null)
+  /** 点最近任务异步回填的序号锁：后点的一定赢，防止旧任务结果盖住当前预览 */
+  const restoreSeqRef = useRef(0)
+  /** 必须用 state 存 running id 列表，仅 ref 不会触发重渲染 → 右侧不显示生成中/计时 */
+  const [runningFfIds, setRunningFfIds] = useState<string[]>(() => Array.from(globalRunningFfIds))
+  const runStartedAtRef = useRef<Record<string, number>>({})
+  const syncRunningUi = () => {
+    setRunningFfIds(Array.from(runningFfIdsRef.current))
+  }
+  const addRunningFf = (id: string) => {
+    runningFfIdsRef.current.add(id)
+    runStartedAtRef.current[id] = Date.now()
+    syncRunningUi()
+  }
+  const removeRunningFf = (id: string) => {
+    runningFfIdsRef.current.delete(id)
+    delete abortByTaskRef.current[id]
+    delete runStartedAtRef.current[id]
+    syncRunningUi()
+  }
+  const markPreviewTask = (id: string | null) => {
+    // 切换预览目标时递增序号，作废进行中的旧回填
+    if (previewTaskIdRef.current !== id) {
+      restoreSeqRef.current += 1
+    }
+    previewTaskIdRef.current = id
+    setResultTaskId(id)
+  }
+  const isViewingTask = (taskId: string, seq: number) =>
+    previewTaskIdRef.current === taskId && restoreSeqRef.current === seq
+  const [elapsedSec, setElapsed] = useState(0)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [resultUrl, setResultUrl] = useState<string | null>(null)
+  const [resultOutputs, setResultOutputs] = useState<Array<{ url: string; status?: "pending" | "processing" | "done" }>>([])
+  const [resultTaskId, setResultTaskId] = useState<string | null>(null)
+  const [jobDisplayStatus, setJobDisplayStatus] = useState("")
+  const [unitPriceText, setUnitPriceText] = useState<string>("")
+  const priceAbortRef = useRef<AbortController | null>(null)
+  const [promptCopied, setPromptCopied] = useState(false)
+  const promptCopiedTimerRef = useRef<number | null>(null)
+
+  // 全局计时：按「当前预览任务」的开跑时间刷新，保证右侧已用时一直跳
+  useEffect(() => {
+    if (!resultTaskId || !runningFfIds.includes(resultTaskId)) {
+      return
+    }
+    const tick = window.setInterval(() => {
+      const started = runStartedAtRef.current[resultTaskId]
+      if (started) setElapsed(Math.floor((Date.now() - started) / 1000))
+    }, 500)
+    // 立即刷一次，避免等半秒才显示
+    const started = runStartedAtRef.current[resultTaskId]
+    if (started) setElapsed(Math.floor((Date.now() - started) / 1000))
+    return () => window.clearInterval(tick)
+  }, [resultTaskId, runningFfIds])
+
+  const externalModels = useMemo(
+    () => listExternalImageModels(activeChannelProvider),
+    [activeChannelProvider],
+  )
+  // 切换渠道时：外部渠道自动选第一个模型；内置保持当前 family
+  useEffect(() => {
+    if (!isExternalChannel) return
+    if (!externalModels.length) {
+      setExternalModelId("")
+      return
+    }
+    if (!externalModels.some((m) => m.value === externalModelId)) {
+      setExternalModelId(externalModels[0].value)
+    }
+  }, [isExternalChannel, externalModels, externalModelId])
+
+  useEffect(() => {
+    let alive = true
+    setRhModelsLoading(true)
+    void loadRunningHubAiImageModels().then((result) => {
+      if (!alive) return
+      setRhModels(result.models)
+      setRhModelsError(result.error || "")
+      setRhModelsLoading(false)
+      if (result.fromCache) {
+        void loadRunningHubAiImageModels(true).then((fresh) => {
+          if (!alive || !fresh.models.length) return
+          setRhModels(fresh.models)
+          setRhModelsError(fresh.error || "")
+        })
+      }
+    })
+    return () => { alive = false }
+  }, [])
+
+  useEffect(() => {
+    if (isExternalChannel || !rhModels.length) return
+    if (!rhModels.some((model) => model.id === modelFamily)) setModelFamily(rhModels[0].id)
+  }, [isExternalChannel, modelFamily, rhModels])
+
+  const rhModel = useMemo(
+    () => rhModels.find((model) => model.id === modelFamily) || rhModels[0] || null,
+    [rhModels, modelFamily],
+  )
+  const modelDef = useMemo(() => isExternalChannel ? getModelDef(modelFamily) : dynamicModelDef(rhModel), [isExternalChannel, modelFamily, rhModel])
+  const maxImages = isExternalChannel ? 10 : modelDef.maxRefImages
+  const hasImages = items.some((it) => it.file || it.serverUrl)
+  const countNum = Math.max(1, Math.min(8, Number.parseInt(imageCount, 10) || 1))
+  const modelSlug = useMemo(() => {
+    if (isExternalChannel) return externalModelId || ""
+    return rhModel?.id || ""
+  }, [isExternalChannel, externalModelId, rhModel])
+
+  // 切换模型时裁剪参考图数量，并校正比例 / 分辨率是否仍合法
+  useEffect(() => {
+    setItems((prev) => {
+      if (prev.length <= maxImages) return prev
+      return prev.slice(0, maxImages)
+    })
+    const allowedRatios = isExternalChannel ? EXTERNAL_RATIOS : modelDef.ratios
+    if (!allowedRatios.includes(aspectRatio)) {
+      const fallback = allowedRatios.includes("4:3")
+        ? "4:3"
+        : allowedRatios.includes("2:3")
+          ? "2:3"
+          : allowedRatios.includes("3:4")
+            ? "3:4"
+            : allowedRatios.includes("auto")
+              ? "auto"
+              : allowedRatios[0]
+      setRatio(fallback)
+    }
+    if (isExternalChannel) {
+      // 外部渠道统一 1k/2k/4k；从 MJ「否」/ 千问「标准」切来时归位
+      if (!["1k", "2k", "4k"].includes(resolution)) setRes("2k")
+      return
+    }
+    const allowedRes = modelDef.resolutions?.map((r) => r.value)
+    if (allowedRes && allowedRes.length && !allowedRes.includes(resolution)) {
+      const prefer =
+        allowedRes.includes("off") ? "off"
+        : allowedRes.includes("standard") ? "standard"
+        : allowedRes.includes("2k") ? "2k"
+        : allowedRes[0]
+      setRes(prefer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modelFamily, maxImages, isExternalChannel, modelDef.ratios, modelDef.resolutions, aspectRatio, resolution])
+
+  // 挂载：同步模块级并发；对「仍有云端 jobId」的任务自动 resume，绝不要标成用户「已取消」
+  useEffect(() => {
+    runningFfIdsRef.current = globalRunningFfIds
+    abortByTaskRef.current = globalAbortByTask
+    setRunningFfIds(Array.from(globalRunningFfIds))
+
+    const resumeOne = async (h: LocalHistoryItem) => {
+      const jobId = String((h as any).aigcJobId || "").trim()
+      if (!jobId) return
+      if (globalRunningFfIds.has(h.id)) return
+      const ctrl = new AbortController()
+      globalAbortByTask[h.id] = ctrl
+      abortByTaskRef.current[h.id] = ctrl
+      globalRunningFfIds.add(h.id)
+      runningFfIdsRef.current = globalRunningFfIds
+      setRunningFfIds(Array.from(globalRunningFfIds))
+      runStartedAtRef.current[h.id] = Date.now()
+      p.patchGenHistory?.(h.id, {
+        status: "running",
+        statusMessage: "正在恢复生成进度…",
+      })
+      if (!previewTaskIdRef.current || previewTaskIdRef.current === h.id) {
+        markPreviewTask(h.id)
+        setJobDisplayStatus("正在恢复生成进度…")
+        setErrorMsg(null)
+        setElapsed(0)
+      }
+      try {
+        const model = String((h as any).aigcModel || h.scalars?.modelSlug || "").trim() || undefined
+        const res = await resumeAigcJob({ jobId, model }, { signal: ctrl.signal })
+        if (ctrl.signal.aborted) return
+        if (res.status !== "success") {
+          const msg = formatAigcFailureMessage(res)
+          const isAbort =
+            res.errorKind === "aborted" || /aborted|已取消/i.test(String((res as any).error || msg))
+          p.patchGenHistory?.(h.id, {
+            status: isAbort ? "cancelled" : "failed",
+            statusMessage: isAbort ? "已取消" : (msg || "恢复进度失败，请重新生成"),
+          })
+          if (previewTaskIdRef.current === h.id) {
+            setJobDisplayStatus(isAbort ? "已取消" : "失败")
+            setErrorMsg(isAbort ? "已取消生成" : (msg || "恢复进度失败，请重新生成"))
+          }
+          return
+        }
+        const rawUrls = [
+          res.url,
+          ...((res.outputs || []).map((o: any) => o?.url)),
+        ].filter((u): u is string => typeof u === "string" && !!u)
+        const urls = Array.from(new Set(rawUrls)).filter(Boolean)
+        if (!urls.length) {
+          p.patchGenHistory?.(h.id, {
+            status: "failed",
+            statusMessage: "生成完成但没有图片，请重新生成",
+          })
+          if (previewTaskIdRef.current === h.id) {
+            setJobDisplayStatus("失败")
+            setErrorMsg("生成完成但没有图片，请重新生成")
+          }
+          return
+        }
+        p.patchGenHistory?.(h.id, {
+          status: "succeeded",
+          statusMessage: undefined,
+          images: urls,
+          coverUrl: urls[0],
+          hasResult: true,
+          resultCount: urls.length,
+          unread: true,
+          aigcJobId: jobId,
+          aigcModel: model,
+        } as any)
+        if (previewTaskIdRef.current === h.id) {
+          setResultUrl(urls[0])
+          setResultOutputs(urls.map((url) => ({ url, status: "done" as const })))
+          setJobDisplayStatus("已完成")
+          setErrorMsg(null)
+        }
+        try {
+          for (const url of urls.slice(0, 4)) {
+            const got = await materializeResultUrl(url)
+            if (got.blob) {
+              await saveGeneratedImage({
+                blob: got.blob,
+                url,
+                jobId: h.id,
+                toolKey: TOOL_KEY,
+                name: h.title || "一句话改图",
+                prompt: h.prompt || "",
+                scalars: h.scalars || {},
+                paramsSnapshot: h.paramsSnapshot,
+              })
+            }
+          }
+        } catch { /* ignore */ }
+        try { window.dispatchEvent(new Event("gen-history-updated")) } catch { /* ignore */ }
+      } catch (e) {
+        if (ctrl.signal.aborted) return
+        const msg = friendlyFreeformError(e)
+        p.patchGenHistory?.(h.id, {
+          status: "failed",
+          statusMessage: msg,
+        })
+        if (previewTaskIdRef.current === h.id) {
+          setJobDisplayStatus("失败")
+          setErrorMsg(msg)
+        }
+      } finally {
+        globalRunningFfIds.delete(h.id)
+        delete globalAbortByTask[h.id]
+        delete abortByTaskRef.current[h.id]
+        runningFfIdsRef.current = globalRunningFfIds
+        setRunningFfIds(Array.from(globalRunningFfIds))
+        delete runStartedAtRef.current[h.id]
+      }
+    }
+
+    const cleanOrResume = () => {
+      try {
+        const list = p.genHistory || []
+        for (const h of list) {
+          if (h.toolKey !== TOOL_KEY) continue
+          if (h.status !== "running" && h.status !== "queued") continue
+          if (globalRunningFfIds.has(h.id)) continue
+          const realImg = Boolean(
+            (h.images || []).some((u) => typeof u === "string" && u.length > 8) ||
+              (h.imageDataUrls || []).some((u) => typeof u === "string" && u.length > 8),
+          )
+          if (realImg) {
+            p.patchGenHistory?.(h.id, { status: "succeeded", statusMessage: undefined })
+            continue
+          }
+          const jobId = String((h as any).aigcJobId || "").trim()
+          if (jobId) {
+            void resumeOne(h)
+            continue
+          }
+          // 无云端 job、本会话 runner 也丢了：标失败中断，绝不写「已取消」
+          p.patchGenHistory?.(h.id, {
+            status: "failed",
+            statusMessage: "刷新后进度已中断，请重新生成",
+          })
+        }
+      } catch { /* ignore */ }
+    }
+    cleanOrResume()
+    const t1 = window.setTimeout(cleanOrResume, 400)
+    const t2 = window.setTimeout(cleanOrResume, 1200)
+    return () => {
+      window.clearTimeout(t1)
+      window.clearTimeout(t2)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const readPendingImportPrompt = useCallback((): string => {
+    try {
+      return String(
+        (window as any).__freeform_import_prompt ||
+          sessionStorage.getItem("freeform_import_prompt") ||
+          "",
+      ).trim()
+    } catch {
+      return ""
+    }
+  }, [])
+
+  const shouldKeepImportPrompt = useCallback((): boolean => {
+    try {
+      if ((window as any).__freeform_import_keep_prompt) return true
+      if (sessionStorage.getItem("freeform_import_keep_prompt") === "1") return true
+    } catch {
+      /* ignore */
+    }
+    return Boolean(readPendingImportPrompt())
+  }, [readPendingImportPrompt])
+
+  const applyImportPromptText = useCallback((raw: string) => {
+    const text = String(raw || "").trim()
+    if (!text) return false
+    setPromptText(text)
+    try {
+      const anyWin = window as any
+      if (typeof anyWin.__freeform_set_prompt === "function") {
+        anyWin.__freeform_set_prompt(text)
+      }
+    } catch {
+      /* ignore */
+    }
+    return true
+  }, [])
+
+  // 从其它工具「送至：一句话改图」：新建空白任务，只放送过来的参考图；
+  // 若同时带了聊天提示词，绝不能清空（二次 import 事件很容易把刚写入的字抹掉）
+  const importPendingFiles = useCallback(() => {
+    const flag = (() => {
+      try { return sessionStorage.getItem("freeform_import") === "1" } catch { return false }
+    })()
+    const replace = (() => {
+      try {
+        if ((window as any).__freeform_import_replace) return true
+        if (sessionStorage.getItem("freeform_import_replace") === "1") return true
+      } catch { /* ignore */ }
+      return false
+    })()
+    const incomingRaw = (window as any).__freeform_import_files
+    const incomingIsArray = Array.isArray(incomingRaw)
+    const incoming = incomingIsArray ? (incomingRaw as File[]) : undefined
+
+    // 事件早到、文件尚未写入：只补提示词，不清 flag，等后续带文件的事件
+    if (!incomingIsArray) {
+      const onlyPrompt = readPendingImportPrompt()
+      if (onlyPrompt) applyImportPromptText(onlyPrompt)
+      return false
+    }
+
+    // 图片准备可能经过异步压缩。开始导入时锁定本次聊天提示词，避免缓存先被
+    // 定时清理，随后异步回调误以为是纯送图并把刚传入的提示词清空。
+    const importedPrompt = readPendingImportPrompt()
+    const keepImportedPrompt = shouldKeepImportPrompt()
+
+    const take = (incoming || [])
+      .filter((f): f is File => {
+        if (!(f instanceof File) || f.size < 32) return false
+        // 有 type 时必须是图片；无 type（部分 canvas 导出）也放行
+        return !f.type || f.type.startsWith("image/")
+      })
+      .slice(0, Math.max(1, maxImages))
+
+    // 显式空数组 + replace：清掉旧参考图（聊天只送文案时不能沿用上次的图）
+    if (!take.length && !replace && !flag) {
+      const onlyPrompt = readPendingImportPrompt()
+      if (onlyPrompt) applyImportPromptText(onlyPrompt)
+      return false
+    }
+
+    try {
+      if (flag) sessionStorage.removeItem("freeform_import")
+      sessionStorage.removeItem("freeform_import_replace")
+      sessionStorage.removeItem("freeform_import_count")
+    } catch { /* ignore */ }
+    ;(window as any).__freeform_import_files = undefined
+    ;(window as any).__freeform_import_replace = false
+
+    // 「送至」新建任务：不取消后台并发中的其它单，只解绑预览
+    markPreviewTask(null)
+
+    const applyImported = (files: File[]) => {
+      updatePromptMentionIds([])
+      newlyUploadedIdsRef.current.clear()
+      const next = files.map((file) => ({
+        id: `ff-import-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        previewUrl: URL.createObjectURL(file),
+        file,
+        status: "done" as const,
+      }))
+      setItems((prev) => {
+        prev.forEach((it) => {
+          if (it.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(it.previewUrl)
+        })
+        return next
+      })
+      // 聊天「图+文」同送：立刻写入提示词；纯送图才清空
+      if (importedPrompt) {
+        applyImportPromptText(importedPrompt)
+        updatePromptMentionIds(mentionIdsFromPrompt(importedPrompt, next))
+      } else if (!keepImportedPrompt) {
+        setPromptText("")
+        updatePromptMentionIds([])
+        try {
+          clearPromptRef.current?.()
+        } catch { /* ignore */ }
+      } else {
+        updatePromptMentionIds([])
+      }
+
+      // 清空结果区，等价于「新建任务」
+      markPreviewTask(null)
+      setElapsed(0)
+      setErrorMsg(null)
+      setResultUrl(null)
+      setResultOutputs([])
+      setJobDisplayStatus("")
+    }
+
+    if (!take.length) {
+      applyImported([])
+      return true
+    }
+
+    // 超限图弹窗压缩后再写入（绘蛙式）
+    void (async () => {
+      const prepared = await limitGate.prepare(take)
+      if (!prepared) return
+      applyImported(prepared)
+    })()
+    return true
+  }, [applyImportPromptText, limitGate.prepare, maxImages, p, readPendingImportPrompt, shouldKeepImportPrompt])
+
+  useEffect(() => {
+    // 挂载后连试几次：跨工具切页时事件可能早于 listener
+    importPendingFiles()
+    const t1 = window.setTimeout(() => { importPendingFiles() }, 50)
+    const t2 = window.setTimeout(() => { importPendingFiles() }, 200)
+    const t3 = window.setTimeout(() => { importPendingFiles() }, 500)
+    window.addEventListener("freeform_import", importPendingFiles as EventListener)
+    window.addEventListener("freeform_import_request", importPendingFiles as EventListener)
+    return () => {
+      window.clearTimeout(t1)
+      window.clearTimeout(t2)
+      window.clearTimeout(t3)
+      window.removeEventListener("freeform_import", importPendingFiles as EventListener)
+      window.removeEventListener("freeform_import_request", importPendingFiles as EventListener)
+    }
+  }, [importPendingFiles])
+
+  // 对外暴露：聊天/其它页可强制写入提示词（contentEditable 同步依赖 value）
+  useEffect(() => {
+    const anyWin = window as any
+    anyWin.__freeform_set_prompt = (text: string) => {
+      const next = String(text || "").trim()
+      if (!next) return
+      setPromptText(next)
+    }
+    return () => {
+      try {
+        if (anyWin.__freeform_set_prompt) delete anyWin.__freeform_set_prompt
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [])
+
+  // 从 AI 聊天等「送到一句话改图」带入提示词
+  useEffect(() => {
+    const clearPendingPrompt = () => {
+      try {
+        ;(window as any).__freeform_import_prompt = undefined
+        ;(window as any).__freeform_import_keep_prompt = false
+        sessionStorage.removeItem("freeform_import_prompt")
+        sessionStorage.removeItem("freeform_import_keep_prompt")
+      } catch {
+        /* ignore */
+      }
+    }
+    const applyPrompt = () => {
+      const text = readPendingImportPrompt()
+      if (!text) return
+      applyImportPromptText(text)
+      // 晚一点再清缓存：等多次 import 图片事件跑完，避免二次 import 把字抹掉
+      window.setTimeout(() => {
+        // 若仍是同一段待写入文案，再清；中途又送来新文案则保留
+        const still = readPendingImportPrompt()
+        if (still === text) clearPendingPrompt()
+      }, 1200)
+    }
+    applyPrompt()
+    const timers = [50, 120, 280, 500, 900, 1400].map((ms) => window.setTimeout(applyPrompt, ms))
+    window.addEventListener("freeform_import_prompt", applyPrompt as EventListener)
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id))
+      window.removeEventListener("freeform_import_prompt", applyPrompt as EventListener)
+    }
+  }, [applyImportPromptText, readPendingImportPrompt])
+
+
+  // 最近任务 / 历史：回填一句话改图本地表单（参数 + 参考图 + 结果）
+  useEffect(() => {
+    const onRestore = (ev: Event) => {
+      const item = (ev as CustomEvent<LocalHistoryItem>).detail
+      if (!item || item.toolKey !== TOOL_KEY) return
+
+      const restoreId = item.id
+      try { p.markHistoryRead?.(restoreId) } catch { /* ignore */ }
+      // 立刻锁定当前预览目标并作废上一次异步回填
+      restoreSeqRef.current += 1
+      const seq = restoreSeqRef.current
+      previewTaskIdRef.current = restoreId
+      setResultTaskId(restoreId)
+
+      applyScalarsToForm(item.scalars || item.paramsSnapshot?.scalars, {
+        setModelFamily,
+        setRes,
+        setRatio,
+        setImageCount,
+      })
+      setPromptText(item.prompt || item.paramsSnapshot?.prompt || "")
+
+      // 先清空结果区，避免短暂显示上一条任务的人物/成片
+      setResultUrl(null)
+      setResultOutputs([])
+      setErrorMsg(null)
+      setElapsed(0)
+      const thisIsRunning = runningFfIdsRef.current.has(restoreId)
+      if (thisIsRunning) {
+        setJobDisplayStatus("生成中…")
+      } else if (item.status === "failed") {
+        setJobDisplayStatus("失败")
+      } else if (item.status === "cancelled") {
+        const msg = String(item.statusMessage || "")
+        if (/刷新|中断|断开|接回/.test(msg)) setJobDisplayStatus("已中断")
+        else setJobDisplayStatus("已取消")
+      } else if (
+        (item.images || []).some((u) => typeof u === "string" && u.length > 8) ||
+        (item.imageDataUrls || []).some((u) => typeof u === "string" && u.length > 8)
+      ) {
+        setJobDisplayStatus("加载结果…")
+      } else if (item.status === "running" || item.status === "queued") {
+        setJobDisplayStatus("已中断")
+      } else {
+        setJobDisplayStatus("")
+      }
+
+      // 参考图 + 成片：快照 → 内存缓存 → IndexedDB（带短重试）；全程校验仍在看同一任务
+      void (async () => {
+        const stillHere = () => isViewingTask(restoreId, seq)
+
+        const nextItems = await loadFreeformRefItems(restoreId, item.paramsSnapshot)
+        if (!stillHere()) return
+        setItems((prev) => {
+          prev.forEach((it) => {
+            if (it.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(it.previewUrl)
+          })
+          return nextItems
+        })
+        updatePromptMentionIds(
+          mentionIdsFromPrompt(item.prompt || item.paramsSnapshot?.prompt || "", nextItems),
+        )
+
+        // 成片：只取当前任务自己的结果，按 imageCount 截断
+        const expectedCount = Math.max(
+          1,
+          Math.min(
+            8,
+            Number.parseInt(
+              String(item.scalars?.imageCount || item.paramsSnapshot?.scalars?.imageCount || "1"),
+              10,
+            ) || 1,
+          ),
+        )
+        // 优先用事件里这份 item 的结果；再与 genHistory 里同 id 合并（避免侧栏合并脏数据）
+        const liveMatch = (p.genHistory || []).find((h) => h.id === restoreId && h.toolKey === TOOL_KEY)
+        const sourceItem: LocalHistoryItem = liveMatch
+          ? {
+              ...item,
+              ...liveMatch,
+              id: restoreId,
+              // 成片字段：两边都有时优先「http 成片更多」的那份，且绝不用别的任务
+              images: (() => {
+                const a = (item.images || []).filter((u) => typeof u === "string" && u.length > 8)
+                const b = (liveMatch.images || []).filter((u) => typeof u === "string" && u.length > 8)
+                const score = (arr: string[]) =>
+                  arr.filter((u) => /^https?:\/\//i.test(u)).length * 10 + arr.length
+                return (score(b) >= score(a) ? b : a).slice(0, expectedCount)
+              })(),
+              imageDataUrls: (() => {
+                const a = (item.imageDataUrls || []).filter(
+                  (u) => typeof u === "string" && u.startsWith("data:") && u.length > 140_000,
+                )
+                const b = (liveMatch.imageDataUrls || []).filter(
+                  (u) => typeof u === "string" && u.startsWith("data:") && u.length > 140_000,
+                )
+                return (b.length >= a.length ? b : a).slice(0, expectedCount)
+              })(),
+              coverUrl: liveMatch.coverUrl || item.coverUrl,
+              coverDataUrl: undefined, // 回填结果区绝不用侧栏缩略
+            }
+          : { ...item, coverDataUrl: undefined }
+
+        const instantUrls = pickUniqueResultUrls(sourceItem)
+        if (!stillHere()) return
+
+        if (instantUrls.length) {
+          setResultUrl(instantUrls[0])
+          setResultOutputs(instantUrls.map((url) => ({ url, status: "done" as const })))
+          setJobDisplayStatus(sourceItem.status === "failed" ? "失败" : "已完成")
+          setErrorMsg(sourceItem.status === "failed" ? (sourceItem.statusMessage || null) : null)
+        } else if (sourceItem.status === "running" && runningFfIdsRef.current.has(restoreId)) {
+          setResultUrl(null)
+          setResultOutputs([])
+          setJobDisplayStatus("生成中…")
+          setErrorMsg(null)
+        } else if (sourceItem.status === "running" || sourceItem.status === "queued") {
+          const hasAny =
+            (sourceItem.images || []).some((u) => typeof u === "string" && u.length > 8) ||
+            (sourceItem.imageDataUrls || []).some((u) => typeof u === "string" && u.length > 8)
+          if (hasAny) {
+            setJobDisplayStatus("已完成")
+            setErrorMsg(null)
+            p.patchGenHistory?.(restoreId, { status: "succeeded", statusMessage: undefined })
+          } else if (runningFfIdsRef.current.has(restoreId)) {
+            setResultUrl(null)
+            setResultOutputs([])
+            setJobDisplayStatus("生成中…")
+            setErrorMsg(null)
+          } else if (String((sourceItem as any).aigcJobId || "").trim()) {
+            setResultUrl(null)
+            setResultOutputs([])
+            setJobDisplayStatus("正在恢复生成进度…")
+            setErrorMsg(null)
+            p.patchGenHistory?.(restoreId, {
+              status: "running",
+              statusMessage: "正在恢复生成进度…",
+            })
+          } else {
+            setResultUrl(null)
+            setResultOutputs([])
+            setJobDisplayStatus("已中断")
+            setErrorMsg("刷新后进度已中断，请重新点生成")
+            p.patchGenHistory?.(restoreId, {
+              status: "failed",
+              statusMessage: "刷新后进度已中断，请重新生成",
+            })
+          }
+        } else if (sourceItem.status === "failed" || sourceItem.status === "cancelled") {
+          setResultUrl(null)
+          setResultOutputs([])
+          const userCancelled =
+            sourceItem.status === "cancelled" &&
+            !/刷新|中断|断开|接回/.test(String(sourceItem.statusMessage || ""))
+          setErrorMsg(
+            sourceItem.statusMessage ||
+              (userCancelled ? "已取消" : "该次生成失败"),
+          )
+          setJobDisplayStatus(userCancelled ? "已取消" : "失败")
+        } else {
+          setResultUrl(null)
+          setResultOutputs([])
+          setErrorMsg(null)
+          setJobDisplayStatus(instantUrls.length ? "已完成" : "加载结果…")
+        }
+
+        // 后台：仅加载「本任务 jobId」的本地成片；没有再 materialize 本任务远程链
+        let resultUrls: string[] = [...instantUrls]
+        const canShow = (u: string) =>
+          new Promise<boolean>((resolve) => {
+            const im = new Image()
+            im.onload = () => resolve(true)
+            im.onerror = () => resolve(false)
+            im.src = u
+          })
+
+        const hasStableData = resultUrls.some((u) => u.startsWith("data:") && !isTinyThumbDataUrl(u))
+        if (!hasStableData) {
+          for (
+            let attempt = 0;
+            attempt < 4 && !resultUrls.some((u) => u.startsWith("blob:") || (u.startsWith("data:") && !isTinyThumbDataUrl(u)));
+            attempt++
+          ) {
+            if (!stillHere()) return
+            if (attempt > 0) {
+              await new Promise((r) => window.setTimeout(r, 180 * attempt))
+            }
+            try {
+              // 严格按 restoreId 取成片，绝不混其它任务
+              const outs = await listJobGeneratedImages(restoreId)
+              if (!stillHere()) return
+              if (outs.length) {
+                const local = outs
+                  .filter((img) => img?.blob && img.blob.size >= 32)
+                  .slice(0, expectedCount)
+                  .map((img) => URL.createObjectURL(img.blob))
+                if (local.length) {
+                  resultUrls = local
+                  break
+                }
+              }
+            } catch {
+              /* ignore */
+            }
+          }
+        }
+
+        if (!stillHere()) return
+
+        if (!resultUrls.length) {
+          const candidates = pickUniqueResultUrls(sourceItem)
+          for (const u of candidates) {
+            if (!stillHere()) return
+            if (resultUrls.length >= expectedCount) break
+            if (/^https?:\/\//i.test(u)) {
+              try {
+                const local = await materializeResultUrl(u, { timeoutMs: 4500 })
+                if (!stillHere()) return
+                if (local.displayUrl) {
+                  const ok = await canShow(local.displayUrl)
+                  if (!stillHere()) return
+                  if (ok) {
+                    resultUrls.push(local.displayUrl)
+                    continue
+                  }
+                }
+              } catch {
+                /* fallthrough */
+              }
+            }
+            const ok = await canShow(u)
+            if (!stillHere()) return
+            if (ok) resultUrls.push(u)
+          }
+        }
+
+        if (!stillHere()) return
+        resultUrls = Array.from(new Set(resultUrls)).slice(0, expectedCount)
+
+        if (resultUrls.length) {
+          setResultUrl(resultUrls[0])
+          setResultOutputs(resultUrls.map((url) => ({ url, status: "done" as const })))
+          setJobDisplayStatus(sourceItem.status === "failed" ? "失败" : "已完成")
+          setErrorMsg(sourceItem.status === "failed" ? (sourceItem.statusMessage || null) : null)
+        } else if (
+          sourceItem.status !== "running" &&
+          sourceItem.status !== "failed" &&
+          sourceItem.status !== "cancelled" &&
+          !instantUrls.length &&
+          !thisIsRunning
+        ) {
+          setErrorMsg("结果图还在同步，请稍后再点开；若一直没有可重新生成")
+          setJobDisplayStatus("已完成")
+        }
+      })()
+    }
+
+    const onNewTask = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ toolKey?: string }>).detail
+      if (detail?.toolKey && detail.toolKey !== TOOL_KEY) return
+      updatePromptMentionIds([])
+      newlyUploadedIdsRef.current.clear()
+      setItems((prev) => {
+        prev.forEach((it) => {
+          if (it.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(it.previewUrl)
+        })
+        return []
+      })
+      setPromptText("")
+      setModelFamily("gpt-image-2")
+      setRes("2k")
+      setRatio("2:3")
+      setImageCount("1")
+      // 新建任务：只清预览/表单，后台并发任务继续
+      setElapsed(0)
+      setErrorMsg(null)
+      setResultUrl(null)
+      setResultOutputs([])
+      markPreviewTask(null)
+      setJobDisplayStatus(runningFfIdsRef.current.size > 0 ? "后台还有任务在生成…" : "")
+    }
+
+    window.addEventListener("workbench-restore-history", onRestore as EventListener)
+    window.addEventListener("workbench-new-task", onNewTask as EventListener)
+    return () => {
+      window.removeEventListener("workbench-restore-history", onRestore as EventListener)
+      window.removeEventListener("workbench-new-task", onNewTask as EventListener)
+    }
+  }, [])
+
+  const onUpload = useCallback((files: File[]) => {
+    const room = Math.max(0, maxImages - items.length)
+    const take = files.slice(0, room).filter((f) => f.type.startsWith("image/"))
+    if (!take.length) return
+    const created: SlotItem[] = take.map((file) => ({
+      id: `ff-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      previewUrl: URL.createObjectURL(file),
+      file,
+      status: "uploading" as const,
+    }))
+    created.forEach((it) => newlyUploadedIdsRef.current.add(it.id))
+    setItems((prev) => [...prev, ...created].slice(0, maxImages))
+
+    // 选图后立刻后台预上传，点生成时优先 await 同一 Promise
+    for (const slot of created) {
+      const file = slot.file
+      if (!file) continue
+      const task = (async () => {
+        const url = await uploadWithRetry(file)
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === slot.id
+              ? { ...it, serverUrl: url, status: "done" as const }
+              : it,
+          ),
+        )
+        return url
+      })()
+      preuploadById.set(slot.id, task)
+      void task.catch(() => {
+        preuploadById.delete(slot.id)
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === slot.id ? { ...it, status: "error" as const } : it,
+          ),
+        )
+      })
+    }
+  }, [items, maxImages, updatePromptMentionIds])
+
+  const handleItemsChange = useCallback((next: SlotItem[]) => {
+    setItems((prev) => {
+      const oldIds = new Set(prev.map((item) => item.id))
+      const nextIds = new Set(next.map((item) => item.id))
+      const bindings = mentionBindingIdsRef.current.slice()
+      const migrated = bindings.map((imageId) => {
+        const oldIndex = prev.findIndex((item) => item.id === imageId)
+        if (oldIndex < 0) return nextIds.has(imageId) ? imageId : ""
+
+        const replacement = next[oldIndex]
+        const isNewAtSamePosition =
+          replacement &&
+          replacement.id !== imageId &&
+          (!oldIds.has(replacement.id) || newlyUploadedIdsRef.current.has(replacement.id))
+        if (isNewAtSamePosition) {
+          newlyUploadedIdsRef.current.delete(replacement.id)
+          return replacement.id
+        }
+        return nextIds.has(imageId) ? imageId : ""
+      })
+
+      setPromptText((current) => {
+        let ordinal = 0
+        return current
+          .replace(/@图片\d+/g, () => {
+            const imageId = migrated[ordinal++]
+            if (!imageId) return ""
+            const index = next.findIndex((item) => item.id === imageId)
+            return index >= 0 ? `@图片${index + 1}` : ""
+          })
+          .replace(/[ \t]{2,}/g, " ")
+      })
+      updatePromptMentionIds(migrated.filter(Boolean))
+      return next
+    })
+  }, [updatePromptMentionIds])
+
+  const handleClearAll = useCallback(() => {
+    updatePromptMentionIds([])
+    newlyUploadedIdsRef.current.clear()
+    setItems(() => {
+      setPromptText((p) => p.replace(/@图片\d+/g, "").replace(/[ \t]{2,}/g, " "))
+      return []
+    })
+  }, [updatePromptMentionIds])
+
+  /** 复制提示词：保留可直接使用的 @图片N 引用 */
+  const handleCopyPrompt = useCallback(async () => {
+    const src = String(prompt || "")
+    if (!src.trim()) return
+    const text = src
+      .replace(/ /g, " ")
+      .replace(/[ \t]+\n/g, "\n")
+      .trim()
+    if (!text) return
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text)
+      } else {
+        const ta = document.createElement("textarea")
+        ta.value = text
+        ta.style.position = "fixed"
+        ta.style.left = "-9999px"
+        document.body.appendChild(ta)
+        ta.select()
+        document.execCommand("copy")
+        document.body.removeChild(ta)
+      }
+      setPromptCopied(true)
+      if (promptCopiedTimerRef.current) window.clearTimeout(promptCopiedTimerRef.current)
+      promptCopiedTimerRef.current = window.setTimeout(() => setPromptCopied(false), 1600)
+    } catch {
+      setErrorMsg("复制失败，请手动选择后复制")
+    }
+  }, [prompt])
+
+  useEffect(() => {
+    return () => {
+      if (promptCopiedTimerRef.current) window.clearTimeout(promptCopiedTimerRef.current)
+    }
+  }, [])
+
+  const buildRequestBody = useCallback((text: string, imageUrls: string[]) => {
+    if (!isExternalChannel && rhModel) {
+      return buildSchemaRequestBody(rhModel, text, imageUrls, aspectRatio, resolution, countNum).body
+    }
+    const body: Record<string, unknown> = {
+      page: TOOL_KEY,
+    }
+    if (modelDef.sizeMode === "widthHeight") {
+      body.prompt = text
+      const size = ratioToSeedreamSize(aspectRatio, resolution)
+      body.width = size.width
+      body.height = size.height
+      // 单张输出；多张由前端循环调用
+      body.sequentialImageGeneration = "disabled"
+      body.maxImages = 1
+    } else if (modelDef.sizeMode === "seedreamV5") {
+      body.prompt = text
+      // 5.0 Pro：resolution 仅 1k/2k；同时带宽高更稳
+      const res = resolution === "1k" ? "1k" : "2k"
+      const size = ratioToSeedreamSize(aspectRatio, res)
+      body.resolution = res
+      body.width = size.width
+      body.height = size.height
+      body.outputFormat = "jpeg"
+    } else if (modelDef.sizeMode === "midjourney") {
+      // 对齐 RunningHub MJ 8.2：prompt(+可选 --ar)、hd 必填；其余用接口默认
+      body.prompt = withMidjourneyAr(text, aspectRatio)
+      body.hd = midjourneyHdFromResolution(resolution)
+      body.quality = "1"
+      body.chaos = 0
+      body.stylize = 0
+      body.raw = false
+      body.iw = 1
+      body.sw = 100
+      body.sv = 6
+    } else if (modelDef.sizeMode === "qwenSize") {
+      // 千问 3.0 / Pro：不要扩写；分辨率标准/高清 + 比例 → size
+      body.prompt = text
+      body.imageNum = "1"
+      body.promptExtend = false
+      body.promptExtendMode = "direct"
+      body.aspectRatio = aspectRatio
+      body.size = qwenSizeFromRatioAndRes(aspectRatio, resolution)
+    } else {
+      body.prompt = text
+      body.aspectRatio = aspectRatio
+      if (modelDef.supportsResolution) {
+        const r = String(resolution || "2k").trim().toLowerCase()
+        body.resolution = (r === "1k" || r === "2k" || r === "4k") ? r : "2k"
+      }
+    }
+    if (imageUrls.length) {
+      if (modelDef.imageField === "imageUrl") {
+        body.imageUrl = imageUrls[0]
+      } else {
+        body.imageUrls = imageUrls
+      }
+    }
+    return body
+  }, [isExternalChannel, rhModel, modelDef, aspectRatio, resolution, countNum])
+
+  const refreshPrice = useCallback(async () => {
+    // 外部 API 渠道：展示参考价（按模型粗估），真实扣费以渠道账单为准
+    if (isExternalChannel) {
+      if (!providerReady(activeChannelProvider)) {
+        setUnitPriceText("请先在「API 设置」补全渠道信息")
+        return
+      }
+      if (!externalModelId) {
+        setUnitPriceText("请选择图像模型")
+        return
+      }
+      setUnitPriceText(estimateExternalUnitPrice(externalModelId))
+      return
+    }
+    priceAbortRef.current?.abort()
+    const priceAbort = new AbortController()
+    priceAbortRef.current = priceAbort
+    try {
+      const placeholderUrl = window.location.origin + "/home-covers/freeform-gen.jpg"
+      const inputImageCount = Math.min(1, maxImages)
+      const placeholder = modelDef.imageField === "imageUrl"
+        ? { imageUrl: placeholderUrl }
+        : { imageUrls: Array.from({ length: inputImageCount }, () => placeholderUrl) }
+      // Seedream 等模型询价要求 prompt 非空；空格会被判无效，统一用有效占位文案
+      const pricePrompt = prompt.trim() || "price preview"
+      const body = {
+        ...buildRequestBody(pricePrompt, []),
+        ...placeholder,
+      }
+      const prev = await previewAigcPrice(modelSlug, body, priceAbort.signal)
+      if (priceAbort.signal.aborted) return
+      setUnitPriceText(formatUnitPrice(prev) || "官网价格暂不可获取")
+    } catch {
+      if (priceAbort.signal.aborted) return
+      setUnitPriceText("官网价格暂不可获取")
+    }
+  }, [
+    isExternalChannel,
+    activeChannelProvider,
+    externalModelId,
+    prompt,
+    buildRequestBody,
+    modelSlug,
+    items,
+    maxImages,
+    modelDef.imageField,
+  ])
+
+  useEffect(() => () => priceAbortRef.current?.abort(), [])
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      void refreshPrice()
+    }, 280)
+    return () => window.clearTimeout(t)
+  }, [refreshPrice])
+
+  const totalPriceLabel = useMemo(() => {
+    if (!unitPriceText) return ""
+    if (countNum <= 1) return unitPriceText
+    const m = unitPriceText.match(/([\d.]+)/)
+    if (m) {
+      const unit = Number.parseFloat(m[1])
+      if (Number.isFinite(unit)) {
+        const total = (unit * countNum).toFixed(2)
+        const symbol = unitPriceText.trim().startsWith("¥") ? "¥" : ""
+        return `${unitPriceText} · 共 ${countNum} 张约 ${symbol}${total}`
+      }
+    }
+    return `${unitPriceText} · ${countNum} 张`
+  }, [unitPriceText, countNum])
+
+  type FreeformRunOverride = {
+    presetTaskId?: string
+    promptText?: string
+    items?: SlotItem[]
+    modelFamily?: ModelFamily
+    resolution?: string
+    aspectRatio?: string
+    imageCount?: string
+    channelId?: string
+    externalModelId?: string
+  }
+
+  const runGenerate = useCallback(async (override?: FreeformRunOverride) => {
+    const runItems = override?.items ?? items
+    const rawPrompt = String(override?.promptText ?? prompt)
+    const missingMention = mentionBindingIdsRef.current.find(
+      (id) => id && !runItems.some((item) => item.id === id),
+    )
+    if (missingMention) {
+      setErrorMsg("提示词中有已删除图片引用，请删除或替换红色的 @图片标记后再生成")
+      return
+    }
+    const runPrompt = remapPromptMentionsByIds(rawPrompt, mentionBindingIdsRef.current, runItems).trim()
+    const runFamily = override?.modelFamily ?? modelFamily
+    const runRes = override?.resolution ?? resolution
+    const runRatio = override?.aspectRatio ?? aspectRatio
+    const runCountStr = override?.imageCount ?? imageCount
+    const runChannelId = override?.channelId ?? channelId
+    const runExternal = runChannelId !== RH_CHANNEL_ID
+    const runChannelProvider =
+      runExternal
+        ? (channelProviders.find((x) => x.id === runChannelId) || activeChannelProvider)
+        : null
+    const runExternalModel = override?.externalModelId ?? externalModelId
+    const runCountNum = Math.max(1, Math.min(8, Number.parseInt(String(runCountStr), 10) || 1))
+    const runRhModel = runExternal ? null : (rhModels.find((model) => model.id === runFamily) || rhModel)
+    const runModelDef = runExternal ? getModelDef(runFamily) : dynamicModelDef(runRhModel)
+    const runHasImages = runItems.some((it) => it.file || it.previewUrl || it.serverUrl)
+    const runMaxImages = runExternal ? 10 : (runModelDef.maxRefImages || maxImages)
+    const runModelSlug = runExternal
+      ? String(runExternalModel || "")
+      : (runHasImages
+        ? (runModelDef.imageSlug || runModelDef.textSlug)
+        : runModelDef.textSlug)
+    const runModelLabel = runExternal
+      ? prettyModelLabel(runModelSlug)
+      : (runRhModel?.displayName || runModelDef.label)
+
+    const text = runPrompt
+    if (!text) {
+      setErrorMsg("请先填写提示词")
+      return
+    }
+    if (!runExternal && (!runRhModel || !runModelSlug)) {
+      setErrorMsg(rhModelsLoading ? "模型目录加载中，请稍候再试" : (rhModelsError || "无法获取 RunningHub AI 模型目录"))
+      return
+    }
+    if (runExternal) {
+      if (!providerReady(runChannelProvider)) {
+        setErrorMsg("当前渠道未配置完整，请到「API 设置」补全后再试")
+        return
+      }
+      if (!runModelSlug) {
+        setErrorMsg("请先选择图像模型（可在「API 设置」里勾选可用模型）")
+        return
+      }
+    }
+    // 并发满：友好弹窗，不在按钮上写内部名额
+    if (runningFfIdsRef.current.size >= FF_MAX_CONCURRENT) {
+      p.showPathBlockAlert?.({
+        title: "请稍等当前任务完成",
+        description: "同时生成的任务有点多，请先等几张出结果，或取消不需要的任务后再继续。",
+      })
+      return
+    }
+    const ctrl = new AbortController()
+    const localTaskId = override?.presetTaskId || `ff-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+    abortByTaskRef.current[localTaskId] = ctrl
+    addRunningFf(localTaskId)
+
+    // 新提交的任务始终接管右侧预览区，保证最新任务立即显示生成中和计时。
+    // 之前为了保留旧任务预览而把新任务放到后台，导致多任务并发时最新任务看不到进度。
+    const shouldFollowRun = true
+    if (shouldFollowRun) {
+      markPreviewTask(localTaskId)
+      setElapsed(0)
+      setResultOutputs(Array.from({ length: runCountNum }, () => ({
+        url: "",
+        status: "pending" as const,
+      })))
+      setResultUrl(null)
+      setJobDisplayStatus("提交任务中…")
+      setErrorMsg(null)
+    }
+    const canWritePreview = () => previewTaskIdRef.current === localTaskId
+    type OutSlot = { url: string; status?: "pending" | "processing" | "done" }
+    const setPreviewStatus = (s: string | ((cur: string) => string)) => {
+      if (!canWritePreview()) return
+      setJobDisplayStatus(s)
+    }
+    const setPreviewUrl = (u: string | null | ((cur: string | null) => string | null)) => {
+      if (!canWritePreview()) return
+      setResultUrl(u)
+    }
+    const setPreviewOutputs = (
+      v: OutSlot[] | ((prev: OutSlot[]) => OutSlot[]),
+    ) => {
+      if (!canWritePreview()) return
+      setResultOutputs(v)
+    }
+    const setPreviewError = (e: string | null | ((cur: string | null) => string | null)) => {
+      if (!canWritePreview()) return
+      setErrorMsg(e)
+    }
+
+    const snapScalars: Record<string, string | boolean> = {
+      channelId: runChannelId,
+      channelName: runExternal ? (runChannelProvider?.name || "优创") : "RunningHub AI",
+      modelFamily: runExternal ? `ext:${runModelSlug}` : runFamily,
+      modelSlug: runModelSlug,
+      resolution: (runExternal || runModelDef.supportsResolution)
+        ? String(runRes || "2k").trim().toLowerCase()
+        : "",
+      aspectRatio: runRatio,
+      imageCount: String(runCountNum),
+      protocol: runExternal ? (runChannelProvider?.protocol || "openai") : "runninghub",
+      promptExtend: false,
+      promptExtendMode: "direct",
+    }
+
+    // 先异步抓参考图 blob，供最近任务 / 历史回填
+    let paramsSnapshot: ParamsSnapshot = {
+      toolKey: TOOL_KEY,
+      scalars: snapScalars,
+      uploadedFilenames: {},
+      multiUploadedFilenames: {},
+      prompt: text,
+    }
+    try {
+      paramsSnapshot = await buildFreeformSnapshot({
+        prompt: text,
+        scalars: snapScalars,
+        items: runItems,
+      })
+    } catch {
+      /* 无参考图也能继续生成 */
+    }
+
+    // 一开跑就缓存 + 落库参考图，点最近任务时立刻能回填（不必等生成结束）
+    const refImgs = paramsSnapshot.multiUploadedImages?.refImages || []
+    if (refImgs.length) {
+      freeformRefCache.set(localTaskId, refImgs)
+      try {
+        await saveJobInputImages({
+          jobId: localTaskId,
+          toolKey: TOOL_KEY,
+          images: refImgs,
+          fieldKey: "refImages",
+        })
+      } catch { /* ignore */ }
+    }
+
+    // 并发：每单独立 running，绝不清理其它正在跑的任务
+    const firstRef = runItems[0]
+    const runningCoverBlobUrl = firstRef?.previewUrl || null
+    if (override?.presetTaskId) {
+      p.patchGenHistory?.(localTaskId, {
+        status: "running",
+        statusMessage: undefined,
+        title: `一句话改图 · ${runModelLabel}`,
+        prompt: text,
+        scalars: snapScalars,
+        paramsSnapshot,
+        coverUrl: runningCoverBlobUrl || undefined,
+      })
+    } else {
+      const pending: LocalHistoryItem = {
+        id: localTaskId,
+        toolKey: TOOL_KEY,
+        images: [],
+        createdAt: Date.now(),
+        prompt: text,
+        scalars: snapScalars,
+        paramsSnapshot,
+        favorite: false,
+        rating: 0,
+        title: `一句话改图 · ${runModelLabel}`,
+        status: "running",
+        coverUrl: runningCoverBlobUrl,
+      }
+      p.pushGenHistory?.(pending)
+    }
+    // 立刻生成稳定缩略图，防止 blob 预览失效后侧栏空白
+    void (async () => {
+      const thumb =
+        (await makeThumbDataUrl(firstRef?.file || null)) ||
+        (await makeThumbDataUrl(firstRef?.previewUrl || null))
+      if (!thumb) return
+      p.patchGenHistory?.(localTaskId, {
+        coverDataUrl: thumb,
+        // 有稳定 data 后不再依赖 blob cover
+        coverUrl: thumb,
+      })
+    })()
+    if (shouldFollowRun) markPreviewTask(localTaskId)
+
+    try {
+      const imageUrls: string[] = []
+      setPreviewStatus("上传参考图…")
+      // 有本地原图时一律走「限像素后上传」：
+      // 上游限制长边≤8192、总像素≤4000万；旧预上传可能是超大分辨率直传，复用会在生成阶段被拒
+      for (let idx = 0; idx < runItems.length; idx++) {
+        const it = runItems[idx]
+        const hasLocalFile = Boolean(it.file && it.file.size >= 32)
+
+        // 本地文件必须优先重新上传；旧 serverUrl 可能已过期或无法被 RH 读取。
+        // 只有没有本地/预览内容时，才沿用已上传的公网地址。
+        if (!hasLocalFile && !it.previewUrl) {
+          const pending = preuploadById.get(it.id)
+          if (pending) {
+            try {
+              setPreviewStatus(
+                runItems.length > 1
+                  ? `上传参考图 ${idx + 1}/${runItems.length}…`
+                  : "上传参考图…",
+              )
+              const url = await pending
+              preuploadById.delete(it.id)
+              if (url) {
+                imageUrls.push(url)
+                it.serverUrl = url
+                continue
+              }
+            } catch {
+              preuploadById.delete(it.id)
+            }
+          }
+        } else {
+          // 有本地文件：作废可能超限的旧预上传，统一按接口上限重传
+          preuploadById.delete(it.id)
+        }
+
+        // 只有预览没有 File 时先补成 File，再上传
+        let file = it.file
+        if (!file || file.size < 32) {
+          try {
+            const blob = await blobFromSlot(it)
+            if (blob && blob.size >= 32) {
+              file = new File([blob], `ref-${idx + 1}.png`, { type: blob.type || "image/png" })
+              it.file = file
+            }
+          } catch { /* ignore */ }
+        }
+        if (!file) continue
+        try {
+          if (runItems.length > 1) {
+            setPreviewStatus(`上传参考图 ${idx + 1}/${runItems.length}…`)
+          } else {
+            setPreviewStatus("上传参考图…")
+          }
+          const url = /^https?:\/\/api\.seedance\.nz(?::\d+)?(?:\/|$)/i.test(
+            String(runChannelProvider?.baseUrl || ""),
+          )
+            ? await uploadSeedanceFile(
+                String(runChannelProvider?.baseUrl || ""),
+                String(runChannelProvider?.apiKey || ""),
+                file,
+                { signal: ctrl.signal },
+              )
+            : await uploadWithRetry(file)
+          if (url) {
+            imageUrls.push(url)
+            it.serverUrl = url
+            setItems((prev) =>
+              prev.map((x) =>
+                x.id === it.id ? { ...x, serverUrl: url, status: "done" as const } : x,
+              ),
+            )
+          }
+        } catch (uploadErr) {
+          throw new Error(formatUploadError(uploadErr))
+        }
+      }
+
+      if (runHasImages && imageUrls.length === 0) {
+        throw new Error("图片上传失败，请重试")
+      }
+
+      const urlsForBody =
+        runModelDef.imageField === "imageUrl" ? imageUrls.slice(0, 1) : imageUrls.slice(0, runMaxImages)
+
+      // displayUrls：结果区立刻展示（可为 blob）
+      // durableUrls：写入历史的可持久链接（优先远程 http / 后续 dataURL），禁止只存 blob
+      const displayUrls: string[] = []
+      const durableUrls: string[] = []
+      const remoteFinalUrls: string[] = []
+      const resultBlobs: Blob[] = []
+      let lastTaskId: string | null = null
+      let lastError: string | null = null
+
+      for (let i = 0; i < runCountNum; i++) {
+        setPreviewStatus(runCountNum > 1 ? `生成中 ${i + 1}/${runCountNum}…` : "AI 生成中…")
+        setPreviewOutputs((prev) =>
+          prev.map((slot, idx) =>
+            idx === i ? { ...slot, status: "processing" as const } : slot,
+          ),
+        )
+
+        let body: Record<string, unknown> = { page: TOOL_KEY }
+        if (!runExternal && runRhModel) {
+          const built = buildSchemaRequestBody(runRhModel, text, urlsForBody, runRatio, runRes, runCountNum)
+          if (built.missing.length) {
+            lastError = `当前模型暂不支持所需参数：${built.missing.join("、")}`
+            setPreviewError(lastError)
+            setPreviewStatus("失败")
+            p.patchGenHistory?.(localTaskId, { status: "failed", statusMessage: lastError })
+            return
+          }
+          body = built.body
+        } else if (runExternal && runModelDef.sizeMode === "widthHeight") {
+          body.prompt = text
+          const size = ratioToSeedreamSize(runRatio, runRes)
+          body.width = size.width
+          body.height = size.height
+          body.sequentialImageGeneration = "disabled"
+          body.maxImages = 1
+        } else if (runModelDef.sizeMode === "seedreamV5") {
+          body.prompt = text
+          const res = runRes === "1k" ? "1k" : "2k"
+          const size = ratioToSeedreamSize(runRatio, res)
+          body.resolution = res
+          body.width = size.width
+          body.height = size.height
+          body.outputFormat = "jpeg"
+        } else if (runModelDef.sizeMode === "midjourney") {
+          // 对齐 RunningHub MJ 8.2：prompt(+可选 --ar)、hd=开启原生2K
+          body.prompt = withMidjourneyAr(text, runRatio)
+          body.hd = midjourneyHdFromResolution(runRes)
+          body.quality = "1"
+          body.chaos = 0
+          body.stylize = 0
+          body.raw = false
+          body.iw = 1
+          body.sw = 100
+          body.sv = 6
+        } else if (runModelDef.sizeMode === "qwenSize") {
+          body.prompt = text
+          body.imageNum = "1"
+          body.promptExtend = false
+          body.promptExtendMode = "direct"
+          body.aspectRatio = runRatio
+          body.size = qwenSizeFromRatioAndRes(runRatio, runRes)
+        } else {
+          body.prompt = text
+          body.aspectRatio = runRatio
+          if (runModelDef.supportsResolution) {
+            // 后端 enum 是小写 1k/2k/4k；写错会静默回落到默认 1k
+            const r = String(runRes || "2k").trim().toLowerCase()
+            body.resolution = (r === "1k" || r === "2k" || r === "4k") ? r : "2k"
+          }
+        }
+        if (runExternal && urlsForBody.length) {
+          if (runModelDef.imageField === "imageUrl") {
+            body.imageUrl = urlsForBody[0]
+          } else {
+            body.imageUrls = urlsForBody
+          }
+        }
+        setPreviewStatus(runCountNum > 1 ? `已提交 ${i + 1}/${runCountNum}，等待生成…` : "已提交任务，等待返回…")
+
+        let rawUrls: string[] = []
+        if (runExternal && runChannelProvider) {
+          const baseUrl = String(runChannelProvider.baseUrl || "").replace(/\/+$/, "")
+          const apiKey = String(runChannelProvider.apiKey || "")
+          try {
+            // 统一入口：按协议优先尝试，失败时 openai ↔ media 自动回退
+            // （解决 API 设置里协议选错/网关路径不一致导致“拉得到模型却生不成”）
+            const extRes = await runExternalImageGeneration({
+              baseUrl,
+              apiKey,
+              protocol: runChannelProvider.protocol,
+              model: runModelSlug,
+              prompt: text,
+              aspectRatio: runRatio,
+              size: ratioToOpenAISize(runRatio, String(runRes || "1k").trim().toLowerCase()),
+              resolution: String(runRes || "2k").trim().toLowerCase(),
+              imageUrls: urlsForBody,
+              signal: ctrl.signal,
+              onStatus: (st) => {
+                setPreviewStatus(
+                  runCountNum > 1
+                    ? `渠道处理中 ${i + 1}/${runCountNum} · ${st}`
+                    : `渠道处理中 · ${st}`,
+                )
+              },
+            })
+            lastTaskId = extRes.taskId || lastTaskId
+            if (extRes.taskId) {
+              p.patchGenHistory?.(localTaskId, {
+                aigcJobId: String(extRes.taskId),
+                aigcModel: runModelSlug,
+                status: "running",
+                statusMessage: "渠道生成中…",
+              } as any)
+            }
+            // 若实际跑通的协议与配置不同，静默纠正，避免下次再踩坑
+            if (
+              extRes.usedProtocol &&
+              extRes.usedProtocol !== runChannelProvider.protocol &&
+              (extRes.usedProtocol === "openai" || extRes.usedProtocol === "media")
+            ) {
+              try {
+                const list = loadProviders()
+                const idx = list.findIndex((x) => x.id === runChannelProvider.id)
+                if (idx >= 0 && list[idx].protocol !== extRes.usedProtocol) {
+                  list[idx] = { ...list[idx], protocol: extRes.usedProtocol }
+                  saveProviders(list)
+                  setProviderTick((n) => n + 1)
+                }
+              } catch { /* ignore */ }
+            }
+            rawUrls = extRes.images || []
+          } catch (e: any) {
+            const rawMsg = String(e?.message || "渠道生成失败")
+            lastError = friendlyFreeformError(rawMsg)
+            setPreviewOutputs((prev) =>
+              prev.map((slot, idx) =>
+                idx === i ? { ...slot, status: "done" as const } : slot,
+              ),
+            )
+            if (runCountNum === 1) {
+              setPreviewError(lastError)
+              setPreviewStatus("失败")
+              p.patchGenHistory?.(localTaskId, {
+                status: "failed",
+                statusMessage: lastError || "渠道生成失败",
+              })
+              // 重要：单张失败也要走 finally 清 running；这里 return 会进 finally
+              return
+            }
+            continue
+          }
+          if (!rawUrls.length) {
+            lastError = "渠道未返回图片"
+            setPreviewOutputs((prev) =>
+              prev.map((slot, idx) =>
+                idx === i ? { ...slot, status: "done" as const } : slot,
+              ),
+            )
+            if (runCountNum === 1) {
+              setPreviewError(lastError)
+              setPreviewStatus("失败")
+              p.patchGenHistory?.(localTaskId, {
+                status: "failed",
+                statusMessage: lastError || "渠道未返回图片",
+              })
+              return
+            }
+            continue
+          }
+        } else {
+          const rhConfig = loadRhConfig()
+          const aiWalletKey = getAiWalletKey(rhConfig)
+          let res = await callAigcAndPoll(runModelSlug, body, {
+            signal: ctrl.signal,
+            apiKey: aiWalletKey,
+            region: "intl",
+          })
+          if (res.status !== "success") {
+            const formatted = formatAigcFailureMessage(res)
+            lastError = isImageLimitErrorText(formatted)
+              ? "参考图过大（单张不能超过 20MB，分辨率也有上限）。请重新上传该图，系统会自动压缩后再生成"
+              : formatted
+            setPreviewOutputs((prev) =>
+              prev.map((slot, idx) =>
+                idx === i ? { ...slot, status: "done" as const } : slot,
+              ),
+            )
+            if (runCountNum === 1) {
+              setPreviewError(lastError)
+              setPreviewStatus("失败")
+              p.patchGenHistory?.(localTaskId, {
+                status: "failed",
+                statusMessage: lastError,
+              })
+              return
+            }
+            continue
+          }
+          lastTaskId = res.taskId || lastTaskId
+          if (res.taskId) {
+            p.patchGenHistory?.(localTaskId, {
+              aigcJobId: String(res.taskId),
+              aigcModel: runModelSlug,
+              status: "running",
+              statusMessage: runCountNum > 1 ? `云端生成中 ${i + 1}/${runCountNum}` : "云端生成中…",
+            } as any)
+          }
+          // 单次调用只收 1 张：接口可能同时回 url + outputs 多条（中间图/重复）
+          rawUrls = [
+            res.url,
+            ...(res.outputs || []).map((o) => o.url),
+          ].filter((u): u is string => typeof u === "string" && !!u)
+        }
+        const uniqUrls = Array.from(new Set(rawUrls))
+        // 优先 http(s) 成片；避开明显缩略图/预览链，防止 2K 结果被低清图替换
+        const scoreUrl = (u: string) => {
+          const s = String(u || "").toLowerCase()
+          let score = 0
+          if (/^https?:\/\//i.test(u)) score += 50
+          if (s.includes("thumb") || s.includes("preview") || s.includes("small") || s.includes("_sm") || s.includes("256") || s.includes("512")) score -= 40
+          if (s.includes("2048") || s.includes("2k") || s.includes("4096") || s.includes("4k") || s.includes("original") || s.includes("full")) score += 20
+          // 更长的 CDN 路径往往是原图
+          score += Math.min(30, Math.floor(s.length / 40))
+          return score
+        }
+        const ranked = [...uniqUrls].sort((a, b) => scoreUrl(b) - scoreUrl(a))
+        const remotePick =
+          ranked.find((u) => /^https?:\/\//i.test(u)) ||
+          ranked[0] ||
+          ""
+        if (remotePick) {
+          // 先立刻上屏远程链，再后台本地化升级——避免「生成完成却空白很久」
+          const durable = /^https?:\/\//i.test(remotePick) ? remotePick : remotePick
+          remoteFinalUrls.push(durable)
+          displayUrls.push(remotePick)
+          durableUrls.push(durable)
+          // resultUrl 与 outputs 始终同步同一地址，防止结果区叠成两张
+          // 用户已点开其它最近任务时，只更新历史，不抢预览
+          if (canWritePreview()) {
+            setPreviewUrl(displayUrls[0] || remotePick)
+            setPreviewOutputs((prev) => {
+              const next = prev.map((slot, idx) =>
+                idx === i ? { url: remotePick, status: "done" as const } : slot,
+              )
+              return next.slice(0, Math.max(runCountNum, displayUrls.length))
+            })
+          }
+          // 历史先写可持久 URL（远程），不要写临时 blob，否则一点最近任务就丢图
+          p.patchGenHistory?.(localTaskId, {
+            images: [...durableUrls],
+            coverUrl: durableUrls[0],
+          })
+
+          // 后台本地化：成功后把展示 URL 换成 blob，并收集 blob 供落库
+          try {
+            const local = await materializeResultUrl(remotePick, { timeoutMs: 4500 })
+            const upgraded = local.displayUrl || remotePick
+            if (local.blob) resultBlobs.push(local.blob)
+            if (upgraded && upgraded !== remotePick) {
+              const idxInDisplay = displayUrls.lastIndexOf(remotePick)
+              if (idxInDisplay >= 0) displayUrls[idxInDisplay] = upgraded
+              // 仅当前预览仍是本任务时升级展示，避免串到别的人物
+              if (canWritePreview()) {
+                setPreviewUrl(displayUrls[0] || upgraded)
+                setPreviewOutputs((prev) =>
+                  prev.map((slot, idx) => {
+                    if (idx === i) return { url: upgraded, status: "done" as const }
+                    if (slot.url === remotePick) return { ...slot, url: upgraded }
+                    return slot
+                  }),
+                )
+              }
+            }
+          } catch {
+            /* 远程链已在屏上，本地化失败不阻断 */
+          }
+        }
+      }
+
+      if (!displayUrls.length) {
+        const msg = lastError || "生成完成但没有返回图片"
+        setPreviewError(msg)
+        setPreviewStatus("失败")
+        p.patchGenHistory?.(localTaskId, {
+          status: "failed",
+          statusMessage: msg,
+        })
+        return
+      }
+
+      // 最终以 displayUrls 为准（每槽一张），并强制 resultUrl = 第一张，杜绝双图
+      // 同一张图可能先 remote 后 blob 升级；最终只保留 countNum 个槽
+      const finalDisplay = Array.from(new Set(displayUrls.filter(Boolean))).slice(0, runCountNum)
+      const finalDurable = Array.from(new Set(durableUrls.filter(Boolean))).slice(0, runCountNum)
+      const finalRemote = Array.from(new Set(remoteFinalUrls.filter(Boolean))).slice(0, runCountNum)
+      setPreviewOutputs(finalDisplay.map((url) => ({ url, status: "done" as const })))
+      setPreviewUrl(finalDisplay[0] || null)
+      if (canWritePreview()) markPreviewTask(localTaskId)
+      // 成功态先写历史；busy 在 finally 统一清，避免中途双开
+      setPreviewStatus("已完成")
+      if (lastError && finalDisplay.length < runCountNum) {
+        setPreviewError(`已完成 ${finalDisplay.length}/${countNum} 张，部分失败：${lastError}`)
+      }
+      const successImages = finalDurable.length ? finalDurable : finalDisplay
+      const successCover = (finalDurable[0] || finalDisplay[0] || finalRemote[0]) || undefined
+      // 先尽快压出成片小图，再写历史——侧栏绝不能先挂 2K 原图
+      let successThumb: string | null = null
+      try {
+        const thumbSrc =
+          (resultBlobs[0] ? resultBlobs[0] : null) ||
+          finalRemote[0] ||
+          finalDurable[0] ||
+          finalDisplay[0] ||
+          null
+        successThumb = await makeThumbDataUrl(thumbSrc, 192)
+      } catch {
+        successThumb = null
+      }
+      p.patchGenHistory?.(localTaskId, {
+        status: "succeeded",
+        ...(lastTaskId ? ({ aigcJobId: lastTaskId, aigcModel: runModelSlug } as any) : {}),
+        // 历史 images 只存 durable（远程或后续 data），不要同时塞 remote+blob 两份
+        images: successImages,
+        // 侧栏优先 coverDataUrl 小图；coverUrl 保留高清链给点开
+        coverUrl: successCover,
+        coverDataUrl: successThumb || undefined,
+        paramsSnapshot,
+        scalars: snapScalars,
+        statusMessage:
+          lastError && finalDisplay.length < runCountNum
+            ? `部分成功 ${finalDisplay.length}/${runCountNum}`
+            : undefined,
+        // 完成即未读；点最近任务查看后才消
+        unread: true,
+        // 刷新后 ephemeral 链会丢，靠元数据保留最近任务
+        hasResult: true,
+        resultCount: Math.max(successImages.length, finalDisplay.length, 1),
+      })
+      if (!successThumb) {
+        // 兜底异步再压一次（不阻塞成功态）
+        void (async () => {
+          const thumbSrc =
+            (resultBlobs[0] ? resultBlobs[0] : null) ||
+            finalRemote[0] ||
+            finalDurable[0] ||
+            finalDisplay[0] ||
+            null
+          const thumb = await makeThumbDataUrl(thumbSrc, 192)
+          if (thumb) {
+            const hi = finalRemote[0] || finalDurable[0] || finalDisplay[0]
+            p.patchGenHistory?.(localTaskId, {
+              coverDataUrl: thumb,
+              ...(hi ? { coverUrl: hi } : {}),
+            })
+          }
+        })()
+      }
+      try {
+        const n = Math.max(finalDurable.length, finalDisplay.length, 1)
+        recordGenerated(n, localTaskId)
+      } catch { /* ignore */ }
+      // 禁止把整图 base64 写进历史（会 OOM）。成片真身走 IndexedDB；历史只留远程链/当前会话展示链
+      if (finalRemote.length) {
+        p.patchGenHistory?.(localTaskId, {
+          images: finalRemote.slice(0, runCountNum),
+          coverUrl: finalRemote[0],
+          // 不在这里写 coverDataUrl，避免把旧参考缩略盖回去
+          imageDataUrls: undefined,
+        })
+        void p.persistGenHistoryImages?.(localTaskId, finalRemote.slice(0, runCountNum))
+      } else if (finalDisplay.length) {
+        p.patchGenHistory?.(localTaskId, {
+          images: finalDisplay.slice(0, runCountNum),
+          coverUrl: finalDisplay[0],
+          imageDataUrls: undefined,
+        })
+      }
+
+      // 写入资产库：成片（参考图已在开跑时落库；这里幂等再写一次，防止早期失败）
+      // 注意：必须尽快 await 落库，最近任务回填依赖 listJobGeneratedImages
+      void (async () => {
+        try {
+          const refs =
+            paramsSnapshot.multiUploadedImages?.refImages ||
+            freeformRefCache.get(localTaskId) ||
+            []
+          if (refs.length) {
+            freeformRefCache.set(localTaskId, refs)
+            await saveJobInputImages({
+              jobId: localTaskId,
+              toolKey: TOOL_KEY,
+              images: refs,
+              fieldKey: "refImages",
+            })
+          }
+        } catch { /* ignore */ }
+        // 优先用已本地化的 blob；不够再尝试拉远端；张数严格 ≤ countNum，避免落库重复导致回填变 2 张
+        const blobsToSave: Blob[] = [...resultBlobs].slice(0, runCountNum)
+        if (!blobsToSave.length) {
+          for (const url of finalRemote.slice(0, runCountNum)) {
+            try {
+              const got = await materializeResultUrl(url)
+              if (got.blob) blobsToSave.push(got.blob)
+              if (blobsToSave.length >= runCountNum) break
+            } catch { /* ignore */ }
+          }
+        }
+        const urlsForSave = (finalRemote.length ? finalRemote : finalDurable.length ? finalDurable : finalDisplay).slice(0, runCountNum)
+        for (let bi = 0; bi < Math.min(urlsForSave.length, runCountNum); bi++) {
+          try {
+            await saveGeneratedImage({
+              blob: blobsToSave[bi],
+              url: urlsForSave[bi] || "",
+              jobId: localTaskId,
+              toolKey: TOOL_KEY,
+              name: `一句话改图 · ${runModelDef.label}`,
+              prompt: text,
+              scalars: snapScalars,
+              paramsSnapshot,
+            })
+          } catch {
+            /* 单张落库失败不阻断 */
+          }
+        }
+        try {
+          window.dispatchEvent(new Event("gen-history-updated"))
+        } catch { /* ignore */ }
+      })()
+
+      try {
+        window.dispatchEvent(new Event("gen-history-updated"))
+      } catch { /* ignore */ }
+    } catch (e) {
+      const rawMsg = e instanceof Error ? e.message : "生成失败"
+      const msg = friendlyFreeformError(rawMsg)
+      const isAbort = rawMsg === "aborted" || rawMsg === "已取消" || (e instanceof DOMException && e.name === "AbortError")
+      if (isAbort) {
+        const userCancel = Boolean(ctrl.signal.aborted)
+        setPreviewError(userCancel ? "已取消生成" : msg)
+        setPreviewStatus(userCancel ? "已取消" : "失败")
+        p.patchGenHistory?.(localTaskId, {
+          status: userCancel ? "cancelled" : "failed",
+          statusMessage: userCancel ? "已取消" : msg,
+        })
+      } else {
+        setPreviewError(msg)
+        setPreviewStatus("失败")
+        p.patchGenHistory?.(localTaskId, {
+          status: "failed",
+          statusMessage: msg,
+        })
+      }
+    } finally {
+      if (ctrl.signal.aborted) {
+        setPreviewError((cur) => cur || "已取消生成")
+        setPreviewStatus((cur) => cur || "已取消")
+      }
+      removeRunningFf(localTaskId)
+    }
+  }, [
+    prompt, items, hasImages, modelFamily, modelSlug, modelDef,
+    resolution, aspectRatio, imageCount, countNum, maxImages,
+    channelId, channelProviders, activeChannelProvider, externalModelId,
+    isExternalChannel, buildRequestBody, p,
+  ])
+
+  const handleGenerate = () => {
+    const price = totalPriceLabel || unitPriceText || "按实际用量扣费"
+    cost.runWithCostConfirm(() => {
+      // 云端并发：每次直接开跑，不进本地串行队列
+      void runGenerate()
+    }, price)
+  }
+
+  // 必须读 state runningFfIds，才能在开跑后立刻重渲染右侧「生成中/计时」
+  const previewIsThisRun = Boolean(
+    !!resultTaskId && runningFfIds.includes(resultTaskId),
+  )
+  // 看历史已完成任务：结果区强制成功态，过滤 pending 空槽，保证能下载
+  // 生成中：保留 pending/processing 槽，ResultPanel 才能画进度
+  const panelOutputs = previewIsThisRun
+    ? (resultOutputs?.length
+        ? resultOutputs
+        : [{ url: "", status: "pending" as const }])
+    : (resultOutputs || [])
+        .filter((o) => !!o?.url && (!o.status || o.status === "done"))
+        .map((o) => ({ ...o, status: "done" as const }))
+  const panelUrl = previewIsThisRun ? null : (resultUrl || panelOutputs[0]?.url || null)
+  const panelStatus = previewIsThisRun
+    ? (jobDisplayStatus || "生成中…")
+    : (panelUrl
+        ? (/失败|failed/i.test(jobDisplayStatus) ? jobDisplayStatus : "已完成")
+        : (/失败|取消|failed|cancelled/i.test(jobDisplayStatus) ? jobDisplayStatus : ""))
+  const resultProps = {
+    ...p,
+    resultUrl: panelUrl,
+    isGenerating: previewIsThisRun,
+    // ResultPanel：isGenerating && runningTaskId===resultTaskId 才显示生成中
+    runningTaskId: previewIsThisRun ? resultTaskId : null,
+    jobDisplayStatus: panelStatus,
+    errorMsg: previewIsThisRun ? errorMsg : (/失败|failed/i.test(panelStatus) ? errorMsg : null),
+    resultTaskId,
+    previewMode: previewIsThisRun ? "active-run" : resultTaskId ? "history" : "empty",
+    resultOutputs: panelOutputs,
+    elapsedSec: previewIsThisRun ? elapsedSec : 0,
+    setErrorMsg: (v: string | null) => setErrorMsg(v),
+    cancelGenerate: () => {
+      // 只取消「当前预览」这一单，其它并发任务继续
+      const cancelledId = previewTaskIdRef.current
+      if (cancelledId && abortByTaskRef.current[cancelledId]) {
+        abortByTaskRef.current[cancelledId]?.abort()
+        delete abortByTaskRef.current[cancelledId]
+      }
+      if (cancelledId) {
+        removeRunningFf(cancelledId)
+        p.patchGenHistory?.(cancelledId, {
+          status: "cancelled",
+          statusMessage: "已取消",
+        })
+        setJobDisplayStatus("已取消")
+        setErrorMsg("已取消生成")
+      }
+    },
+  } as WorkbenchProps
+
+  const goToHistory = () =>
+    window.dispatchEvent(new CustomEvent("switch-tool", {
+      detail: { tool: "history", filter: TOOL_KEY },
+    }))
+
+  // 云端可并发：未达上限就可继续点生成
+  // 按钮始终可点（有提示词且渠道就绪）；满 3 路时点下去再提示，不禁用
+  const canGen = Boolean(
+    prompt.trim() &&
+      (isExternalChannel
+        ? providerReady(activeChannelProvider) && externalModelId
+        : !rhModelsLoading && !!rhModel && hasImages),
+  )
+
+  const ratioOptions = (isExternalChannel ? EXTERNAL_RATIOS : modelDef.ratios).map((r) => ({
+    value: r,
+    label:
+      r === "auto" ? "自适应"
+      : r === "empty" ? "跟随原图"
+      : r,
+  }))
+
+  return (
+    <div className="flex items-stretch gap-5">
+      <div className="w-[75px] shrink-0">
+        <RecentTasks
+          p={p}
+          filterToolKey={TOOL_KEY}
+          // API 并发：只认本工具 runningFfIds；显式 runningTaskId=null，禁止吃到外景/棚拍的本地 running
+          runningTaskId={null}
+          runningTaskIds={runningFfIds}
+          allowMultiRunning
+          onDeleteTask={(id) => p.deleteHistoryItem?.(id)}
+          onViewAll={goToHistory}
+        />
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <StickyParamsPanel
+          header={<ToolParamsHeader toolKey={TOOL_KEY} title="一句话改图" className="mb-0" />}
+          footer={
+            <div className="flex flex-col gap-2">
+              <Button
+                type="button"
+                disabled={!canGen}
+                onClick={handleGenerate}
+                className={cn(
+                  "h-12 w-full gap-2 rounded-xl bg-primary text-base font-bold text-primary-foreground shadow-[0_6px_20px_hsl(var(--primary)/0.45)]",
+                  "hover:brightness-105 focus-visible:shadow-[var(--focus-ring)]",
+                  !canGen && "opacity-60",
+                )}
+              >
+                <>
+                  <Sparkles className="h-4 w-4" />
+                  立即生成
+                </>
+              </Button>
+              {(unitPriceText || isExternalChannel) && (
+                <p className="text-center text-xs text-muted-foreground">
+                  {totalPriceLabel || unitPriceText || (isExternalChannel ? "按渠道实际扣费" : "")}
+                </p>
+              )}
+            </div>
+          }
+        >
+          <div className="space-y-5">
+            <div className="space-y-2">
+              <Label className="text-sm font-semibold text-foreground">参考图</Label>
+              <MultiImageUploader
+                label=""
+                items={items}
+                maxCount={maxImages}
+                onChange={handleItemsChange}
+                onUpload={onUpload}
+                onClearAll={handleClearAll}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-0.5">
+                <Label className="text-sm font-semibold text-foreground">
+                  提示词 <span className="text-destructive">*</span>
+                </Label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={!canUndoPrompt}
+                    onClick={() => undoPromptRef.current?.()}
+                    className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-primary disabled:pointer-events-none disabled:opacity-40"
+                    title="撤回上一步修改（Ctrl/Cmd+Z）"
+                  >
+                    <Undo2 className="h-3 w-3" /> 撤回
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!String(prompt || "").trim()}
+                    onClick={() => void handleCopyPrompt()}
+                    className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-primary disabled:pointer-events-none disabled:opacity-40"
+                    title="复制提示词（保留 @图片1、@图片2 引用）"
+                  >
+                    {promptCopied ? <Check className="h-3 w-3 text-primary" /> : <Copy className="h-3 w-3" />}
+                    {promptCopied ? "已复制" : "复制"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!String(prompt || "").trim()}
+                    onClick={() => clearPromptRef.current?.()}
+                    className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-destructive disabled:pointer-events-none disabled:opacity-40"
+                    title="清空提示词"
+                  >
+                    <Trash2 className="h-3 w-3" /> 清空
+                  </button>
+                </div>
+              </div>
+              <PromptMentionInput
+                value={prompt}
+                onChange={setPromptText}
+                items={items}
+                mentionIds={promptMentionIds}
+                onMentionIdsChange={updatePromptMentionIds}
+                disabled={false}
+                registerClear={registerPromptClear}
+                registerUndo={registerPromptUndo}
+                onCanUndoChange={setCanUndoPrompt}
+                placeholder="描述画面… 输入 @ 可引用上方参考图，例如「把 @图片1 换成红色」"
+              />
+            </div>
+
+{/* 第一行：API 渠道 + 模型 */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-muted-foreground">API 渠道</Label>
+                <Select value={channelId} onValueChange={setChannelId}>
+                  <SelectTrigger className="h-10 w-full rounded-xl border-border bg-muted/30 text-sm">
+                    <SelectValue placeholder="选择渠道" />
+                  </SelectTrigger>
+                  <SelectContent className="min-w-[10rem]">
+                    {channelOptions.map((c) => (
+                      <SelectItem key={c.id} value={c.id} disabled={c.id !== RH_CHANNEL_ID && !c.ready}>
+                        {c.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-muted-foreground">模型</Label>
+                {isExternalChannel ? (
+                  <SearchableSelect
+                    value={externalModelId || undefined}
+                    onChange={setExternalModelId}
+                    disabled={!externalModels.length}
+                    placeholder={externalModels.length ? "选择或搜索模型" : "请到 API 设置勾选要展示的模型"}
+                    searchPlaceholder="输入模型名搜索…"
+                    emptyText="没有匹配的模型"
+                    options={externalModels.map((m) => ({
+                      value: m.value,
+                      label: m.label,
+                      keywords: `${m.value} ${m.label}`,
+                    }))}
+                  />
+                ) : (
+                  <SearchableSelect
+                    value={modelFamily}
+                    onChange={(v) => setModelFamily(v as ModelFamily)}
+                    disabled={rhModelsLoading || !rhModels.length}
+                    placeholder={rhModelsLoading ? "正在加载 RunningHub AI 模型…" : "选择或搜索模型"}
+                    searchPlaceholder="输入模型名搜索…"
+                    emptyText={rhModelsError || "没有可用的 image-to-image 模型"}
+                    options={rhModels.map((model) => ({
+                      value: model.id,
+                      label: model.displayName,
+                      secondary: `${model.edition === "stable" ? "稳定版" : model.edition === "economy" ? "经济版" : model.edition === "preview" ? "预览版" : "标准版"} · ${model.fullId}`,
+                      fullId: model.fullId,
+                      group: model.edition === "stable" ? "稳定版" : model.edition === "economy" ? "经济版" : model.edition === "preview" ? "预览版" : "标准版",
+                      keywords: `${model.fullId} ${model.displayName} ${model.edition}`,
+                    }))}
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* 第二行：分辨率 / 比例 / 张数 */}
+            <div
+              className={cn(
+                "grid grid-cols-2 gap-3",
+                (() => {
+                  const showRes = isExternalChannel || modelDef.supportsResolution
+                  const showRatio = isExternalChannel || modelDef.showRatio !== false
+                  const n = 1 + (showRes ? 1 : 0) + (showRatio ? 1 : 0)
+                  return n >= 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"
+                })(),
+              )}
+            >
+              {(isExternalChannel || modelDef.supportsResolution) && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium text-muted-foreground">
+                    {modelDef.sizeMode === "midjourney"
+                      ? "开启原生2K"
+                      : modelDef.sizeMode === "qwenSize"
+                        ? "清晰度"
+                        : "分辨率"}
+                  </Label>
+                  <Select value={resolution} onValueChange={setRes}>
+                    <SelectTrigger className="h-10 rounded-xl border-border bg-muted/30 text-sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(!isExternalChannel && modelDef.resolutions ? modelDef.resolutions : RES_OPTIONS).map((o) => (
+                        <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+              {(isExternalChannel || modelDef.showRatio !== false) && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium text-muted-foreground">比例</Label>
+                  <Select value={aspectRatio} onValueChange={setRatio}>
+                    <SelectTrigger className="h-10 rounded-xl border-border bg-muted/30 text-sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ratioOptions.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-muted-foreground">生成张数</Label>
+                <Select value={imageCount} onValueChange={setImageCount}>
+                  <SelectTrigger className="h-10 rounded-xl border-border bg-muted/30 text-sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {COUNT_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+
+            </div>
+        </StickyParamsPanel>
+      </div>
+
+      <div className="flex min-h-0 min-w-0 flex-[2] flex-col">
+        <div className="min-h-0 flex-1 overflow-hidden rounded-2xl bg-card p-5 shadow-md">
+          <ResultPanel p={resultProps} />
+        </div>
+      </div>
+
+      <CostConfirmDialog
+        costConfirmOpen={cost.costConfirmOpen}
+        costConfirmPriceText={cost.costConfirmPriceText}
+        dontShowToday={cost.dontShowToday}
+        setDontShowToday={cost.setDontShowToday}
+        confirmCostAction={cost.confirmCostAction}
+        cancelCostConfirm={cost.cancelCostConfirm}
+      />
+      {limitGate.dialog}
+    </div>
+  )
+}

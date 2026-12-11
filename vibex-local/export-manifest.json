@@ -1,0 +1,24 @@
+{
+  "app_id": "app-90eebd229c094879877cff83d73a2b91",
+  "name": "ZOSEE专用--AI商拍图",
+  "exported_at": "2026-08-19T03:33:12.537961+00:00",
+  "source": "dev-container",
+  "includes_pb_data": false,
+  "removed_sensitive_files": [
+    "design-templates",
+    "templates/pb_hooks",
+    "src/_rh_inspect.ts",
+    "templates/scaffold/src/_rh_inspect.ts"
+  ],
+  "entrypoints": {
+    "macos": "vibex-local/start-macos.sh",
+    "linux": "vibex-local/start-linux.sh",
+    "windows": "vibex-local/start-windows.bat"
+  },
+  "coding_agent_guidance": {
+    "skill": ".vibex/skills/vibex-app-source-roundtrip/SKILL.md",
+    "codex": "AGENTS.md",
+    "claude_code": "CLAUDE.md",
+    "cursor": ".cursor/rules/vibex-source-roundtrip.mdc"
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "1": {
+    "inputs": {
+      "image": "ai_ref_537584d8e453.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "人物形象参考"
+    }
+  },
+  "2": {
+    "inputs": {
+      "prompt": [
+        "10",
+        0
+      ],
+      "aspectRatio": "16:9",
+      "resolution": "2k",
+      "skip_error": false,
+      "seed": 875498278251295,
+      "image1": [
+        "1",
+        0
+      ],
+      "image2": [
+        "8",
+        0
+      ],
+      "image3": [
+        "3",
+        0
+      ],
+      "image4": [
+        "4",
+        0
+      ],
+      "image5": [
+        "11",
+        0
+      ],
+      "api_config": [
+        "7",
+        0
+      ]
+    },
+    "class_type": "RH_RhartImageG2ImageToImage",
+    "_meta": {
+      "title": "RH 全能图片G-2.0-图生图-低价渠道版"
+    }
+  },
+  "3": {
+    "inputs": {
+      "image": "A1 (2).png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "服装图1"
+    }
+  },
+  "4": {
+    "inputs": {
+      "image": "A2.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "服装图2"
+    }
+  },
+  "6": {
+    "inputs": {
+      "filename_prefix": "ComfyUI",
+      "images": [
+        "2",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "保存图像"
+    }
+  },
+  "7": {
+    "inputs": {
+      "base_url": "https://www.runninghub.cn/openapi/v2",
+      "apiKey": ""
+    },
+    "class_type": "RHSettingsNode",
+    "_meta": {
+      "title": "RH OpenAPI 设置"
+    }
+  },
+  "8": {
+    "inputs": {
+      "image": "26.6.2641711.jpg"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "人物比例参考"
+    }
+  },
+  "9": {
+    "inputs": {
+      "prompt": ""
+    },
+    "class_type": "CR Prompt Text",
+    "_meta": {
+      "title": "补充描述"
+    }
+  },
+  "10": {
+    "inputs": {
+      "part1": "参考上传的模特肖像作为人物身份参考，生成一张横向 16:9 的专业商业质感人物身份参考卡。画面为同一块连续纯白无影棚背景，无文字、无边框、无分隔线、无网格、无面板感，五个视图通过人物位置自然分区。\n左侧占画面约 1/3，上下排列两个脸部特写：左上为正面头肩特写，完整露出头部轮廓、发型、五官、发际线、皮肤纹理与肩颈；左下为 80° 侧面头肩特写，完整露出侧脸骨相、鼻梁、嘴唇、下颌线、耳朵、后脑勺与发型侧面结构。\n右侧占画面约 2/3，等距排列三个全身视图：正面全身、80° 侧面全身、170° 背面全身，均从头到脚完整入画。五个视图为同一人物、同一次棚拍环绕视角，保持同一脸型、五官比例、发型、肤色、年龄感、身材比例与气质。人物为身材参考图2,比例真实自然。",
+      "part2": [
+        "9",
+        0
+      ],
+      "part3": "服装搭配参考图2、图3、图3，所有视角服装一致。",
+      "part4": "摄影风格为 85mm 人像镜头、柔光棚拍、纯白无影棚、专业商业摄影、真实皮肤纹理、真实毛发细节、自然肤色、不过度磨皮、8K 高度写实质感。\n\n负面约束：\n避免换脸、身份变化、年龄变化、发型变化、骨相变化、体型变化、服装变化、不同视角不同人物、不同背景、不同光源、裁切头部、裁切脚部、裁切发顶、裁切头发轮廓、半身替代全身、拼贴感、动漫插画感、CG 塑料皮肤感。",
+      "separator": ","
+    },
+    "class_type": "CR Combine Prompt",
+    "_meta": {
+      "title": "⚙️ CR Combine Prompt"
+    }
+  },
+  "11": {
+    "inputs": {
+      "image": "A2.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "服装图3"
+    }
+  }
+}

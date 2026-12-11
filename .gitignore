@@ -1,0 +1,49 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Local secrets and user configuration
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# PocketBase mutable data
+pocketbase/*.db
+pocketbase/*.db-*
+pocketbase/pb_data/
+pocketbase/logs/
+pocketbase/.notify/
+
+# Local backups and generated release packages
+backups/
+release/
+releases/
+portable-output/
+*.zip
+
+# Bundled local development runtimes are packaged separately for releases
+vibex-local/runtime/
+vibex-local/bin/
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.vite-cache

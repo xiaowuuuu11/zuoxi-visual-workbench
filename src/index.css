@@ -1,0 +1,261 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* 蕉点风格主题：白底 + 香蕉黄主色 + 毛玻璃质感 */
+:root {
+  /* shadcn HSL 三元组 */
+  --background: 220 14% 96%;      /* #F5F6F8 */
+  --foreground: 0 0% 10%;
+  --card: 0 0% 100%;
+  --card-foreground: 0 0% 10%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 0 0% 10%;
+  /* 淡蓝主色 */
+  --primary: 210 90% 60%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 210 60% 94%;
+  --secondary-foreground: 210 80% 20%;
+  --muted: 210 20% 96%;
+  --muted-foreground: 210 10% 45%;
+  --accent: 210 90% 60%;
+  --accent-foreground: 0 0% 100%;
+  --destructive: 0 75% 58%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 210 15% 90%;
+  --input: 210 15% 88%;
+  --ring: 210 90% 60%;
+  --radius: 0.85rem;
+  --chart-1: 210 90% 60%;
+  --chart-2: 200 85% 55%;
+  --chart-3: 180 60% 55%;
+  --chart-4: 230 80% 65%;
+  --chart-5: 260 70% 65%;
+  --sidebar-background: 0 0% 99%;
+  --sidebar-foreground: 210 40% 20%;
+  --sidebar-primary: 210 90% 60%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 210 90% 60%;
+  --sidebar-accent-foreground: 0 0% 100%;
+  --sidebar-border: 0 0% 92%;
+  --sidebar-ring: 48 96% 60%;
+
+  /* 设计 token */
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-warm: #fffceb;
+  --fg: #1a1a1a;
+  --fg-2: #4a4a4a;
+  --muted: #8a8a8a;
+  --meta: #fdd23a;
+  --border: #eeeeee;
+  --border-soft: #f5f5f5;
+  --accent-color: #fdd23a;
+  --accent-on: #1a1a1a;
+  --accent-hover: #fcc820;
+  --accent-active: #f5bd0a;
+  --success: #16a34a;
+  --warn: #f59e0b;
+  --danger: #ef4444;
+  --font-display: "Alibaba PuHuiTi 3.0", "Alibaba PuHuiTi", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-body: "Alibaba PuHuiTi 3.0", "Alibaba PuHuiTi", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Alibaba PuHuiTi 3.0", "Alibaba PuHuiTi", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --text-xs: 14px;
+  --text-sm: 16px;
+  --text-base: 17px;
+  --text-lg: 19px;
+  --text-xl: 24px;
+  --text-2xl: 30px;
+  --text-3xl: 40px;
+  --text-4xl: 52px;
+  --leading-body: 1.65;
+  --leading-tight: 1.25;
+  --tracking-display: -0.01em;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-pill: 9999px;
+  --elev-flat: none;
+  --elev-ring: 0 0 0 1px rgba(255,255,255,0.6) inset, 0 0 0 1px rgba(0,0,0,0.04);
+  --elev-raised: 0 8px 32px rgba(20, 20, 20, 0.06), 0 1px 0 rgba(255,255,255,0.6) inset;
+  --elev-sticky: 0 1px 0 rgba(0,0,0,0.04);
+  --focus-ring: 0 0 0 3px rgba(253, 210, 58, 0.35);
+  --cjk-latin-shift: -0.15em;
+}
+
+.dark {
+  --background: 0 0% 8%;
+  --foreground: 0 0% 96%;
+  --card: 0 0% 12%;
+  --card-foreground: 0 0% 96%;
+  --popover: 0 0% 12%;
+  --popover-foreground: 0 0% 96%;
+  --primary: 210 90% 62%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 210 18% 18%;
+  --secondary-foreground: 0 0% 96%;
+  --muted: 210 12% 16%;
+  --muted-foreground: 210 8% 68%;
+  --accent: 210 90% 62%;
+  --accent-foreground: 0 0% 100%;
+  --destructive: 0 65% 55%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 210 12% 22%;
+  --input: 210 12% 22%;
+  --ring: 210 90% 62%;
+  --sidebar-background: 0 0% 9%;
+  --sidebar-foreground: 0 0% 96%;
+  --sidebar-primary: 210 90% 62%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 210 90% 62%;
+  --sidebar-accent-foreground: 0 0% 100%;
+  --sidebar-border: 0 0% 18%;
+  --sidebar-ring: 210 90% 62%;
+
+  /* 设计 token（暗黑） */
+  --bg: #121212;
+  --surface: #1a1a1a;
+  --surface-warm: #1c1c1e;
+  --fg: #f3f3f3;
+  --fg-2: #c8c8c8;
+  --muted: #9a9a9a;
+  --meta: #60a5fa;
+  --border: #2a2a2a;
+  --border-soft: #222222;
+  --accent-color: #60a5fa;
+  --accent-on: #0b1220;
+  --accent-hover: #3b82f6;
+  --accent-active: #2563eb;
+  --elev-flat: none;
+  --elev-ring: 0 0 0 1px rgba(255,255,255,0.04) inset, 0 0 0 1px rgba(0,0,0,0.35);
+  --elev-raised: 0 10px 36px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255,255,255,0.04) inset;
+  --elev-sticky: 0 1px 0 rgba(255,255,255,0.04);
+  --focus-ring: 0 0 0 3px rgba(96, 165, 250, 0.35);
+}
+
+@layer base {
+  *, *::before, *::after { border-color: transparent; }
+  /* 阿里普惠体优先 */
+  html {
+    font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei",
+      -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    font-size: 17px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply font-sans text-foreground bg-background;
+    background-color: hsl(var(--background));
+    margin: 0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-weight: 400;
+    line-height: 1.65;
+    letter-spacing: 0;
+    min-height: 100%;
+    color: hsl(var(--foreground));
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+  html, body, #root { height: 100%; }
+  input, select, textarea, button { border-style: solid; border-width: 1px; font-family: inherit; }
+  b, strong { font-weight: 700; }
+
+  /* 全部统一阿里普惠体 */
+  h1 { font-weight: 800; font-size: 24px; letter-spacing: -0.01em; }
+  h2 { font-weight: 700; font-size: 20px; letter-spacing: -0.005em; }
+  h3 { font-weight: 700; font-size: 17px; letter-spacing: 0; }
+  h4 { font-weight: 600; font-size: 15px; letter-spacing: 0; }
+  h1, h2, h3, h4 { color: hsl(var(--foreground)); }
+  body { font-weight: 400; }
+  button, .btn, [role="button"] { font-weight: 600; letter-spacing: 0; }
+  .text-muted-foreground { font-weight: 400; letter-spacing: 0; }
+  label { font-weight: 500; }
+  b, strong { font-weight: 700; }
+  /* section 标题：大一点粗一点 */
+  label.text-base { font-size: 17px !important; font-weight: 700 !important; color: hsl(var(--foreground)); }
+  label.text-sm { font-size: 15px !important; font-weight: 500 !important; }
+  /* Select 下拉选项不要加粗 */
+  [role="option"], [data-slot="select-item"] { font-weight: 400 !important; }
+  /* Select 显示框字也不要加粗 */
+  [data-slot="select-trigger"] { font-weight: 400 !important; }
+}
+
+@layer components {
+  .glass {
+    background: rgba(255, 255, 255, 0.55);
+    backdrop-filter: saturate(1.5) blur(20px);
+    -webkit-backdrop-filter: saturate(1.5) blur(20px);
+  }
+  .dark .glass {
+    background: rgba(26, 26, 26, 0.72);
+  }
+  .card-panel {
+    @apply rounded-2xl bg-card/90 shadow-[var(--elev-raised)] backdrop-blur-xl;
+    border: 1px solid hsl(var(--border));
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-[0_4px_14px_hsl(var(--primary)/0.45)] transition-all hover:brightness-105 hover:shadow-[0_6px_20px_hsl(var(--primary)/0.55)] active:scale-[0.98];
+  }
+  .tag-yellow {
+    @apply inline-flex items-center rounded-full bg-primary/60 px-2 py-0.5 text-[11px] font-semibold text-primary-foreground shadow-[0_1px_0_rgba(0,0,0,0.05)];
+    transform: rotate(-1.5deg);
+  }
+  /* 面板描边：浅色偏白边，暗黑偏深边 */
+  .border-border,
+  .border-border\/60,
+  .border-border\/50 {
+    border-color: rgba(255, 255, 255, 0.85) !important;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 6px 24px rgba(20, 20, 20, 0.06);
+  }
+  .dark .border-border,
+  .dark .border-border\/60,
+  .dark .border-border\/50 {
+    border-color: rgba(255, 255, 255, 0.08) !important;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 28px rgba(0, 0, 0, 0.35);
+  }
+}
+
+.dark ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); }
+.dark ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.24); }
+
+.cjk-latin {
+  font-size-adjust: 0.56;
+  vertical-align: var(--cjk-latin-shift, -0.15em);
+}
+
+/* 细腻滚动条 */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.12); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,0.22); }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* 画板标注色（通过 CSS 变量供 canvas 读取，避免硬编码） */
+:root {
+  --anno-red: 239 68 68;
+  --anno-orange: 249 115 22;
+  --anno-yellow: 234 179 8;
+  --anno-green: 34 197 94;
+  --anno-cyan: 6 182 212;
+  --anno-white: 255 255 255;
+  --anno-black: 17 24 39;
+}
+
+/* 密码错误抖动 */
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}

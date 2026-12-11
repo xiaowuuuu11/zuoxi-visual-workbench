@@ -1,0 +1,522 @@
+{
+  "1": {
+    "inputs": {
+      "vae_name": "flux2-vae.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "加载VAE"
+    }
+  },
+  "2": {
+    "inputs": {
+      "lora_name": "klein_9B_Turbo_r128.safetensors",
+      "strength_model": 1.0000000000000002,
+      "model": [
+        "4",
+        0
+      ]
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "LoRA加载器（仅模型）"
+    }
+  },
+  "3": {
+    "inputs": {
+      "clip_name": "qwen_3_8b_fp8mixed.safetensors",
+      "type": "flux2",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "加载CLIP"
+    }
+  },
+  "4": {
+    "inputs": {
+      "unet_name": "flux-2-klein-base-9b-fp8.safetensors",
+      "weight_dtype": "fp8_e4m3fn"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "UNet加载器"
+    }
+  },
+  "5": {
+    "inputs": {
+      "value": 4
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Steps"
+    }
+  },
+  "6": {
+    "inputs": {
+      "samples": [
+        "16",
+        0
+      ],
+      "vae": [
+        "1",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "VAE解码"
+    }
+  },
+  "7": {
+    "inputs": {
+      "conditioning": [
+        "20",
+        0
+      ]
+    },
+    "class_type": "ConditioningZeroOut",
+    "_meta": {
+      "title": "条件零化"
+    }
+  },
+  "8": {
+    "inputs": {
+      "images": [
+        "13",
+        0
+      ]
+    },
+    "class_type": "PreviewImage",
+    "_meta": {
+      "title": "预览图像"
+    }
+  },
+  "9": {
+    "inputs": {
+      "instruction": ""
+    },
+    "class_type": "Flux2KleinModelConfig_EditUtils",
+    "_meta": {
+      "title": "EditUtils: Flux2Klein Model Config lrzjason"
+    }
+  },
+  "10": {
+    "inputs": {
+      "noise_seed": 696330742092465
+    },
+    "class_type": "RandomNoise",
+    "_meta": {
+      "title": "随机噪波"
+    }
+  },
+  "11": {
+    "inputs": {
+      "sampler_name": "euler"
+    },
+    "class_type": "KSamplerSelect",
+    "_meta": {
+      "title": "K采样器选择"
+    }
+  },
+  "12": {
+    "inputs": {
+      "steps": [
+        "5",
+        0
+      ],
+      "width": [
+        "21",
+        0
+      ],
+      "height": [
+        "21",
+        1
+      ]
+    },
+    "class_type": "Flux2Scheduler",
+    "_meta": {
+      "title": "Flux2调度器"
+    }
+  },
+  "13": {
+    "inputs": {
+      "pad_info": [
+        "14",
+        0
+      ],
+      "image": [
+        "20",
+        3
+      ]
+    },
+    "class_type": "CropWithPadInfo_EditUtils",
+    "_meta": {
+      "title": "EditUtils: Crop With Pad Info lrzjason"
+    }
+  },
+  "14": {
+    "inputs": {
+      "custom_output": [
+        "20",
+        2
+      ]
+    },
+    "class_type": "Flux2KleinOutputExtractor_EditUtils",
+    "_meta": {
+      "title": "EditUtils: Flux2Klein Output Extractor lrzjason"
+    }
+  },
+  "15": {
+    "inputs": {
+      "filename_prefix": "ComfyUI",
+      "images": [
+        "41",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "保存图像"
+    }
+  },
+  "16": {
+    "inputs": {
+      "noise": [
+        "10",
+        0
+      ],
+      "guider": [
+        "17",
+        0
+      ],
+      "sampler": [
+        "11",
+        0
+      ],
+      "sigmas": [
+        "12",
+        0
+      ],
+      "latent_image": [
+        "20",
+        1
+      ]
+    },
+    "class_type": "SamplerCustomAdvanced",
+    "_meta": {
+      "title": "自定义采样器（高级）"
+    }
+  },
+  "17": {
+    "inputs": {
+      "cfg": 1,
+      "model": [
+        "19",
+        0
+      ],
+      "positive": [
+        "56",
+        0
+      ],
+      "negative": [
+        "7",
+        0
+      ]
+    },
+    "class_type": "CFGGuider",
+    "_meta": {
+      "title": "CFG引导器"
+    }
+  },
+  "18": {
+    "inputs": {
+      "to_ref": true,
+      "ref_main_image": true,
+      "ref_longest_edge": [
+        "36",
+        0
+      ],
+      "ref_crop": "pad",
+      "ref_upscale": "lanczos",
+      "ref_resize_mode": "longest_edge",
+      "rope_x_offset": 0,
+      "rope_y_offset": 0,
+      "image": [
+        "37",
+        0
+      ]
+    },
+    "class_type": "Flux2KleinConfigPreparer_EditUtils",
+    "_meta": {
+      "title": "EditUtils: Flux2Klein Config Preparer lrzjason"
+    }
+  },
+  "19": {
+    "inputs": {
+      "lora_name": "f2k_9B_lcs_consist_20260415.safetensors",
+      "strength_model": 0.8000000000000002,
+      "model": [
+        "2",
+        0
+      ]
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "LoRA加载器（仅模型）"
+    }
+  },
+  "20": {
+    "inputs": {
+      "prompt": [
+        "57",
+        0
+      ],
+      "clip": [
+        "3",
+        0
+      ],
+      "vae": [
+        "1",
+        0
+      ],
+      "model_config": [
+        "9",
+        0
+      ],
+      "configs": [
+        "18",
+        0
+      ]
+    },
+    "class_type": "EditTextEncode_EditUtils",
+    "_meta": {
+      "title": "EditUtils: EditTextEncode lrzjason"
+    }
+  },
+  "21": {
+    "inputs": {
+      "image": [
+        "20",
+        3
+      ]
+    },
+    "class_type": "GetImageSize",
+    "_meta": {
+      "title": "获取图像尺寸"
+    }
+  },
+  "36": {
+    "inputs": {
+      "min_size": 2000,
+      "max_size": 2800,
+      "image": [
+        "37",
+        0
+      ]
+    },
+    "class_type": "AdaptiveLongestEdge_EditUtils",
+    "_meta": {
+      "title": "EditUtils: Adaptive Longest Edge lrzjason"
+    }
+  },
+  "37": {
+    "inputs": {
+      "image": ""
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "待换色图片"
+    }
+  },
+  "40": {
+    "inputs": {
+      "rgthree_comparer": {
+        "images": [
+          {
+            "name": "A",
+            "selected": true,
+            "url": "/api/view?filename=rgthree.compare._temp_gfcdr_00025_.png&type=temp&subfolder=&rand=0.32468116385704837"
+          },
+          {
+            "name": "B",
+            "selected": true,
+            "url": "/api/view?filename=rgthree.compare._temp_gfcdr_00026_.png&type=temp&subfolder=&rand=0.8113355553250472"
+          }
+        ]
+      },
+      "image_a": [
+        "37",
+        0
+      ],
+      "image_b": [
+        "41",
+        0
+      ]
+    },
+    "class_type": "Image Comparer (rgthree)",
+    "_meta": {
+      "title": "Image Comparer (rgthree)"
+    }
+  },
+  "41": {
+    "inputs": {
+      "pad_info": [
+        "14",
+        0
+      ],
+      "image": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "CropWithPadInfo_EditUtils",
+    "_meta": {
+      "title": "EditUtils: Crop With Pad Info lrzjason"
+    }
+  },
+  "44": {
+    "inputs": {
+      "images": [
+        "41",
+        0
+      ]
+    },
+    "class_type": "PreviewImage",
+    "_meta": {
+      "title": "预览图像"
+    }
+  },
+  "48": {
+    "inputs": {
+      "image": ""
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "参考色"
+    }
+  },
+  "54": {
+    "inputs": {
+      "upscale_method": "lanczos",
+      "megapixels": 1,
+      "resolution_steps": 1,
+      "image": [
+        "62",
+        0
+      ]
+    },
+    "class_type": "ImageScaleToTotalPixels",
+    "_meta": {
+      "title": "缩放图像（像素）"
+    }
+  },
+  "55": {
+    "inputs": {
+      "pixels": [
+        "54",
+        0
+      ],
+      "vae": [
+        "1",
+        0
+      ]
+    },
+    "class_type": "VAEEncode",
+    "_meta": {
+      "title": "VAE编码"
+    }
+  },
+  "56": {
+    "inputs": {
+      "conditioning": [
+        "20",
+        0
+      ],
+      "latent": [
+        "55",
+        0
+      ]
+    },
+    "class_type": "ReferenceLatent",
+    "_meta": {
+      "title": "参考Latent"
+    }
+  },
+  "57": {
+    "inputs": {
+      "part1": "将外套的整体颜色替换为参考图的色彩。保持原衣服的版型、缝线结构和口袋布局。",
+      "part2": "具体颜色参考如下：",
+      "part3": [
+        "59",
+        0
+      ],
+      "part4": [
+        "60",
+        0
+      ],
+      "separator": ","
+    },
+    "class_type": "CR Combine Prompt",
+    "_meta": {
+      "title": "⚙️ CR Combine Prompt"
+    }
+  },
+  "58": {
+    "inputs": {
+      "text": "分析该服装的颜色，包括各个细节的颜色，并给出RGB值作为参考，中文，100字以内",
+      "model": "Qwen3-VL-4B-Instruct-FP8",
+      "quantization": "none",
+      "keep_model_loaded": false,
+      "temperature": 0.7,
+      "max_new_tokens": 2048,
+      "min_pixels": 200704,
+      "max_pixels": 1003520,
+      "seed": 1542,
+      "attention": "eager",
+      "image": [
+        "62",
+        0
+      ]
+    },
+    "class_type": "Qwen3_VQA",
+    "_meta": {
+      "title": "Qwen3 VQA"
+    }
+  },
+  "59": {
+    "inputs": {
+      "text": "",
+      "anything": [
+        "58",
+        0
+      ]
+    },
+    "class_type": "easy showAnything",
+    "_meta": {
+      "title": "展示任何"
+    }
+  },
+  "60": {
+    "inputs": {
+      "prompt": ""
+    },
+    "class_type": "CR Prompt Text",
+    "_meta": {
+      "title": "补充需求："
+    }
+  },
+  "62": {
+    "inputs": {
+      "longer_edge": 2048,
+      "images": [
+        "48",
+        0
+      ]
+    },
+    "class_type": "ResizeImagesByLongerEdge",
+    "_meta": {
+      "title": "缩放图像（长边）"
+    }
+  }
+}

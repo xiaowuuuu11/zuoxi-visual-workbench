@@ -1,0 +1,456 @@
+import { useEffect, useRef, useState } from "react"
+import { ImagePlus, X, UploadCloud, Trash2, FolderOpen, Pencil, ZoomIn, GripVertical } from "lucide-react"
+import { cn } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
+import { DrawingCanvas } from "./DrawingCanvas"
+import { ImageLightbox } from "./ImageLightbox"
+import { useImageLimitGate } from "./ImageCompressDialog"
+
+export interface SlotItem {
+  id: string
+  previewUrl: string
+  serverUrl?: string
+  file?: File
+  status: "uploading" | "done" | "error"
+}
+
+interface MultiImageUploaderProps {
+  label?: string
+  description?: string
+  items: SlotItem[]
+  maxCount?: number
+  onChange: (items: SlotItem[]) => void
+  onUpload: (files: File[]) => void
+  onPickLibrary?: () => void
+  libraryLabel?: string
+  uploading?: boolean
+  onClearAll?: () => void
+  /** 提示示例（缩略图 URL 数组），上传区底部展示 */
+  examples?: string[]
+}
+
+const REORDER_MIME = "application/x-workbench-slot-index"
+
+export function MultiImageUploader({
+  label, items, maxCount = 10, onChange, onUpload, onPickLibrary,
+  libraryLabel = "素材库",
+  uploading, onClearAll, examples,
+}: MultiImageUploaderProps) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [fileDragOver, setFileDragOver] = useState(false)
+  const [editingIdx, setEditingIdx] = useState<number | null>(null)
+  const [previewIdx, setPreviewIdx] = useState<number | null>(null)
+  const [dragFromIdx, setDragFromIdx] = useState<number | null>(null)
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null)
+  /** 预览加载失败时，用 file 重生 blob URL 的兜底 */
+  const healedRef = useRef<Set<string>>(new Set())
+  const limitGate = useImageLimitGate()
+
+  // items 整体替换时清掉已修复标记
+  useEffect(() => {
+    healedRef.current = new Set()
+  }, [items.map((it) => it.id).join("|")])
+
+  const healPreview = (idx: number) => {
+    const it = items[idx]
+    if (!it?.file || healedRef.current.has(it.id)) return
+    healedRef.current.add(it.id)
+    try {
+      if (it.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(it.previewUrl)
+    } catch { /* ignore */ }
+    const next = [...items]
+    next[idx] = {
+      ...it,
+      previewUrl: URL.createObjectURL(it.file),
+      status: "done",
+    }
+    onChange(next)
+  }
+
+  const addFiles = (files: FileList | File[]) => {
+    const arr = Array.from(files)
+      .filter((f) => !f.type || f.type.startsWith("image/"))
+      .slice(0, Math.max(0, maxCount - items.length))
+    if (!arr.length) return
+    void (async () => {
+      const prepared = await limitGate.prepare(arr)
+      if (!prepared || !prepared.length) return
+      onUpload(prepared)
+    })()
+  }
+
+  const removeAt = (idx: number) => {
+    const next = [...items]
+    const removed = next.splice(idx, 1)[0]
+    if (removed?.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(removed.previewUrl)
+    onChange(next)
+  }
+
+  const applyReplace = (idx: number, file: File) => {
+    const next = [...items]
+    const old = next[idx]
+    if (old?.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(old.previewUrl)
+    next[idx] = {
+      ...old,
+      id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      previewUrl: URL.createObjectURL(file),
+      file,
+      // 清掉旧 serverUrl，让 useWorkbench 在生成时重新上传新文件
+      serverUrl: undefined,
+      status: "done",
+    }
+    onChange(next)
+  }
+
+  const replaceAt = (idx: number, file: File) => {
+    void (async () => {
+      const prepared = await limitGate.prepare([file])
+      if (!prepared || !prepared[0]) return
+      applyReplace(idx, prepared[0])
+    })()
+  }
+
+  const moveItem = (from: number, to: number) => {
+    if (
+      from === to ||
+      from < 0 ||
+      to < 0 ||
+      from >= items.length ||
+      to >= items.length
+    ) {
+      return
+    }
+    const next = [...items]
+    const [picked] = next.splice(from, 1)
+    next.splice(to, 0, picked)
+    onChange(next)
+  }
+
+  const clearAll = () => {
+    items.forEach((it) => {
+      if (it.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(it.previewUrl)
+    })
+    onChange([])
+    onClearAll?.()
+  }
+
+  const endReorder = () => {
+    setDragFromIdx(null)
+    setDragOverIdx(null)
+  }
+
+  return (
+    <div className="space-y-2">
+      {label && (
+        <div className="flex items-center justify-between px-0.5">
+          <label className="flex items-center gap-1 text-sm font-semibold text-foreground">
+            {label}
+            {maxCount && (
+              <span className="text-xs font-normal text-muted-foreground">
+                {items.length}/{maxCount}
+              </span>
+            )}
+          </label>
+          {items.length > 0 && onClearAll && (
+            <button
+              type="button"
+              onClick={clearAll}
+              className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-destructive"
+            >
+              <Trash2 className="h-3 w-3" /> 清空
+            </button>
+          )}
+        </div>
+      )}
+
+      <div
+        className={cn(
+          "relative rounded-2xl border border-dashed transition-all",
+          fileDragOver && dragFromIdx == null
+            ? "border-primary bg-primary/[0.06] shadow-[0_0_0_4px_hsl(var(--primary)/0.12)]"
+            : "border-border/50 bg-muted/10 hover:border-primary/40 hover:bg-primary/[0.02]",
+        )}
+        onDragOver={(e) => {
+          // 内部排序：只允许 move，不切到「上传文件」高亮
+          if (dragFromIdx != null || e.dataTransfer.types.includes(REORDER_MIME)) {
+            e.preventDefault()
+            e.dataTransfer.dropEffect = "move"
+            return
+          }
+          e.preventDefault()
+          setFileDragOver(true)
+        }}
+        onDragLeave={() => setFileDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault()
+          setFileDragOver(false)
+          if (dragFromIdx != null || e.dataTransfer.types.includes(REORDER_MIME)) {
+            // 排序落在空白处：结束拖拽即可
+            endReorder()
+            return
+          }
+          if (e.dataTransfer.files?.length) addFiles(e.dataTransfer.files)
+        }}
+      >
+        {items.length === 0 ? (
+          // 空状态：整块虚线区内容居中，不要左侧小方块
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            className="flex min-h-[168px] w-full flex-col items-center justify-center gap-2 px-6 py-10"
+            style={{ textAlign: "center" }}
+          >
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-muted/40 text-muted-foreground/70">
+              <ImagePlus className="h-6 w-6" strokeWidth={1.5} />
+            </div>
+            <div className="text-center text-sm font-medium text-foreground/85">
+              点击或拖拽上传图片
+            </div>
+            <div className="max-w-[16rem] text-center text-xs leading-relaxed text-muted-foreground">
+              支持 JPG / PNG / WEBP，单张不超过 10MB
+            </div>
+            {onPickLibrary && (
+              <div
+                role="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onPickLibrary()
+                }}
+                className="mt-0.5 text-center text-xs font-semibold text-primary hover:underline"
+              >
+                或从{libraryLabel}导入
+              </div>
+            )}
+            {examples && examples.length > 0 && (
+              <div className="mt-3 w-full max-w-sm">
+                <div className="mb-1.5 text-center text-[11px] text-muted-foreground/70">
+                  推荐示例
+                </div>
+                <div className="flex items-end justify-center gap-1.5">
+                  {examples.map((src, i) => (
+                    <div
+                      key={i}
+                      className="relative h-12 w-12 overflow-hidden rounded-lg border border-border/50 bg-card"
+                    >
+                      <img src={src} alt="" className="h-full w-full object-cover" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </button>
+        ) : (
+          <div className="p-3">
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
+              {items.map((it, idx) => {
+                const isDragging = dragFromIdx === idx
+                const isOver = dragOverIdx === idx && dragFromIdx != null && dragFromIdx !== idx
+                return (
+                  <div
+                    key={it.id}
+                    draggable
+                    onDragStart={(e) => {
+                      setDragFromIdx(idx)
+                      setDragOverIdx(idx)
+                      e.dataTransfer.effectAllowed = "move"
+                      e.dataTransfer.setData(REORDER_MIME, String(idx))
+                      // 部分浏览器需要 text/plain 才启动拖拽
+                      e.dataTransfer.setData("text/plain", `图片${idx + 1}`)
+                      try {
+                        e.dataTransfer.setDragImage(e.currentTarget, 40, 40)
+                      } catch {
+                        /* ignore */
+                      }
+                    }}
+                    onDragEnd={() => endReorder()}
+                    onDragOver={(e) => {
+                      if (dragFromIdx == null && !e.dataTransfer.types.includes(REORDER_MIME)) return
+                      e.preventDefault()
+                      e.stopPropagation()
+                      e.dataTransfer.dropEffect = "move"
+                      if (dragOverIdx !== idx) setDragOverIdx(idx)
+                    }}
+                    onDragEnter={(e) => {
+                      if (dragFromIdx == null && !e.dataTransfer.types.includes(REORDER_MIME)) return
+                      e.preventDefault()
+                      setDragOverIdx(idx)
+                    }}
+                    onDrop={(e) => {
+                      if (dragFromIdx == null && !e.dataTransfer.types.includes(REORDER_MIME)) return
+                      e.preventDefault()
+                      e.stopPropagation()
+                      const raw = e.dataTransfer.getData(REORDER_MIME)
+                      const from =
+                        dragFromIdx != null
+                          ? dragFromIdx
+                          : raw
+                            ? Number.parseInt(raw, 10)
+                            : -1
+                      if (Number.isFinite(from) && from >= 0) moveItem(from, idx)
+                      endReorder()
+                    }}
+                    className={cn(
+                      "group relative aspect-square cursor-grab overflow-hidden rounded-xl bg-muted/30 ring-1 ring-border/50 active:cursor-grabbing",
+                      isDragging && "opacity-45 ring-2 ring-primary/50",
+                      isOver && "ring-2 ring-primary scale-[1.03]",
+                    )}
+                    title="拖动可调整顺序"
+                  >
+                    <img
+                      src={it.previewUrl}
+                      alt={`图片${idx + 1}`}
+                      className="pointer-events-none h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.01]"
+                      draggable={false}
+                      onError={() => healPreview(idx)}
+                    />
+                    <div className="pointer-events-none absolute inset-0 bg-foreground/0 transition-colors duration-200 group-hover:bg-foreground/10" />
+                    <div className="pointer-events-none absolute left-1 top-1 z-[1] flex items-center gap-0.5 rounded-md bg-foreground/75 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-background opacity-0 shadow-sm backdrop-blur-[2px] transition-opacity duration-200 group-hover:opacity-100">
+                      <GripVertical className="h-3 w-3 opacity-80" />
+                      图片{idx + 1}
+                    </div>
+                    {it.status === "uploading" && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-foreground/40 text-background">
+                        <UploadCloud className="h-4 w-4 animate-pulse" />
+                      </div>
+                    )}
+                    {it.status === "error" && (
+                      <div className="absolute inset-x-0 bottom-0 bg-destructive/90 px-1 py-0.5 text-center text-[10px] text-destructive-foreground">
+                        失败
+                      </div>
+                    )}
+                    <div className="absolute right-1 top-1 z-[2] flex gap-1 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100">
+                      <button
+                        type="button"
+                        aria-label="预览"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setPreviewIdx(idx)
+                        }}
+                        className="flex h-5 w-5 items-center justify-center rounded-full bg-foreground/80 text-background shadow-md transition-transform hover:bg-foreground"
+                      >
+                        <ZoomIn className="h-2.5 w-2.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="编辑"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setEditingIdx(idx)
+                        }}
+                        className="flex h-5 w-5 items-center justify-center rounded-full bg-foreground/80 text-background shadow-md transition-transform hover:bg-foreground"
+                      >
+                        <Pencil className="h-2.5 w-2.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="删除"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          removeAt(idx)
+                        }}
+                        className="flex h-5 w-5 items-center justify-center rounded-full bg-foreground/80 text-background shadow-md transition-transform hover:bg-destructive"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+              {items.length < maxCount && (
+                <button
+                  type="button"
+                  onClick={() => inputRef.current?.click()}
+                  className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-border/40 text-muted-foreground/60 transition-colors hover:border-primary/50 hover:bg-primary/[0.03] hover:text-primary"
+                >
+                  <ImagePlus className="h-5 w-5" />
+                  <span className="text-[11px]">添加</span>
+                </button>
+              )}
+            </div>
+            {items.length > 1 && (
+              <p className="mt-2 px-0.5 text-[11px] text-muted-foreground">
+                拖动缩略图可调整顺序；提示词里的 @图片编号会自动跟着变
+              </p>
+            )}
+          </div>
+        )}
+
+        <input
+          ref={inputRef}
+          type="file"
+          multiple
+          accept="image/png,image/jpeg,image/webp"
+          className="hidden"
+          onChange={(e) => {
+            if (e.target.files) addFiles(e.target.files)
+            e.target.value = ""
+          }}
+        />
+      </div>
+
+      {limitGate.dialog}
+
+      {previewIdx !== null && items[previewIdx] && (
+        <ImageLightbox
+          images={items.map((it) => it.previewUrl)}
+          index={previewIdx}
+          open
+          onClose={() => setPreviewIdx(null)}
+        />
+      )}
+
+      {editingIdx !== null && items[editingIdx] && (
+        <DrawingCanvas
+          imageUrl={items[editingIdx].previewUrl}
+          title={label ? `编辑 ${label}` : "编辑图片"}
+          onCancel={() => setEditingIdx(null)}
+          onConfirm={(file) => {
+            // 画板导出一般不大；仍走超限门禁
+            replaceAt(editingIdx, file)
+            setEditingIdx(null)
+          }}
+        />
+      )}
+
+      {items.length > 0 && (
+        <div className="flex items-center justify-between px-0.5">
+          <span className="text-xs text-muted-foreground">
+            {items.length}/{maxCount}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1 text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => inputRef.current?.click()}
+              disabled={uploading || items.length >= maxCount}
+            >
+              <ImagePlus className="h-3 w-3" /> 继续添加
+            </Button>
+            {onPickLibrary && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 gap-1 text-xs text-muted-foreground hover:text-primary"
+                onClick={onPickLibrary}
+              >
+                <FolderOpen className="h-3 w-3" /> {libraryLabel}
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1 text-xs text-muted-foreground hover:text-destructive"
+              onClick={clearAll}
+            >
+              <Trash2 className="h-3 w-3" /> 清空
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

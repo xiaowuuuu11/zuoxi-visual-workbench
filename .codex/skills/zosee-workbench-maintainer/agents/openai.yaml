@@ -1,0 +1,4 @@
+interface:
+  display_name: "左西工作台维护"
+  short_description: "维护、打包、更新与部署左西 AI 电商视觉工作台项目"
+  default_prompt: "Use $zosee-workbench-maintainer to maintain and release the ZOSEE AI workbench."

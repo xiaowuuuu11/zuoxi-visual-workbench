@@ -1,0 +1,2937 @@
+{
+  "id": "1c9e0633-c6c0-4a7e-949d-010fef982f8f",
+  "revision": 0,
+  "last_node_id": 29,
+  "last_link_id": 48,
+  "nodes": [
+    {
+      "id": 10,
+      "type": "RHSettingsNode",
+      "pos": [
+        3003.47216796875,
+        1697.73486328125
+      ],
+      "size": [
+        375.640625,
+        130
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "base_url",
+          "name": "base_url",
+          "type": "STRING",
+          "widget": {
+            "name": "base_url"
+          }
+        },
+        {
+          "label": "apiKey",
+          "name": "apiKey",
+          "type": "STRING",
+          "widget": {
+            "name": "apiKey"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "api_config",
+          "name": "api_config",
+          "type": "RH_OPENAPI_CONFIG",
+          "links": [
+            5
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "RHSettingsNode",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "https://www.runninghub.ai/openapi/v2",
+        "b9ebd5148ef94bb2afd4abbec544b443"
+      ]
+    },
+    {
+      "id": 16,
+      "type": "LoadImage",
+      "pos": [
+        435.33953857421875,
+        2547.37353515625
+      ],
+      "size": [
+        665.859375,
+        762.671875
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          }
+        },
+        {
+          "label": "upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            20,
+            21
+          ]
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK"
+        }
+      ],
+      "title": "4. 上装",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "LoadImage",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "A1 (1).png",
+        "image"
+      ]
+    },
+    {
+      "id": 17,
+      "type": "ClothesSegment",
+      "pos": [
+        2071.439208984375,
+        2643.824951171875
+      ],
+      "size": [
+        340,
+        770
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 20
+        },
+        {
+          "label": "Hat",
+          "name": "Hat",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Hat"
+          }
+        },
+        {
+          "label": "Hair",
+          "name": "Hair",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Hair"
+          }
+        },
+        {
+          "label": "Face",
+          "name": "Face",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Face"
+          }
+        },
+        {
+          "label": "Sunglasses",
+          "name": "Sunglasses",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Sunglasses"
+          }
+        },
+        {
+          "label": "Upper-clothes",
+          "name": "Upper-clothes",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Upper-clothes"
+          }
+        },
+        {
+          "label": "Skirt",
+          "name": "Skirt",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Skirt"
+          }
+        },
+        {
+          "label": "Dress",
+          "name": "Dress",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Dress"
+          }
+        },
+        {
+          "label": "Belt",
+          "name": "Belt",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Belt"
+          }
+        },
+        {
+          "label": "Pants",
+          "name": "Pants",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Pants"
+          }
+        },
+        {
+          "label": "Left-arm",
+          "name": "Left-arm",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Left-arm"
+          }
+        },
+        {
+          "label": "Right-arm",
+          "name": "Right-arm",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Right-arm"
+          }
+        },
+        {
+          "label": "Left-leg",
+          "name": "Left-leg",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Left-leg"
+          }
+        },
+        {
+          "label": "Right-leg",
+          "name": "Right-leg",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Right-leg"
+          }
+        },
+        {
+          "label": "Bag",
+          "name": "Bag",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Bag"
+          }
+        },
+        {
+          "label": "Scarf",
+          "name": "Scarf",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Scarf"
+          }
+        },
+        {
+          "label": "Left-shoe",
+          "name": "Left-shoe",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Left-shoe"
+          }
+        },
+        {
+          "label": "Right-shoe",
+          "name": "Right-shoe",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Right-shoe"
+          }
+        },
+        {
+          "label": "Background",
+          "name": "Background",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Background"
+          }
+        },
+        {
+          "label": "process_res",
+          "name": "process_res",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "process_res"
+          }
+        },
+        {
+          "label": "mask_blur",
+          "name": "mask_blur",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "mask_blur"
+          }
+        },
+        {
+          "label": "mask_offset",
+          "name": "mask_offset",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "mask_offset"
+          }
+        },
+        {
+          "label": "invert_output",
+          "name": "invert_output",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "invert_output"
+          }
+        },
+        {
+          "label": "background",
+          "name": "background",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "background"
+          }
+        },
+        {
+          "label": "background_color",
+          "name": "background_color",
+          "shape": 7,
+          "type": "COLORCODE",
+          "widget": {
+            "name": "background_color"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK",
+          "links": [
+            22
+          ]
+        },
+        {
+          "label": "MASK_IMAGE",
+          "name": "MASK_IMAGE",
+          "type": "IMAGE"
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-rmbg",
+        "ver": "a1ca256ce5ef3d2d990935415bad76c4269aa80d",
+        "Node name for S&R": "ClothesSegment",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        512,
+        0,
+        0,
+        false,
+        "Alpha",
+        "#222222"
+      ],
+      "color": "#222e40",
+      "bgcolor": "#364254"
+    },
+    {
+      "id": 18,
+      "type": "InpaintCropImproved",
+      "pos": [
+        2494.92626953125,
+        2591.370849609375
+      ],
+      "size": [
+        348.09375,
+        770
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 21
+        },
+        {
+          "label": "mask",
+          "name": "mask",
+          "shape": 7,
+          "type": "MASK",
+          "link": 22
+        },
+        {
+          "label": "optional_context_mask",
+          "name": "optional_context_mask",
+          "shape": 7,
+          "type": "MASK"
+        },
+        {
+          "label": "downscale_algorithm",
+          "name": "downscale_algorithm",
+          "type": "COMBO",
+          "widget": {
+            "name": "downscale_algorithm"
+          }
+        },
+        {
+          "label": "upscale_algorithm",
+          "name": "upscale_algorithm",
+          "type": "COMBO",
+          "widget": {
+            "name": "upscale_algorithm"
+          }
+        },
+        {
+          "label": "preresize",
+          "name": "preresize",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "preresize"
+          }
+        },
+        {
+          "label": "preresize_mode",
+          "name": "preresize_mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "preresize_mode"
+          }
+        },
+        {
+          "label": "preresize_min_width",
+          "name": "preresize_min_width",
+          "type": "INT",
+          "widget": {
+            "name": "preresize_min_width"
+          }
+        },
+        {
+          "label": "preresize_min_height",
+          "name": "preresize_min_height",
+          "type": "INT",
+          "widget": {
+            "name": "preresize_min_height"
+          }
+        },
+        {
+          "label": "preresize_max_width",
+          "name": "preresize_max_width",
+          "type": "INT",
+          "widget": {
+            "name": "preresize_max_width"
+          }
+        },
+        {
+          "label": "preresize_max_height",
+          "name": "preresize_max_height",
+          "type": "INT",
+          "widget": {
+            "name": "preresize_max_height"
+          }
+        },
+        {
+          "label": "mask_fill_holes",
+          "name": "mask_fill_holes",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "mask_fill_holes"
+          }
+        },
+        {
+          "label": "mask_expand_pixels",
+          "name": "mask_expand_pixels",
+          "type": "INT",
+          "widget": {
+            "name": "mask_expand_pixels"
+          }
+        },
+        {
+          "label": "mask_invert",
+          "name": "mask_invert",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "mask_invert"
+          }
+        },
+        {
+          "label": "mask_blend_pixels",
+          "name": "mask_blend_pixels",
+          "type": "INT",
+          "widget": {
+            "name": "mask_blend_pixels"
+          }
+        },
+        {
+          "label": "mask_hipass_filter",
+          "name": "mask_hipass_filter",
+          "type": "FLOAT",
+          "widget": {
+            "name": "mask_hipass_filter"
+          }
+        },
+        {
+          "label": "extend_for_outpainting",
+          "name": "extend_for_outpainting",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "extend_for_outpainting"
+          }
+        },
+        {
+          "label": "extend_up_factor",
+          "name": "extend_up_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "extend_up_factor"
+          }
+        },
+        {
+          "label": "extend_down_factor",
+          "name": "extend_down_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "extend_down_factor"
+          }
+        },
+        {
+          "label": "extend_left_factor",
+          "name": "extend_left_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "extend_left_factor"
+          }
+        },
+        {
+          "label": "extend_right_factor",
+          "name": "extend_right_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "extend_right_factor"
+          }
+        },
+        {
+          "label": "context_from_mask_extend_factor",
+          "name": "context_from_mask_extend_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "context_from_mask_extend_factor"
+          }
+        },
+        {
+          "label": "output_resize_to_target_size",
+          "name": "output_resize_to_target_size",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "output_resize_to_target_size"
+          }
+        },
+        {
+          "label": "output_target_width",
+          "name": "output_target_width",
+          "type": "INT",
+          "widget": {
+            "name": "output_target_width"
+          }
+        },
+        {
+          "label": "output_target_height",
+          "name": "output_target_height",
+          "type": "INT",
+          "widget": {
+            "name": "output_target_height"
+          }
+        },
+        {
+          "label": "output_padding",
+          "name": "output_padding",
+          "type": "COMBO",
+          "widget": {
+            "name": "output_padding"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "stitcher",
+          "name": "stitcher",
+          "type": "STITCHER",
+          "links": []
+        },
+        {
+          "label": "cropped_image",
+          "name": "cropped_image",
+          "type": "IMAGE",
+          "links": [
+            24
+          ]
+        },
+        {
+          "label": "cropped_mask",
+          "name": "cropped_mask",
+          "type": "MASK"
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "InpaintCropImproved",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "bilinear",
+        "bicubic",
+        false,
+        "ensure minimum resolution",
+        2048,
+        2048,
+        16384,
+        16384,
+        true,
+        0,
+        false,
+        32,
+        0.1,
+        false,
+        1,
+        1,
+        1,
+        1,
+        1.2,
+        true,
+        2048,
+        2048,
+        "32",
+        "cpu (compatible)"
+      ]
+    },
+    {
+      "id": 9,
+      "type": "InpaintCropImproved",
+      "pos": [
+        2512.819411374441,
+        1689.746584070813
+      ],
+      "size": [
+        348.09375,
+        770
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 9
+        },
+        {
+          "label": "mask",
+          "name": "mask",
+          "shape": 7,
+          "type": "MASK",
+          "link": 40
+        },
+        {
+          "label": "optional_context_mask",
+          "name": "optional_context_mask",
+          "shape": 7,
+          "type": "MASK"
+        },
+        {
+          "label": "downscale_algorithm",
+          "name": "downscale_algorithm",
+          "type": "COMBO",
+          "widget": {
+            "name": "downscale_algorithm"
+          }
+        },
+        {
+          "label": "upscale_algorithm",
+          "name": "upscale_algorithm",
+          "type": "COMBO",
+          "widget": {
+            "name": "upscale_algorithm"
+          }
+        },
+        {
+          "label": "preresize",
+          "name": "preresize",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "preresize"
+          }
+        },
+        {
+          "label": "preresize_mode",
+          "name": "preresize_mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "preresize_mode"
+          }
+        },
+        {
+          "label": "preresize_min_width",
+          "name": "preresize_min_width",
+          "type": "INT",
+          "widget": {
+            "name": "preresize_min_width"
+          }
+        },
+        {
+          "label": "preresize_min_height",
+          "name": "preresize_min_height",
+          "type": "INT",
+          "widget": {
+            "name": "preresize_min_height"
+          }
+        },
+        {
+          "label": "preresize_max_width",
+          "name": "preresize_max_width",
+          "type": "INT",
+          "widget": {
+            "name": "preresize_max_width"
+          }
+        },
+        {
+          "label": "preresize_max_height",
+          "name": "preresize_max_height",
+          "type": "INT",
+          "widget": {
+            "name": "preresize_max_height"
+          }
+        },
+        {
+          "label": "mask_fill_holes",
+          "name": "mask_fill_holes",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "mask_fill_holes"
+          }
+        },
+        {
+          "label": "mask_expand_pixels",
+          "name": "mask_expand_pixels",
+          "type": "INT",
+          "widget": {
+            "name": "mask_expand_pixels"
+          }
+        },
+        {
+          "label": "mask_invert",
+          "name": "mask_invert",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "mask_invert"
+          }
+        },
+        {
+          "label": "mask_blend_pixels",
+          "name": "mask_blend_pixels",
+          "type": "INT",
+          "widget": {
+            "name": "mask_blend_pixels"
+          }
+        },
+        {
+          "label": "mask_hipass_filter",
+          "name": "mask_hipass_filter",
+          "type": "FLOAT",
+          "widget": {
+            "name": "mask_hipass_filter"
+          }
+        },
+        {
+          "label": "extend_for_outpainting",
+          "name": "extend_for_outpainting",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "extend_for_outpainting"
+          }
+        },
+        {
+          "label": "extend_up_factor",
+          "name": "extend_up_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "extend_up_factor"
+          }
+        },
+        {
+          "label": "extend_down_factor",
+          "name": "extend_down_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "extend_down_factor"
+          }
+        },
+        {
+          "label": "extend_left_factor",
+          "name": "extend_left_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "extend_left_factor"
+          }
+        },
+        {
+          "label": "extend_right_factor",
+          "name": "extend_right_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "extend_right_factor"
+          }
+        },
+        {
+          "label": "context_from_mask_extend_factor",
+          "name": "context_from_mask_extend_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "context_from_mask_extend_factor"
+          }
+        },
+        {
+          "label": "output_resize_to_target_size",
+          "name": "output_resize_to_target_size",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "output_resize_to_target_size"
+          }
+        },
+        {
+          "label": "output_target_width",
+          "name": "output_target_width",
+          "type": "INT",
+          "widget": {
+            "name": "output_target_width"
+          }
+        },
+        {
+          "label": "output_target_height",
+          "name": "output_target_height",
+          "type": "INT",
+          "widget": {
+            "name": "output_target_height"
+          }
+        },
+        {
+          "label": "output_padding",
+          "name": "output_padding",
+          "type": "COMBO",
+          "widget": {
+            "name": "output_padding"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "stitcher",
+          "name": "stitcher",
+          "type": "STITCHER",
+          "links": []
+        },
+        {
+          "label": "cropped_image",
+          "name": "cropped_image",
+          "type": "IMAGE",
+          "links": [
+            18
+          ]
+        },
+        {
+          "label": "cropped_mask",
+          "name": "cropped_mask",
+          "type": "MASK"
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "InpaintCropImproved",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "bilinear",
+        "bicubic",
+        false,
+        "ensure minimum resolution",
+        2048,
+        2048,
+        16384,
+        16384,
+        true,
+        0,
+        false,
+        32,
+        0.1,
+        false,
+        1,
+        1,
+        1,
+        1,
+        1.2,
+        true,
+        1536,
+        2304,
+        "32",
+        "cpu (compatible)"
+      ]
+    },
+    {
+      "id": 5,
+      "type": "LoadImage",
+      "pos": [
+        1253.6490478515625,
+        1591.6932373046875
+      ],
+      "size": [
+        580.609375,
+        685.0625
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 4,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          }
+        },
+        {
+          "label": "upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            28
+          ]
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK"
+        }
+      ],
+      "title": "3. 下装细节图",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "LoadImage",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "b299d08e7252292d10e0ceb4d1aa0d3a62e2001ea6595ea3a7a2834bcf235cbc.jpg",
+        "image"
+      ]
+    },
+    {
+      "id": 13,
+      "type": "CR Combine Prompt",
+      "pos": [
+        2985.2236328125,
+        1900.82666015625
+      ],
+      "size": [
+        400,
+        386
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "part1",
+          "name": "part1",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part1"
+          }
+        },
+        {
+          "label": "part2",
+          "name": "part2",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part2"
+          },
+          "link": 14
+        },
+        {
+          "label": "part3",
+          "name": "part3",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part3"
+          }
+        },
+        {
+          "label": "part4",
+          "name": "part4",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "part4"
+          }
+        },
+        {
+          "label": "separator",
+          "name": "separator",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "separator"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            6
+          ]
+        },
+        {
+          "label": "show_help",
+          "name": "show_help",
+          "type": "STRING"
+        }
+      ],
+      "properties": {
+        "cnr_id": "ComfyUI_Comfyroll_CustomNodes",
+        "ver": "d78b780ae43fcf8c6b7c6505e6ffb4584281ceca",
+        "Node name for S&R": "CR Combine Prompt",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "将图1的上装替换为图2的上装，将图1的下装替换为图3的下装，图4为图2上衣的其他部分细节图，图5为图3上衣的其他部分细节图，保持图1的形象、姿势、背景不变，保持图1的构图不变",
+        "",
+        "",
+        "",
+        ","
+      ]
+    },
+    {
+      "id": 6,
+      "type": "CR Prompt Text",
+      "pos": [
+        -198.42318725585938,
+        2021.7708740234375
+      ],
+      "size": [
+        436.640625,
+        146
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            14
+          ]
+        },
+        {
+          "label": "show_help",
+          "name": "show_help",
+          "type": "STRING"
+        }
+      ],
+      "properties": {
+        "cnr_id": "ComfyUI_Comfyroll_CustomNodes",
+        "ver": "d78b780ae43fcf8c6b7c6505e6ffb4584281ceca",
+        "Node name for S&R": "CR Prompt Text",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 14,
+      "type": "InpaintCropImproved",
+      "pos": [
+        2398.1904895898892,
+        -659.4257369697593
+      ],
+      "size": [
+        348.09375,
+        770
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 15
+        },
+        {
+          "label": "mask",
+          "name": "mask",
+          "shape": 7,
+          "type": "MASK",
+          "link": 44
+        },
+        {
+          "label": "optional_context_mask",
+          "name": "optional_context_mask",
+          "shape": 7,
+          "type": "MASK"
+        },
+        {
+          "label": "downscale_algorithm",
+          "name": "downscale_algorithm",
+          "type": "COMBO",
+          "widget": {
+            "name": "downscale_algorithm"
+          }
+        },
+        {
+          "label": "upscale_algorithm",
+          "name": "upscale_algorithm",
+          "type": "COMBO",
+          "widget": {
+            "name": "upscale_algorithm"
+          }
+        },
+        {
+          "label": "preresize",
+          "name": "preresize",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "preresize"
+          }
+        },
+        {
+          "label": "preresize_mode",
+          "name": "preresize_mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "preresize_mode"
+          }
+        },
+        {
+          "label": "preresize_min_width",
+          "name": "preresize_min_width",
+          "type": "INT",
+          "widget": {
+            "name": "preresize_min_width"
+          }
+        },
+        {
+          "label": "preresize_min_height",
+          "name": "preresize_min_height",
+          "type": "INT",
+          "widget": {
+            "name": "preresize_min_height"
+          }
+        },
+        {
+          "label": "preresize_max_width",
+          "name": "preresize_max_width",
+          "type": "INT",
+          "widget": {
+            "name": "preresize_max_width"
+          }
+        },
+        {
+          "label": "preresize_max_height",
+          "name": "preresize_max_height",
+          "type": "INT",
+          "widget": {
+            "name": "preresize_max_height"
+          }
+        },
+        {
+          "label": "mask_fill_holes",
+          "name": "mask_fill_holes",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "mask_fill_holes"
+          }
+        },
+        {
+          "label": "mask_expand_pixels",
+          "name": "mask_expand_pixels",
+          "type": "INT",
+          "widget": {
+            "name": "mask_expand_pixels"
+          }
+        },
+        {
+          "label": "mask_invert",
+          "name": "mask_invert",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "mask_invert"
+          }
+        },
+        {
+          "label": "mask_blend_pixels",
+          "name": "mask_blend_pixels",
+          "type": "INT",
+          "widget": {
+            "name": "mask_blend_pixels"
+          }
+        },
+        {
+          "label": "mask_hipass_filter",
+          "name": "mask_hipass_filter",
+          "type": "FLOAT",
+          "widget": {
+            "name": "mask_hipass_filter"
+          }
+        },
+        {
+          "label": "extend_for_outpainting",
+          "name": "extend_for_outpainting",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "extend_for_outpainting"
+          }
+        },
+        {
+          "label": "extend_up_factor",
+          "name": "extend_up_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "extend_up_factor"
+          }
+        },
+        {
+          "label": "extend_down_factor",
+          "name": "extend_down_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "extend_down_factor"
+          }
+        },
+        {
+          "label": "extend_left_factor",
+          "name": "extend_left_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "extend_left_factor"
+          }
+        },
+        {
+          "label": "extend_right_factor",
+          "name": "extend_right_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "extend_right_factor"
+          }
+        },
+        {
+          "label": "context_from_mask_extend_factor",
+          "name": "context_from_mask_extend_factor",
+          "type": "FLOAT",
+          "widget": {
+            "name": "context_from_mask_extend_factor"
+          }
+        },
+        {
+          "label": "output_resize_to_target_size",
+          "name": "output_resize_to_target_size",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "output_resize_to_target_size"
+          }
+        },
+        {
+          "label": "output_target_width",
+          "name": "output_target_width",
+          "type": "INT",
+          "widget": {
+            "name": "output_target_width"
+          },
+          "link": 47
+        },
+        {
+          "label": "output_target_height",
+          "name": "output_target_height",
+          "type": "INT",
+          "widget": {
+            "name": "output_target_height"
+          },
+          "link": 48
+        },
+        {
+          "label": "output_padding",
+          "name": "output_padding",
+          "type": "COMBO",
+          "widget": {
+            "name": "output_padding"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "stitcher",
+          "name": "stitcher",
+          "type": "STITCHER",
+          "links": [
+            11
+          ]
+        },
+        {
+          "label": "cropped_image",
+          "name": "cropped_image",
+          "type": "IMAGE",
+          "links": [
+            2
+          ]
+        },
+        {
+          "label": "cropped_mask",
+          "name": "cropped_mask",
+          "type": "MASK"
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "InpaintCropImproved",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "bilinear",
+        "bicubic",
+        false,
+        "ensure minimum resolution",
+        2048,
+        2048,
+        16384,
+        16384,
+        true,
+        0,
+        false,
+        32,
+        0.1,
+        false,
+        1,
+        1,
+        1,
+        1,
+        1.2,
+        true,
+        64,
+        1920,
+        "32",
+        "cpu (compatible)"
+      ]
+    },
+    {
+      "id": 8,
+      "type": "ClothesSegment",
+      "pos": [
+        1486.540102202856,
+        -681.2946196927746
+      ],
+      "size": [
+        340,
+        772
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 8
+        },
+        {
+          "label": "Hat",
+          "name": "Hat",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Hat"
+          }
+        },
+        {
+          "label": "Hair",
+          "name": "Hair",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Hair"
+          }
+        },
+        {
+          "label": "Face",
+          "name": "Face",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Face"
+          }
+        },
+        {
+          "label": "Sunglasses",
+          "name": "Sunglasses",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Sunglasses"
+          }
+        },
+        {
+          "label": "Upper-clothes",
+          "name": "Upper-clothes",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Upper-clothes"
+          }
+        },
+        {
+          "label": "Skirt",
+          "name": "Skirt",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Skirt"
+          }
+        },
+        {
+          "label": "Dress",
+          "name": "Dress",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Dress"
+          }
+        },
+        {
+          "label": "Belt",
+          "name": "Belt",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Belt"
+          }
+        },
+        {
+          "label": "Pants",
+          "name": "Pants",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Pants"
+          }
+        },
+        {
+          "label": "Left-arm",
+          "name": "Left-arm",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Left-arm"
+          }
+        },
+        {
+          "label": "Right-arm",
+          "name": "Right-arm",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Right-arm"
+          }
+        },
+        {
+          "label": "Left-leg",
+          "name": "Left-leg",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Left-leg"
+          }
+        },
+        {
+          "label": "Right-leg",
+          "name": "Right-leg",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Right-leg"
+          }
+        },
+        {
+          "label": "Bag",
+          "name": "Bag",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Bag"
+          }
+        },
+        {
+          "label": "Scarf",
+          "name": "Scarf",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Scarf"
+          }
+        },
+        {
+          "label": "Left-shoe",
+          "name": "Left-shoe",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Left-shoe"
+          }
+        },
+        {
+          "label": "Right-shoe",
+          "name": "Right-shoe",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Right-shoe"
+          }
+        },
+        {
+          "label": "Background",
+          "name": "Background",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Background"
+          }
+        },
+        {
+          "label": "process_res",
+          "name": "process_res",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "process_res"
+          }
+        },
+        {
+          "label": "mask_blur",
+          "name": "mask_blur",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "mask_blur"
+          }
+        },
+        {
+          "label": "mask_offset",
+          "name": "mask_offset",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "mask_offset"
+          }
+        },
+        {
+          "label": "invert_output",
+          "name": "invert_output",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "invert_output"
+          }
+        },
+        {
+          "label": "background",
+          "name": "background",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "background"
+          }
+        },
+        {
+          "label": "background_color",
+          "name": "background_color",
+          "shape": 7,
+          "type": "COLORCODE",
+          "widget": {
+            "name": "background_color"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK",
+          "links": [
+            43
+          ]
+        },
+        {
+          "label": "MASK_IMAGE",
+          "name": "MASK_IMAGE",
+          "type": "IMAGE"
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-rmbg",
+        "ver": "a1ca256ce5ef3d2d990935415bad76c4269aa80d",
+        "Node name for S&R": "ClothesSegment",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        512,
+        0,
+        0,
+        false,
+        "Alpha",
+        "#222222"
+      ],
+      "color": "#222e40",
+      "bgcolor": "#364254"
+    },
+    {
+      "id": 12,
+      "type": "SaveImage",
+      "pos": [
+        4700.716796875,
+        1144.017578125
+      ],
+      "size": [
+        1408.0625,
+        2034.53125
+      ],
+      "flags": {},
+      "order": 20,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 13
+        },
+        {
+          "label": "filename_prefix",
+          "name": "filename_prefix",
+          "type": "STRING",
+          "widget": {
+            "name": "filename_prefix"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "image_urls",
+          "name": "images",
+          "type": "IMAGE"
+        },
+        {
+          "label": "images",
+          "name": "images",
+          "type": "IMAGE"
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "SaveImage",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "ComfyUI"
+      ]
+    },
+    {
+      "id": 2,
+      "type": "LoadImage",
+      "pos": [
+        109.41085815429688,
+        -932.6260375976562
+      ],
+      "size": [
+        1310.1875,
+        2068.015625
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          }
+        },
+        {
+          "label": "upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            8,
+            15,
+            41
+          ]
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK"
+        }
+      ],
+      "title": "1. 待换装图片",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "LoadImage",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "2026 5 24 左西女童9342.jpg",
+        "image"
+      ]
+    },
+    {
+      "id": 21,
+      "type": "ComfyMathExpression",
+      "pos": [
+        1902.718505859375,
+        -515.19091796875
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "values.a",
+          "name": "values.a",
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 42
+        },
+        {
+          "label": "b",
+          "name": "values.b",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN"
+        },
+        {
+          "label": "expression",
+          "name": "expression",
+          "type": "STRING",
+          "widget": {
+            "name": "expression"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "FLOAT",
+          "name": "FLOAT",
+          "type": "FLOAT"
+        },
+        {
+          "label": "INT",
+          "name": "INT",
+          "type": "INT",
+          "links": [
+            45
+          ]
+        },
+        {
+          "label": "BOOL",
+          "name": "BOOL",
+          "type": "BOOLEAN"
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "ComfyMathExpression",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "a / 10"
+      ]
+    },
+    {
+      "id": 4,
+      "type": "LoadImage",
+      "pos": [
+        464.70564217755236,
+        1545.608794209975
+      ],
+      "size": [
+        665.859375,
+        762.671875
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          }
+        },
+        {
+          "label": "upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            1,
+            9
+          ]
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK"
+        }
+      ],
+      "title": "2. 下装",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "LoadImage",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "B1 (1).png",
+        "image"
+      ]
+    },
+    {
+      "id": 1,
+      "type": "ClothesSegment",
+      "pos": [
+        2040.163468362453,
+        1652.1789433163142
+      ],
+      "size": [
+        340,
+        772
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 1
+        },
+        {
+          "label": "Hat",
+          "name": "Hat",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Hat"
+          }
+        },
+        {
+          "label": "Hair",
+          "name": "Hair",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Hair"
+          }
+        },
+        {
+          "label": "Face",
+          "name": "Face",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Face"
+          }
+        },
+        {
+          "label": "Sunglasses",
+          "name": "Sunglasses",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Sunglasses"
+          }
+        },
+        {
+          "label": "Upper-clothes",
+          "name": "Upper-clothes",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Upper-clothes"
+          }
+        },
+        {
+          "label": "Skirt",
+          "name": "Skirt",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Skirt"
+          }
+        },
+        {
+          "label": "Dress",
+          "name": "Dress",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Dress"
+          }
+        },
+        {
+          "label": "Belt",
+          "name": "Belt",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Belt"
+          }
+        },
+        {
+          "label": "Pants",
+          "name": "Pants",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Pants"
+          }
+        },
+        {
+          "label": "Left-arm",
+          "name": "Left-arm",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Left-arm"
+          }
+        },
+        {
+          "label": "Right-arm",
+          "name": "Right-arm",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Right-arm"
+          }
+        },
+        {
+          "label": "Left-leg",
+          "name": "Left-leg",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Left-leg"
+          }
+        },
+        {
+          "label": "Right-leg",
+          "name": "Right-leg",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Right-leg"
+          }
+        },
+        {
+          "label": "Bag",
+          "name": "Bag",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Bag"
+          }
+        },
+        {
+          "label": "Scarf",
+          "name": "Scarf",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Scarf"
+          }
+        },
+        {
+          "label": "Left-shoe",
+          "name": "Left-shoe",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Left-shoe"
+          }
+        },
+        {
+          "label": "Right-shoe",
+          "name": "Right-shoe",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Right-shoe"
+          }
+        },
+        {
+          "label": "Background",
+          "name": "Background",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "Background"
+          }
+        },
+        {
+          "label": "process_res",
+          "name": "process_res",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "process_res"
+          }
+        },
+        {
+          "label": "mask_blur",
+          "name": "mask_blur",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "mask_blur"
+          }
+        },
+        {
+          "label": "mask_offset",
+          "name": "mask_offset",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "mask_offset"
+          }
+        },
+        {
+          "label": "invert_output",
+          "name": "invert_output",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "invert_output"
+          }
+        },
+        {
+          "label": "background",
+          "name": "background",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "background"
+          }
+        },
+        {
+          "label": "background_color",
+          "name": "background_color",
+          "shape": 7,
+          "type": "COLORCODE",
+          "widget": {
+            "name": "background_color"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK",
+          "links": [
+            40
+          ]
+        },
+        {
+          "label": "MASK_IMAGE",
+          "name": "MASK_IMAGE",
+          "type": "IMAGE"
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-rmbg",
+        "ver": "a1ca256ce5ef3d2d990935415bad76c4269aa80d",
+        "Node name for S&R": "ClothesSegment",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        512,
+        0,
+        0,
+        false,
+        "Alpha",
+        "#222222"
+      ],
+      "color": "#222e40",
+      "bgcolor": "#364254"
+    },
+    {
+      "id": 3,
+      "type": "RH_RhartImageNG31FlashImageToImage",
+      "pos": [
+        3536.605224609375,
+        1669.2080078125
+      ],
+      "size": [
+        533.359375,
+        438
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image1",
+          "name": "image1",
+          "type": "IMAGE",
+          "link": 2
+        },
+        {
+          "label": "image2",
+          "name": "image2",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 24
+        },
+        {
+          "label": "image3",
+          "name": "image3",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 18
+        },
+        {
+          "label": "image4",
+          "name": "image4",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 46
+        },
+        {
+          "label": "image5",
+          "name": "image5",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 28
+        },
+        {
+          "label": "image6",
+          "name": "image6",
+          "shape": 7,
+          "type": "IMAGE"
+        },
+        {
+          "label": "image7",
+          "name": "image7",
+          "shape": 7,
+          "type": "IMAGE"
+        },
+        {
+          "label": "image8",
+          "name": "image8",
+          "shape": 7,
+          "type": "IMAGE"
+        },
+        {
+          "label": "image9",
+          "name": "image9",
+          "shape": 7,
+          "type": "IMAGE"
+        },
+        {
+          "label": "image10",
+          "name": "image10",
+          "shape": 7,
+          "type": "IMAGE"
+        },
+        {
+          "label": "api_config",
+          "name": "api_config",
+          "shape": 7,
+          "type": "RH_OPENAPI_CONFIG",
+          "link": 5
+        },
+        {
+          "label": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": 6
+        },
+        {
+          "label": "resolution",
+          "name": "resolution",
+          "type": "COMBO",
+          "widget": {
+            "name": "resolution"
+          }
+        },
+        {
+          "label": "aspectRatio",
+          "name": "aspectRatio",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "aspectRatio"
+          }
+        },
+        {
+          "label": "skip_error",
+          "name": "skip_error",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "skip_error"
+          }
+        },
+        {
+          "label": "seed",
+          "name": "seed",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            38
+          ]
+        },
+        {
+          "label": "url",
+          "name": "url",
+          "type": "STRING"
+        },
+        {
+          "label": "response",
+          "name": "response",
+          "type": "STRING"
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "RH_RhartImageNG31FlashImageToImage",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "",
+        "2k",
+        "2:3",
+        false,
+        996385767978903,
+        "randomize"
+      ],
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 26,
+      "type": "LayerColor: ColorBalance",
+      "pos": [
+        4166.73876953125,
+        1684.5163101562352
+      ],
+      "size": [
+        270,
+        142
+      ],
+      "flags": {},
+      "order": 18,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 38
+        },
+        {
+          "label": "cyan_red",
+          "name": "cyan_red",
+          "type": "FLOAT",
+          "widget": {
+            "name": "cyan_red"
+          }
+        },
+        {
+          "label": "magenta_green",
+          "name": "magenta_green",
+          "type": "FLOAT",
+          "widget": {
+            "name": "magenta_green"
+          }
+        },
+        {
+          "label": "yellow_blue",
+          "name": "yellow_blue",
+          "type": "FLOAT",
+          "widget": {
+            "name": "yellow_blue"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            39
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui_layerstyle",
+        "ver": "64f976fec8492ea4930c0e30c32369573189b23d",
+        "Node name for S&R": "LayerColor: ColorBalance",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        -0.010000000000000002,
+        0,
+        0
+      ],
+      "color": "rgba(27, 89, 123, 0.7)"
+    },
+    {
+      "id": 11,
+      "type": "InpaintStitchImproved",
+      "pos": [
+        4158.177793713553,
+        1443.0940471666638
+      ],
+      "size": [
+        225,
+        78
+      ],
+      "flags": {},
+      "order": 19,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "stitcher",
+          "name": "stitcher",
+          "type": "STITCHER",
+          "link": 11
+        },
+        {
+          "label": "inpainted_image",
+          "name": "inpainted_image",
+          "type": "IMAGE",
+          "link": 39
+        }
+      ],
+      "outputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            13
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "InpaintStitchImproved",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 27,
+      "type": "GetImageSize",
+      "pos": [
+        1936.4137802515859,
+        -639.2110362131323
+      ],
+      "size": [
+        225,
+        138
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 41
+        }
+      ],
+      "outputs": [
+        {
+          "name": "width",
+          "type": "INT",
+          "links": [
+            47
+          ]
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "links": [
+            42,
+            48
+          ]
+        },
+        {
+          "name": "batch_size",
+          "type": "INT",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "GetImageSize"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 28,
+      "type": "GrowMask",
+      "pos": [
+        1943.98289362986,
+        -251.29152185152975
+      ],
+      "size": [
+        270,
+        86
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mask",
+          "type": "MASK",
+          "link": 43
+        },
+        {
+          "name": "expand",
+          "type": "INT",
+          "widget": {
+            "name": "expand"
+          },
+          "link": 45
+        }
+      ],
+      "outputs": [
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": [
+            44
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "GrowMask"
+      },
+      "widgets_values": [
+        0,
+        true
+      ]
+    },
+    {
+      "id": 29,
+      "type": "LoadImage",
+      "pos": [
+        1239.0517791930165,
+        2596.1395903937987
+      ],
+      "size": [
+        580.609375,
+        685.0625
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 4,
+      "inputs": [
+        {
+          "label": "image",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          },
+          "link": null
+        },
+        {
+          "label": "upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "label": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            46
+          ]
+        },
+        {
+          "label": "MASK",
+          "name": "MASK",
+          "type": "MASK"
+        }
+      ],
+      "title": "5. 上装细节图",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "LoadImage",
+        "widget_ue_connectable": {}
+      },
+      "widgets_values": [
+        "b299d08e7252292d10e0ceb4d1aa0d3a62e2001ea6595ea3a7a2834bcf235cbc.jpg",
+        "image"
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      4,
+      0,
+      1,
+      0,
+      "IMAGE"
+    ],
+    [
+      2,
+      14,
+      1,
+      3,
+      0,
+      "IMAGE"
+    ],
+    [
+      5,
+      10,
+      0,
+      3,
+      10,
+      "RH_OPENAPI_CONFIG"
+    ],
+    [
+      6,
+      13,
+      0,
+      3,
+      11,
+      "STRING"
+    ],
+    [
+      8,
+      2,
+      0,
+      8,
+      0,
+      "IMAGE"
+    ],
+    [
+      9,
+      4,
+      0,
+      9,
+      0,
+      "IMAGE"
+    ],
+    [
+      11,
+      14,
+      0,
+      11,
+      0,
+      "STITCHER"
+    ],
+    [
+      13,
+      11,
+      0,
+      12,
+      0,
+      "IMAGE"
+    ],
+    [
+      14,
+      6,
+      0,
+      13,
+      1,
+      "STRING"
+    ],
+    [
+      15,
+      2,
+      0,
+      14,
+      0,
+      "IMAGE"
+    ],
+    [
+      18,
+      9,
+      1,
+      3,
+      2,
+      "IMAGE"
+    ],
+    [
+      20,
+      16,
+      0,
+      17,
+      0,
+      "IMAGE"
+    ],
+    [
+      21,
+      16,
+      0,
+      18,
+      0,
+      "IMAGE"
+    ],
+    [
+      22,
+      17,
+      1,
+      18,
+      1,
+      "MASK"
+    ],
+    [
+      24,
+      18,
+      1,
+      3,
+      1,
+      "IMAGE"
+    ],
+    [
+      28,
+      5,
+      0,
+      3,
+      4,
+      "IMAGE"
+    ],
+    [
+      38,
+      3,
+      0,
+      26,
+      0,
+      "IMAGE"
+    ],
+    [
+      39,
+      26,
+      0,
+      11,
+      1,
+      "IMAGE"
+    ],
+    [
+      40,
+      1,
+      1,
+      9,
+      1,
+      "MASK"
+    ],
+    [
+      41,
+      2,
+      0,
+      27,
+      0,
+      "IMAGE"
+    ],
+    [
+      42,
+      27,
+      1,
+      21,
+      0,
+      "INT"
+    ],
+    [
+      43,
+      8,
+      1,
+      28,
+      0,
+      "MASK"
+    ],
+    [
+      44,
+      28,
+      0,
+      14,
+      1,
+      "MASK"
+    ],
+    [
+      45,
+      21,
+      1,
+      28,
+      1,
+      "INT"
+    ],
+    [
+      46,
+      29,
+      0,
+      3,
+      3,
+      "IMAGE"
+    ],
+    [
+      47,
+      27,
+      0,
+      14,
+      23,
+      "INT"
+    ],
+    [
+      48,
+      27,
+      1,
+      14,
+      24,
+      "INT"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "links_added_by_ue": [],
+    "ue_links": [],
+    "0246.VERSION": [
+      0,
+      0,
+      4
+    ],
+    "ds": {
+      "scale": 0.1,
+      "offset": [
+        2889.343651244075,
+        3113.2765410708885
+      ]
+    },
+    "anomalous_hashes": {},
+    "frontendVersion": "1.47.11",
+    "VHS_latentpreview": false,
+    "VHS_latentpreviewrate": 0,
+    "VHS_MetadataImage": true,
+    "VHS_KeepIntermediate": true
+  },
+  "version": 0.4
+}

@@ -13,19 +13,13 @@ interface Props {
   p: WorkbenchProps
 }
 
-type PickTarget =
-  | "poseBg"
-  | "person"
-  | "personAngle1"
-  | "personAngle2"
-  | "personAngle3"
-  | "background"
-  | null
+type PickTarget = "poseBg" | "person" | "background" | null
 
 /**
  * 换脸换背景工作台 —— 按格调大师「换头换背景」页的板块内部排版复刻（视觉沿用本平台配色）：
- * 左参数面板（上传原图多图 / 选择模特 + 其它角度 / 背景参考图单张 / 生成栏）
+ * 左参数面板（上传原图多图 / 选择模特 / 背景参考图单张 / 生成栏）
  * + 中间批次结果列表 + 最右侧最近任务栏。
+ * 上传项严格对齐参考站，不再保留原项目自带的「其他角度」槽位。
  * 所有上传框都绑定真实槽位，沿用上传组件内建的画板编辑能力。
  */
 export function FaceSwapTool({ p }: Props) {
@@ -52,9 +46,6 @@ export function FaceSwapTool({ p }: Props) {
 
   const poseBgItems: SlotItem[] = multiSlots.poseBgImages || []
   const person = getSlot("personImage")
-  const personAngle1 = getSlot("personAngleImage1")
-  const personAngle2 = getSlot("personAngleImage2")
-  const personAngle3 = getSlot("personAngleImage3")
   const background = getSlot("backgroundImage")
 
   const onPoseBgChange = (items: SlotItem[]) => setMultiSlotItems("poseBgImages", items)
@@ -121,27 +112,9 @@ export function FaceSwapTool({ p }: Props) {
                   onChange={(f) => handleSlotChange("personImage", f)}
                   onPickLibrary={() => setPicker({ open: true, category: "person", target: "person" })}
                 />
-                <div className="mt-2 text-[11px] font-medium text-muted-foreground">其他角度（可选）</div>
-                <div className="mt-1 grid grid-cols-3 gap-1">
-                  <DropUploadBox
-                    label="角度1"
-                    compact
-                    value={personAngle1?.previewUrl ?? null}
-                    onChange={(f) => handleSlotChange("personAngleImage1", f)}
-                  />
-                  <DropUploadBox
-                    label="角度2"
-                    compact
-                    value={personAngle2?.previewUrl ?? null}
-                    onChange={(f) => handleSlotChange("personAngleImage2", f)}
-                  />
-                  <DropUploadBox
-                    label="角度3"
-                    compact
-                    value={personAngle3?.previewUrl ?? null}
-                    onChange={(f) => handleSlotChange("personAngleImage3", f)}
-                  />
-                </div>
+                <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
+                  上传要替换的人物脸部照片
+                </p>
               </div>
             </div>
 
@@ -253,12 +226,6 @@ export function FaceSwapTool({ p }: Props) {
               handleSlotChange("personImage", file)
             } else if (picker.target === "background") {
               handleSlotChange("backgroundImage", file)
-            } else if (picker.target === "personAngle1") {
-              handleSlotChange("personAngleImage1", file)
-            } else if (picker.target === "personAngle2") {
-              handleSlotChange("personAngleImage2", file)
-            } else if (picker.target === "personAngle3") {
-              handleSlotChange("personAngleImage3", file)
             }
             setPicker({ open: false, category: null, target: null })
           }}

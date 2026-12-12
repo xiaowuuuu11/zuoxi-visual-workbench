@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { previewAigcPrice } from "@/lib/aigc"
-import { CREATIVE_AIGC_REGION, creativeAigcKey } from "@/config/creativeApi"
+import { CREATIVE_AIGC_REGION, creativeAigcKey, creativeResolutionParams } from "@/config/creativeApi"
 
 /**
  * 换衣 / 换脸的云端真实报价。
@@ -14,6 +14,7 @@ export interface CreativePriceQuery {
   resolution: string
   imageCount: number
   toolKey?: string
+  aspectRatio?: string
 }
 
 export interface CreativePrice {
@@ -31,7 +32,7 @@ function formatMoney(n: number): string {
 export function useCreativePrice(query: CreativePriceQuery | null): CreativePrice {
   const [state, setState] = useState<CreativePrice>({ unitPrice: null, totalText: null, loading: false })
   const key = query
-    ? `${query.model}|${query.resolution}|${query.imageCount}|${query.toolKey || ""}`
+    ? `${query.model}|${query.resolution}|${query.aspectRatio || "3:4"}|${query.imageCount}|${query.toolKey || ""}`
     : ""
 
   useEffect(() => {
@@ -53,8 +54,9 @@ export function useCreativePrice(query: CreativePriceQuery | null): CreativePric
           {
             prompt: "pricing preview",
             imageUrls: [placeholder],
-            resolution: query.resolution,
-            aspectRatio: "3:4",
+            // 4K 必须走 width/height=4096，且 resolution 传 empty 让后端跳过；
+            // 否则后端按默认 2k 回退，2K/4K 会显示同价。
+            ...creativeResolutionParams(query.resolution, query.aspectRatio || "3:4"),
           },
           ctrl.signal,
           { region: CREATIVE_AIGC_REGION, apiKey: creativeAigcKey() },

@@ -8,7 +8,7 @@ import { ensureImageWithinApiLimits } from "@/lib/imageCompress"
 import { resolveCreativeSlug, SEEDREAM_MODEL_DEFS } from "@/config/creativeModels"
 import { parseOutfitPerImageCount } from "@/config/outfitBatch"
 import { buildFacePrompt, faceImageRoles, type FaceImageRole } from "@/config/facePromptTemplate"
-import { CREATIVE_AIGC_REGION, creativeAigcKey } from "@/config/creativeApi"
+import { CREATIVE_AIGC_REGION, creativeAigcKey, creativeResolutionParams } from "@/config/creativeApi"
 
 /**
  * 换衣 / 换脸的云端 AIGC 生成链路。
@@ -171,8 +171,9 @@ export async function runCreativeAigcJob(opts: {
     page: opts.page,
     prompt: opts.prompt,
     imageUrls: opts.imageUrls,
-    resolution: opts.resolution,
-    aspectRatio: opts.aspectRatio,
+    // 4K 转成 width/height=4096 + resolution:"empty"（后端跳过该字段），
+    // 否则后端把 4k 回退成默认 2k：既少扣钱也只出 2K 图。
+    ...creativeResolutionParams(opts.resolution, opts.aspectRatio),
   }
   const res: AigcResult = await callAigcAndPoll(opts.slug, body, {
     signal: opts.signal,

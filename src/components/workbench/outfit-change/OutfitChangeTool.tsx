@@ -122,6 +122,7 @@ export function OutfitChangeTool({ p }: Props) {
           imageCount: batchPlan.totalImages,
           model: resolveCreativeSlug(String(scalars.outfitModel ?? "seedream5.5"), "image", SEEDREAM_MODEL_DEFS),
           resolution: String(scalars.outfitResolution ?? "2k").toLowerCase() === "4k" ? "4k" : "2k",
+          aspectRatio: String(scalars.outfitAspectRatio ?? "3:4"),
         }
       : null,
   )

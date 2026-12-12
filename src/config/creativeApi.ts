@@ -39,6 +39,48 @@ export function creativeAigcKey(cfg: RhConfig = loadRhConfig()): string {
   return getCnSharedApiKey(cfg) || localDevSharedKey()
 }
 
+/**
+ * 把界面的分辨率档位转成 RunningHub 请求参数（换衣 / 换脸共用）。
+ *
+ * Seedream 的 resolution 字段并不接受 "4k"（v5.5 只允许 1K/1.5K/2K，
+ * v5-pro 只允许 1k/2k）。传 4k 会被后端按默认值静默回退成 2k —— 既同价，
+ * 实际生成的也是 2K 图。4K 必须改用 width/height 传，且 resolution 设为
+ * "empty"（后端 payload 构造遇到 empty 会跳过该字段，否则默认值会覆盖宽高）。
+ *
+ * 上游对宽高乘积有硬限制：921600 ≤ w*h ≤ 8294400（约 2880×2880）。
+ * 所以 4K 取该上限内、按所选比例算出的最大尺寸，例如 3:4 → 2493×3325。
+ * 实测：seedream-v5.5 2K ¥0.28、4K ¥0.57；超上限会被上游拒绝。
+ */
+const CREATIVE_MAX_PIXELS = 8294400
+
+export function creativeResolutionParams(
+  resolution: string,
+  aspectRatio?: string,
+): Record<string, string | number> {
+  const r = String(resolution || "2k").trim().toLowerCase()
+  if (r !== "4k") return { resolution: r === "1k" || r === "1.5k" ? r : "2k" }
+
+  // 4K：在像素上限内按所选比例取最大尺寸；比例非法时用方形 2880×2880。
+  const parts = String(aspectRatio || "").split(":").map((n) => Number(n))
+  const w = parts[0]
+  const h = parts[1]
+  const valid = Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0
+  let width = 2880
+  let height = 2880
+  if (valid) {
+    if (w >= h) {
+      width = Math.floor(Math.sqrt((CREATIVE_MAX_PIXELS * w) / h))
+      height = Math.floor((width * h) / w)
+    } else {
+      height = Math.floor(Math.sqrt((CREATIVE_MAX_PIXELS * h) / w))
+      width = Math.floor((height * w) / h)
+    }
+    // 浮点取整可能让乘积略超上限，回退一个像素保证不越界。
+    if (width * height > CREATIVE_MAX_PIXELS) height -= 1
+  }
+  return { resolution: "empty", width, height }
+}
+
 /** 缺 Key 时的引导文案（生成前置校验与错误条共用） */
 export const CREATIVE_AIGC_KEY_HINT =
   CREATIVE_AIGC_REGION === "cn"

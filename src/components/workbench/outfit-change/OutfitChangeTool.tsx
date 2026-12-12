@@ -311,16 +311,7 @@ export function OutfitChangeTool({ p }: Props) {
                 onPickLibrary={() => setPicker({ open: true, kind: "generated", category: null, target: "ref" })}
                 libraryLabel="历史记录"
               />
-              <div className="mt-2 flex items-center justify-between">
-                <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(scalars.removeWatermark)}
-                    onChange={(e) => setScalar("removeWatermark", e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-border accent-[#C08A3E]"
-                  />
-                  去除水印 <Info className="h-3 w-3" />
-                </label>
+              <div className="mt-2 flex items-center justify-end">
                 <span className="rounded-full bg-[#E9E8E1] px-2 py-0.5 text-[10px] tabular-nums text-muted-foreground">
                   {personItems.length}/{OUTFIT_MAX_REFERENCE_IMAGES}
                 </span>

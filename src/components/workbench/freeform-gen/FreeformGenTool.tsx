@@ -3445,7 +3445,7 @@ export function FreeformGenTool({ p }: Props) {
                       {(t.id === resultTaskId ? currentRefs : []).slice(0, 3).map((url, i) => (
                         <img key={i} src={url} alt="" className="h-7 w-7 rounded border border-[#E3E7EE] object-cover" />
                       ))}
-                      <span className="max-w-[430px] truncate text-[12px] text-foreground/80">{t.prompt}</span>
+                      <span className="max-w-[430px] truncate text-[11px] text-foreground/70">{t.prompt}</span>
                       <span className="text-[10px] text-muted-foreground">{t.tags}</span>
                     </div>
 
@@ -3457,18 +3457,18 @@ export function FreeformGenTool({ p }: Props) {
                           type="button"
                           title="点击查看大图"
                           onClick={() => setLightbox(url)}
-                          className="group overflow-hidden rounded-xl border border-[#ECEDEF] bg-white shadow-sm"
+                          className="group overflow-hidden rounded-xl border border-[#ECEDEF] bg-white shadow-sm hover-lift"
                         >
                           <img
                             src={url}
                             alt={`生成结果 ${i + 1}`}
-                            className="max-h-[360px] max-w-[280px] object-contain"
+                            className="max-h-[420px] max-w-[320px] object-contain"
                             onError={(e) => { e.currentTarget.style.visibility = "hidden" }}
                           />
                         </button>
                       ))}
                       {t.pending && imgsOf(t).length === 0 && (
-                        <div className="flex h-[300px] w-[220px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#DDE2EA] bg-white/60 text-[12px] text-muted-foreground">
+                        <div className="flex h-[360px] w-[280px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#DDE2EA] bg-white/60 text-[12px] text-muted-foreground">
                           <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#C9D7F0] border-t-[#3B76E8]" />
                           正在生成…
                         </div>
@@ -3544,7 +3544,7 @@ export function FreeformGenTool({ p }: Props) {
         <div className="shrink-0 px-6 pb-5 pt-2">
           <div
             className={cn(
-              "relative mx-auto w-full max-w-[900px] rounded-[22px] border bg-white p-4 shadow-[0_2px_18px_rgba(23,26,33,0.06)] transition-colors",
+              "relative mx-auto w-full max-w-[900px] rounded-[22px] border bg-white p-4 shadow-[0_2px_18px_rgba(23,26,33,0.06)] hover-lift-composer",
               cardDropActive ? "border-[#3B76E8] ring-2 ring-[#3B76E8]/20" : "border-[#ECEDEF]",
             )}
             onDragEnter={(e) => {

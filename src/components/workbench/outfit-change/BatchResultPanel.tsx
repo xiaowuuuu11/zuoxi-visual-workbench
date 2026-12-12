@@ -86,7 +86,7 @@ function HistoryCard({ item, p, onRestore }: {
   }
 
   return (
-    <div className="rounded-xl border border-[#ECEBE4] bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+    <div className="rounded-xl border border-[#ECEBE4] bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover-lift">
       {/* 输入缩略图 + 批次 ID */}
       <div className="mb-2 flex items-center gap-2">
         {thumbs.map((t) => (
@@ -220,7 +220,7 @@ export function BatchResultPanel({ p, filterToolKey }: Props) {
     <div className="space-y-3">
       {/* 生成中 / 当前结果 首卡 */}
       {running && (
-        <div className="rounded-xl border border-[#ECEBE4] bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+        <div className="rounded-xl border border-[#ECEBE4] bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover-lift">
           <div className="mb-2 flex items-center gap-2">
             <span className="flex h-12 w-12 items-center justify-center rounded-md border border-[#E5E4DC] bg-[#F7F6F1]">
               <Loader2 className="h-5 w-5 animate-spin text-[#C08A3E]" />
@@ -259,7 +259,7 @@ export function BatchResultPanel({ p, filterToolKey }: Props) {
       )}
 
       {showCurrentCard && currentUrl && (
-        <div className="rounded-xl border border-[#ECEBE4] bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+        <div className="rounded-xl border border-[#ECEBE4] bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover-lift">
           <div className="mb-2 text-[12px] font-medium text-foreground/60">当前结果</div>
           <div
             className="relative w-full max-w-[300px] cursor-zoom-in overflow-hidden rounded-lg border border-[#ECEBE4] bg-[#F7F6F1]"

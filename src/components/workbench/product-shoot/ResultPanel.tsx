@@ -853,7 +853,7 @@ export function ResultPanel({ p }: Props) {
                 <div
                   key={i}
                   className={cn(
-                    "group relative overflow-hidden rounded-xl border bg-card shadow-sm transition-all",
+                    "group relative overflow-hidden rounded-xl border bg-card shadow-sm hover-lift",
                     sendSelectMode && isChecked
                       ? "border-primary ring-2 ring-primary/35"
                       : "border-border",
@@ -991,7 +991,7 @@ export function ResultPanel({ p }: Props) {
       {/* 结果区只显示成片；对比仅在点击放大预览时左右并排 */}
       {!hasBatchUi && currentUrl && (
         <div
-          className="relative flex min-h-[420px] cursor-zoom-in items-center justify-center overflow-hidden rounded-xl border border-border bg-card shadow-[var(--elev-ring)]"
+          className="relative flex min-h-[420px] cursor-zoom-in items-center justify-center overflow-hidden rounded-xl border border-border bg-card shadow-[var(--elev-ring)] hover-lift"
           onClick={() => setLightboxOpen(true)}
           title="点击查看大图对比"
         >

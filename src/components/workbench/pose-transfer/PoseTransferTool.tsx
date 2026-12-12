@@ -173,7 +173,7 @@ function MultiDropUploadBox({
     >
       <div className={cn("grid gap-3", items.length === 0 ? "grid-cols-1" : "grid-cols-2")}>
         {items.map((it) => (
-          <div key={it.id} className="group relative aspect-square overflow-hidden rounded-xl border border-border bg-card">
+          <div key={it.id} className="group relative aspect-square overflow-hidden rounded-xl border border-border bg-card hover-lift">
             <img
               src={it.previewUrl}
               alt=""

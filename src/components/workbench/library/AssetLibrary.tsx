@@ -31,7 +31,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { Heart, Trash2, Download, CheckSquare, Square, X, Images, HardDrive, Trash, RotateCcw, Upload, Pencil, CalendarDays, Search, ChevronLeft, ChevronRight } from "lucide-react"
+import { Heart, Trash2, Download, CheckSquare, Square, X, Images, HardDrive, Trash, RotateCcw, Upload, Pencil, CalendarDays, Search, ChevronLeft, ChevronRight, LayoutGrid, Sparkles, Camera, Maximize2, PersonStanding, Smile, Shirt, Mountain, Palette, Users, Video, FileText, Film, Box } from "lucide-react"
 import { decodeRhToken } from "@/lib/rhLogin"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -610,6 +610,23 @@ function formatHistoryTime(ts: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
+/** 历史记录左侧功能筛选（只列出有记录的模块） */
+const HISTORY_FILTER_DEFS = [
+  { key: "freeform-gen", label: "一句话改图", Icon: Sparkles },
+  { key: "product-shoot", label: "棚拍图生成", Icon: Camera },
+  { key: "outfit-change", label: "AI 换装", Icon: Shirt },
+  { key: "face-swap", label: "AI 换脸", Icon: Smile },
+  { key: "face-upscale", label: "高清放大", Icon: Maximize2 },
+  { key: "pose-transfer", label: "姿势迁移", Icon: PersonStanding },
+  { key: "outdoor-shoot", label: "外景图生成", Icon: Mountain },
+  { key: "color-swap", label: "一键换色", Icon: Palette },
+  { key: "person-three-view", label: "人物三视图", Icon: Users },
+  { key: "flat-to-3d", label: "平铺转3D", Icon: Box },
+  { key: "outfit-video", label: "服装展示视频", Icon: Video },
+  { key: "prompt-generation", label: "提示词生成", Icon: FileText },
+  { key: "video-upscale", label: "视频放大", Icon: Film },
+]
+
 /** 分页页码：1 … 4 5 6 … 93 */
 function historyPageNumbers(current: number, total: number): Array<number | "gap"> {
   if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
@@ -830,6 +847,33 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
     "outdoor-shoot": "外景图生成",
     "color-swap": "一键换色",
     "person-three-view": "人物三视图",
+    "flat-to-3d": "平铺转3D",
+    "outfit-video": "服装展示视频",
+    "prompt-generation": "提示词生成",
+    "video-upscale": "视频放大",
+    "ai-background": "背景生成",
+    "virtual-launch": "虚拟试穿",
+  }
+
+  /** 左侧筛选：全部 + 有记录的模块（未知模块兜底列出） */
+  const filterOptions = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const it of items) counts.set(it.toolKey, (counts.get(it.toolKey) || 0) + 1)
+    const known = HISTORY_FILTER_DEFS.filter((d) => (counts.get(d.key) || 0) > 0)
+    const knownKeys = new Set(HISTORY_FILTER_DEFS.map((d) => d.key))
+    const extras = [...counts.keys()]
+      .filter((k) => k && !knownKeys.has(k))
+      .map((k) => ({ key: k, label: TOOL_LABEL[k] || k, Icon: Images }))
+    return [{ key: "all", label: "全部", Icon: LayoutGrid }, ...known, ...extras]
+  }, [items, TOOL_LABEL])
+
+  const currentFilterLabel = filterTool === "all"
+    ? "全部"
+    : (TOOL_LABEL[filterTool] || filterOptions.find((o) => o.key === filterTool)?.label || filterTool)
+
+  const pickFilter = (key: string) => {
+    setFilterTool(key)
+    setSelected(new Set())
   }
 
   const commitJump = () => {
@@ -843,20 +887,49 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
   }
 
   return (
-    <div className="space-y-3">
+    <div className="flex gap-4">
+      {/* 左侧：按功能筛选（格调大师式二级导航） */}
+      <aside className="hidden w-[150px] shrink-0 md:block">
+        <nav className="sticky top-20 space-y-0.5" aria-label="按功能筛选">
+          <div className="px-2.5 pb-1 text-[11px] font-medium text-muted-foreground/70">按功能</div>
+          {filterOptions.map(({ key, label, Icon }) => {
+            const active = filterTool === key
+            return (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => pickFilter(key)}
+                className={cn(
+                  "group flex w-full items-center gap-2 rounded-lg px-2.5 py-[7px] text-left text-[13px] transition-colors",
+                  active
+                    ? "bg-[#F6EFE0] font-medium text-[#6B5427] ring-1 ring-[#E7DCC4]"
+                    : "text-foreground/70 hover:bg-muted/50 hover:text-foreground",
+                )}
+              >
+                <Icon
+                  className={cn("h-4 w-4 shrink-0", active ? "text-[#B98A3E]" : "text-muted-foreground")}
+                  strokeWidth={1.7}
+                />
+                <span className="truncate">{label}</span>
+              </button>
+            )
+          })}
+        </nav>
+      </aside>
+
+      <div className="min-w-0 flex-1 space-y-3">
       {/* 顶部：历史记录 · 当前分类 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[13px]">
           <span className="font-semibold text-foreground">历史记录</span>
           <span className="text-muted-foreground/50">·</span>
-          <span className="text-muted-foreground">
-            {filterTool === "all" ? "全部" : (TOOL_LABEL[filterTool] || filterTool)}
-          </span>
+          <span className="text-muted-foreground">{currentFilterLabel}</span>
         </div>
         <span className="text-[11px] text-muted-foreground">自动保存的生成成片，可预览、下载或删除</span>
       </div>
 
-      {/* 筛选条：搜索 + 模块 + 创建时间 + 批量操作 */}
+      {/* 筛选条：搜索 + 创建时间 + 批量操作 */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[190px] flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/70" />
@@ -868,23 +941,13 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
           />
         </div>
         <select
-          className="h-8 rounded-md border border-border bg-card px-2 text-[12px] text-foreground focus:border-primary/50 focus:outline-none"
+          className="h-8 rounded-md border border-border bg-card px-2 text-[12px] text-foreground focus:border-primary/50 focus:outline-none md:hidden"
           value={filterTool}
-          onChange={(e) => { setFilterTool(e.target.value); setSelected(new Set()) }}
+          onChange={(e) => pickFilter(e.target.value)}
         >
-          <option value="all">全部模块</option>
-          <option value="freeform-gen">一句话改图</option>
-          <option value="product-shoot">棚拍图生成</option>
-          <option value="face-upscale">高清放大</option>
-          <option value="pose-transfer">姿势迁移</option>
-          <option value="face-swap">AI 换脸</option>
-          <option value="outfit-change">AI 换装</option>
-          <option value="outdoor-shoot">外景图生成</option>
-          <option value="color-swap">一键换色</option>
-          <option value="person-three-view">人物三视图</option>
-          <option value="outfit-video">服装展示视频</option>
-          <option value="prompt-generation">提示词生成</option>
-          <option value="video-upscale">视频放大</option>
+          {filterOptions.map((o) => (
+            <option key={o.key} value={o.key}>{o.key === "all" ? "全部模块" : o.label}</option>
+          ))}
         </select>
         <Popover>
           <PopoverTrigger asChild>
@@ -985,7 +1048,7 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {pagedGroups.map((group) => {
               const it = group.cover
               const url = urls[it.id]
@@ -1205,6 +1268,7 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
       {lightbox && (
         <ImageLightbox images={lightbox.images} index={lightbox.index} open onClose={() => setLightbox(null)} />
       )}
+      </div>
     </div>
   )
 }

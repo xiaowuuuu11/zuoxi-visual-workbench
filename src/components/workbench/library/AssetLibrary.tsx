@@ -31,7 +31,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { Heart, Trash2, Download, CheckSquare, Square, X, Images, HardDrive, Trash, RotateCcw, Upload, Pencil, CalendarDays, Search, ChevronLeft, ChevronRight, LayoutGrid, Sparkles, Camera, Maximize2, PersonStanding, Smile, Shirt, Mountain, Palette, Users, Video, FileText, Film, Box } from "lucide-react"
+import { Heart, Trash2, Download, CheckSquare, Square, X, Images, HardDrive, Trash, RotateCcw, Upload, Pencil, CalendarDays, Search, ChevronLeft, ChevronRight, LayoutGrid } from "lucide-react"
+import { CREATIVE_BOARDS } from "@/config/creativeBoards"
 import { decodeRhToken } from "@/lib/rhLogin"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -611,20 +612,12 @@ function formatHistoryTime(ts: number): string {
 }
 
 /** 历史记录左侧功能筛选（只列出有记录的模块） */
-const HISTORY_FILTER_DEFS = [
-  { key: "freeform-gen", label: "一句话改图", Icon: Sparkles },
-  { key: "product-shoot", label: "棚拍图生成", Icon: Camera },
-  { key: "outfit-change", label: "AI 换装", Icon: Shirt },
-  { key: "face-swap", label: "AI 换脸", Icon: Smile },
-  { key: "face-upscale", label: "高清放大", Icon: Maximize2 },
-  { key: "pose-transfer", label: "姿势迁移", Icon: PersonStanding },
-  { key: "outdoor-shoot", label: "外景图生成", Icon: Mountain },
-  { key: "color-swap", label: "一键换色", Icon: Palette },
-  { key: "person-three-view", label: "人物三视图", Icon: Users },
-  { key: "flat-to-3d", label: "平铺转3D", Icon: Box },
-  { key: "outfit-video", label: "服装展示视频", Icon: Video },
-  { key: "prompt-generation", label: "提示词生成", Icon: FileText },
-  { key: "video-upscale", label: "视频放大", Icon: Film },
+/** 左侧筛选只保留当前三大功能板块，名称与图标直接取 creativeBoards，避免各处叫法不一致 */
+const HISTORY_FILTER_DEFS = CREATIVE_BOARDS.map((b) => ({ key: b.toolKey, label: b.name, Icon: b.icon }))
+
+const HISTORY_FILTER_OPTIONS = [
+  { key: "all", label: "全部", Icon: LayoutGrid },
+  ...HISTORY_FILTER_DEFS,
 ]
 
 /** 分页页码：1 … 4 5 6 … 93 */
@@ -837,13 +830,14 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
     }
   }
 
+  /** 功能名：当前三大板块用新叫法；旧记录沿用原工具名，仅用于历史卡片展示 */
   const TOOL_LABEL: Record<string, string> = {
+    "outfit-change": "自由换衣",
+    "face-swap": "换脸换背景",
+    "freeform-gen": "自由创作",
     "product-shoot": "棚拍图生成",
-    "freeform-gen": "一句话改图",
     "face-upscale": "高清放大",
     "pose-transfer": "姿势迁移",
-    "face-swap": "AI 换脸",
-    "outfit-change": "AI 换装",
     "outdoor-shoot": "外景图生成",
     "color-swap": "一键换色",
     "person-three-view": "人物三视图",
@@ -855,21 +849,12 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
     "virtual-launch": "虚拟试穿",
   }
 
-  /** 左侧筛选：全部 + 有记录的模块（未知模块兜底列出） */
-  const filterOptions = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const it of items) counts.set(it.toolKey, (counts.get(it.toolKey) || 0) + 1)
-    const known = HISTORY_FILTER_DEFS.filter((d) => (counts.get(d.key) || 0) > 0)
-    const knownKeys = new Set(HISTORY_FILTER_DEFS.map((d) => d.key))
-    const extras = [...counts.keys()]
-      .filter((k) => k && !knownKeys.has(k))
-      .map((k) => ({ key: k, label: TOOL_LABEL[k] || k, Icon: Images }))
-    return [{ key: "all", label: "全部", Icon: LayoutGrid }, ...known, ...extras]
-  }, [items, TOOL_LABEL])
+  /** 左侧筛选：全部 + 当前三大功能板块（固定展示，便于切换） */
+  const filterOptions = HISTORY_FILTER_OPTIONS
 
   const currentFilterLabel = filterTool === "all"
     ? "全部"
-    : (TOOL_LABEL[filterTool] || filterOptions.find((o) => o.key === filterTool)?.label || filterTool)
+    : (HISTORY_FILTER_DEFS.find((d) => d.key === filterTool)?.label || TOOL_LABEL[filterTool] || filterTool)
 
   const pickFilter = (key: string) => {
     setFilterTool(key)

@@ -86,7 +86,7 @@ interface Props {
 }
 
 /** 带图片引用高亮的提示词编辑器：展示态 chip，点击进入纯文本编辑。
- *  提示词区固定高度、超长内部滚动，避免长模板把参数栏撑得很高。 */
+ *  提示词区固定显示 3 行、超长内部滚动；清除/重新生成浮在右下角，不额外占一行。 */
 export function PromptTemplateEditor({
   value, onChange, onClear, onRegenerate, availableRefs,
   emptyHint = "上传图片后自动生成对应提示词：@图1 参考图 / @图2 服装图 / @图3 模特图。也可点击手动输入。",
@@ -97,6 +97,7 @@ export function PromptTemplateEditor({
 
   return (
     <div className={cn(
+      "relative",
       embedded ? "bg-transparent" : "rounded-lg border border-border bg-[#FAFAF7]",
     )}>
       {editing ? (
@@ -106,7 +107,7 @@ export function PromptTemplateEditor({
           onChange={(e) => onChange(e.target.value)}
           onBlur={() => setEditing(false)}
           placeholder="输入提示词；用 @图1 @图2 @图3 引用已上传的图片…"
-          className="h-[52px] w-full resize-none overflow-y-auto rounded-lg bg-transparent p-2.5 text-[11px] leading-relaxed text-foreground outline-none"
+          className="h-[76px] w-full resize-none overflow-y-auto rounded-lg bg-transparent p-2.5 text-[11px] leading-relaxed text-foreground outline-none"
         />
       ) : (
         <div
@@ -116,7 +117,7 @@ export function PromptTemplateEditor({
           onKeyDown={(e) => { if (e.key === "Enter") setEditing(true) }}
           title={value || emptyHint}
           className={cn(
-            "h-[52px] cursor-text overflow-y-auto p-2.5 text-[11px] leading-relaxed text-foreground/80",
+            "h-[76px] cursor-text overflow-y-auto p-2.5 text-[11px] leading-relaxed text-foreground/80",
             !value && "text-muted-foreground",
           )}
         >
@@ -125,31 +126,22 @@ export function PromptTemplateEditor({
             : emptyHint}
         </div>
       )}
-      <div className={cn(
-        "flex items-center justify-between gap-1 px-2 py-1",
-        !embedded && "border-t border-border/70",
-      )}>
-        <span className="truncate text-[10px] text-muted-foreground">
-          {availableRefs && availableRefs.length > 0
-            ? `已引用 ${availableRefs.map((n) => `@图${n}`).join(" / ")}`
-            : "未上传图片"}
-        </span>
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={() => { (onClear ?? (() => onChange("")))(); setEditing(false) }}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-          >
-            <X className="h-3 w-3" /> 清除
-          </button>
-          <button
-            type="button"
-            onClick={() => { (onRegenerate ?? (() => onChange(regenerateDefault)))(); setEditing(false) }}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-          >
-            <RotateCcw className="h-3 w-3" /> 重新生成
-          </button>
-        </div>
+      {/* 清除 / 重新生成：浮在提示词右下角，半透明底不遮挡文字，不额外占一行 */}
+      <div className="pointer-events-none absolute bottom-1 right-2 flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => { (onClear ?? (() => onChange("")))(); setEditing(false) }}
+          className="pointer-events-auto inline-flex items-center gap-0.5 rounded bg-white/85 px-1.5 py-0.5 text-[10px] text-muted-foreground shadow-sm backdrop-blur-sm hover:bg-white hover:text-foreground"
+        >
+          <X className="h-3 w-3" /> 清除
+        </button>
+        <button
+          type="button"
+          onClick={() => { (onRegenerate ?? (() => onChange(regenerateDefault)))(); setEditing(false) }}
+          className="pointer-events-auto inline-flex items-center gap-0.5 rounded bg-white/85 px-1.5 py-0.5 text-[10px] text-muted-foreground shadow-sm backdrop-blur-sm hover:bg-white hover:text-foreground"
+        >
+          <RotateCcw className="h-3 w-3" /> 重新生成
+        </button>
       </div>
     </div>
   )

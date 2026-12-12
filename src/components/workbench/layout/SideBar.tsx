@@ -56,7 +56,7 @@ export function SideBar({ activeKey, onSelect, mobileOpen, onCloseMobile, unread
     try { localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0") } catch { /* ignore */ }
   }, [collapsed])
 
-  const widthClass = collapsed ? "lg:w-[72px]" : "lg:w-56"
+  const widthClass = collapsed ? "lg:w-[72px]" : "lg:w-[208px]"
 
   return (
     <>
@@ -65,7 +65,7 @@ export function SideBar({ activeKey, onSelect, mobileOpen, onCloseMobile, unread
       )}
       <aside
         className={cn(
-          "fixed left-0 top-16 z-50 flex h-[calc(100vh-4rem)] w-56 flex-col border-r border-border/60 bg-card py-4 transition-[width,transform] lg:sticky lg:top-16 lg:z-10 lg:translate-x-0",
+          "fixed left-0 top-16 z-50 flex h-[calc(100vh-4rem)] w-[208px] flex-col border-r border-border/60 bg-card py-3 transition-[width,transform] lg:sticky lg:top-16 lg:z-10 lg:translate-x-0",
           widthClass,
           mobileOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full",
         )}
@@ -75,42 +75,42 @@ export function SideBar({ activeKey, onSelect, mobileOpen, onCloseMobile, unread
           type="button"
           onClick={() => setCollapsed((v) => !v)}
           className={cn(
-            "mt-2 flex items-center justify-center gap-2 border-t border-border/60 px-3 py-3 text-xs text-muted-foreground transition-colors hover:text-primary",
+            "mt-1 flex items-center justify-center gap-1.5 border-t border-border/60 px-3 py-2 text-[12px] text-muted-foreground transition-colors hover:text-foreground",
             collapsed && "lg:px-0",
           )}
           title={collapsed ? "展开侧边栏" : "收起侧边栏"}
         >
           {collapsed ? (
-            <PanelLeftOpen className="h-4 w-4" />
+            <PanelLeftOpen className="h-3.5 w-3.5" />
           ) : (
             <>
-              <PanelLeftClose className="h-4 w-4" />
+              <PanelLeftClose className="h-3.5 w-3.5" />
               <span>收起菜单</span>
             </>
           )}
         </button>
 
-        <nav className={cn("flex-1 space-y-7 overflow-y-auto px-2 py-2", collapsed && "lg:px-2")}>
+        <nav className={cn("flex-1 space-y-5 overflow-y-auto px-2 py-1.5", collapsed && "lg:px-2")}>
           <div className="space-y-1">
             <Link
               to="/"
               onClick={() => onCloseMobile?.()}
               title={collapsed ? "回首页" : undefined}
               className={cn(
-                "group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-base font-normal transition-all",
-                "text-primary hover:bg-primary/[0.14] focus-visible:shadow-[var(--focus-ring)]",
+                "group flex w-full items-center gap-2 rounded-lg px-2.5 py-[7px] text-left text-[13px] font-normal transition-colors",
+                "text-foreground/70 hover:bg-muted/60 hover:text-foreground focus-visible:shadow-[var(--focus-ring)]",
                 collapsed && "lg:justify-center lg:px-0",
               )}
             >
-              <Home className="h-5 w-5 shrink-0 transition-transform group-hover:scale-105" strokeWidth={1.8} />
-              {!collapsed && <span className="truncate font-medium">回首页</span>}
+              <Home className="h-4 w-4 shrink-0" strokeWidth={1.7} />
+              {!collapsed && <span className="truncate">回首页</span>}
             </Link>
           </div>
 
           {NAV_GROUPS.map((group) => (
             <div key={group.title} className="space-y-1">
               {!collapsed && (
-                <div className="px-3 pb-1 text-xs font-normal tracking-wider text-muted-foreground/60 uppercase">{group.title}</div>
+                <div className="px-2.5 pb-1 pt-1 text-[11px] font-medium leading-4 text-muted-foreground/55">{group.title}</div>
               )}
               {group.items.map((item) => {
                 const toolKey = "toolKey" in item ? (item as { toolKey?: string }).toolKey : undefined
@@ -127,17 +127,20 @@ export function SideBar({ activeKey, onSelect, mobileOpen, onCloseMobile, unread
                     }}
                     title={collapsed ? (unreadN > 0 ? `${item.label}（${unreadN} 个新完成）` : item.label) : undefined}
                     className={cn(
-                      "group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-base font-normal transition-all",
+                      "group relative flex w-full items-center gap-2 rounded-lg border border-transparent px-2.5 py-[7px] text-left text-[13px] font-normal transition-colors",
                       collapsed && "lg:justify-center lg:px-0",
                       isActive
-                        ? "bg-primary text-primary-foreground shadow-[0_4px_14px_hsl(var(--primary)/0.4)]"
-                        : "text-foreground/65 hover:bg-primary/[0.14] hover:text-foreground",
+                        ? "border-[#E7DCC4] bg-[#F8F2E5] font-medium text-[#6B5427]"
+                        : "text-foreground/70 hover:bg-muted/60 hover:text-foreground",
                     )}
                   >
                     <span className="relative shrink-0">
-                      <Icon className={cn("h-5 w-5 transition-transform group-hover:scale-105", isActive && "text-primary-foreground")} strokeWidth={1.8} />
+                      <Icon
+                        className={cn("h-4 w-4", isActive ? "text-[#B98A3E]" : "text-foreground/60")}
+                        strokeWidth={1.7}
+                      />
                       {collapsed && unreadN > 0 && (
-                        <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-bold leading-none text-white shadow-sm ring-2 ring-card">
+                        <span className="absolute -right-1.5 -top-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-emerald-500 px-1 text-[9px] font-bold leading-none text-white shadow-sm ring-2 ring-card">
                           {unreadLabel}
                         </span>
                       )}
@@ -145,13 +148,13 @@ export function SideBar({ activeKey, onSelect, mobileOpen, onCloseMobile, unread
                     {!collapsed && <span className="truncate">{item.label}</span>}
                     {!collapsed && unreadN > 0 && (
                       <span className={cn(
-                        "ml-auto flex min-w-[42px] items-center justify-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-bold leading-none shadow-sm",
+                        "ml-auto flex min-w-[18px] items-center justify-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none shadow-sm",
                         isActive
-                          ? "bg-white text-emerald-700 ring-1 ring-white/70"
+                          ? "bg-white text-emerald-700 ring-1 ring-emerald-600/20"
                           : "bg-emerald-500 text-white ring-1 ring-emerald-600/20",
                       )} title={`${unreadLabel} 个新完成任务`}>
                         <span className={cn(
-                          "h-2.5 w-2.5 rounded-full shadow-[0_0_7px_rgb(16_185_129/0.75)]",
+                          "h-1.5 w-1.5 rounded-full",
                           isActive ? "bg-emerald-500" : "bg-white",
                         )} aria-hidden />
                         <span>{unreadLabel}</span>
@@ -165,9 +168,9 @@ export function SideBar({ activeKey, onSelect, mobileOpen, onCloseMobile, unread
         </nav>
 
         {!collapsed && (
-          <div className="border-t border-border px-3 py-3">
-            <div className="flex items-center gap-2 rounded-lg bg-muted/40 px-2.5 py-2 text-xs text-muted-foreground">
-              <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
+          <div className="border-t border-border/60 px-4 py-2.5">
+            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground/70">
+              <LayoutGrid className="h-3 w-3 shrink-0" />
               <span>左西电商视觉工作台</span>
             </div>
           </div>

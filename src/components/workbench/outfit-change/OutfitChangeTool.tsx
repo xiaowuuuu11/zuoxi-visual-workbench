@@ -15,6 +15,7 @@ import {
   OUTFIT_PER_IMAGE_OPTIONS,
 } from "@/config/outfitBatch"
 import { useCreativePrice } from "@/lib/creativePrice"
+import { CREATIVE_RESOLUTION_LABELS, creativeResolutionOptions, normalizeCreativeResolution } from "@/config/creativeApi"
 import { SEEDREAM_MODEL_DEFS, resolveCreativeSlug } from "@/config/creativeModels"
 import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTool"
 import { DropUploadBox, AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
@@ -77,6 +78,15 @@ export function OutfitChangeTool({ p }: Props) {
     if (!scalars.outfitCount) setScalar("outfitCount", "1")
   }, [scalars.outfitMode, scalars.singlePart, scalars.outfitResolution, scalars.outfitAspectRatio, scalars.outfitCount, setScalar])
 
+  const outfitModelSlug = resolveCreativeSlug(
+    String(scalars.outfitModel ?? "seedream5.5"), "image", SEEDREAM_MODEL_DEFS,
+  )
+  // 切模型后旧分辨率档位可能不受支持（如 v5-flash 无 4K），归位到 2k
+  useEffect(() => {
+    const r = normalizeCreativeResolution(String(scalars.outfitResolution ?? "2k"))
+    if (!creativeResolutionOptions(outfitModelSlug).includes(r)) setScalar("outfitResolution", "2k")
+  }, [outfitModelSlug, scalars.outfitResolution, setScalar])
+
   useEffect(() => {
     if (String(scalars.modelVariant ?? "") !== method) {
       setScalar("modelVariant", method)
@@ -114,14 +124,25 @@ export function OutfitChangeTool({ p }: Props) {
   // 批量规则：参考图 N 张 = N 个任务；总出图 = N × 每张出图张数；价格按总张数叠加
   const batchPlan = calcOutfitBatchPlan(personItems.length, scalars.outfitCount)
   const isLocalRuntime = (p.effectiveRuntimeMode || p.runtimeMode) === "local"
-  // 真实报价：按当前模型 / 分辨率实时询价，总消耗 = 单价 × 本次出图张数
+  // 与 buildCreativeAigcPlan 保持一致：每次调用 = 参考图 + 服装图 + 模特图（缺槽不占位）。
+  // 官方价格表按输入图张数另计 ¥0.018/张（v5-pro）或 ¥0.05/张（v5.5）。
+  const slotHasImage = (key: string) => {
+    const s = getSlot(key)
+    return Boolean(s?.previewUrl || s?.file)
+  }
+  const outfitInputImageCount =
+    1 +
+    (["topImage", "detailImage", "bottomImage", "topDetailImage", "bottomDetailImage"].some(slotHasImage) ? 1 : 0) +
+    (slotHasImage("modelImage") ? 1 : 0)
+  // 真实报价：按当前模型 / 分辨率 / 输入图数实时询价，总消耗 = 单次报价 × 调用次数
   const creativePrice = useCreativePrice(
     !isLocalRuntime && batchPlan.refCount > 0
       ? {
           toolKey: "outfit-change",
           imageCount: batchPlan.totalImages,
-          model: resolveCreativeSlug(String(scalars.outfitModel ?? "seedream5.5"), "image", SEEDREAM_MODEL_DEFS),
-          resolution: String(scalars.outfitResolution ?? "2k").toLowerCase() === "4k" ? "4k" : "2k",
+          inputImageCount: outfitInputImageCount,
+          model: outfitModelSlug,
+          resolution: normalizeCreativeResolution(String(scalars.outfitResolution ?? "2k")),
           aspectRatio: String(scalars.outfitAspectRatio ?? "3:4"),
         }
       : null,
@@ -328,8 +349,9 @@ export function OutfitChangeTool({ p }: Props) {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="2k">智能 2K</SelectItem>
-                  <SelectItem value="4k">超清 4K</SelectItem>
+                  {creativeResolutionOptions(outfitModelSlug).map((r) => (
+                    <SelectItem key={r} value={r}>{CREATIVE_RESOLUTION_LABELS[r]}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
               <Select
@@ -359,7 +381,7 @@ export function OutfitChangeTool({ p }: Props) {
                 : creativePrice.loading
                   ? "正在查询本次消耗…"
                   : creativePrice.totalText
-                    ? `本次预计消耗 ${creativePrice.totalText}（按分辨率实时计价，最终以实际调用为准）`
+                    ? `本次预计消耗 ${creativePrice.totalText}（按分辨率与参考图数实时计价，最终以实际调用为准）`
                     : "云端按所选模型调用 RunningHub API，费用按实际调用结算"}
             </p>
             <button

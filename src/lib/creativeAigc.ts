@@ -8,7 +8,7 @@ import { ensureImageWithinApiLimits } from "@/lib/imageCompress"
 import { resolveCreativeSlug, SEEDREAM_MODEL_DEFS } from "@/config/creativeModels"
 import { parseOutfitPerImageCount } from "@/config/outfitBatch"
 import { buildFacePrompt, faceImageRoles, type FaceImageRole } from "@/config/facePromptTemplate"
-import { CREATIVE_AIGC_REGION, creativeAigcKey, creativeResolutionParams } from "@/config/creativeApi"
+import { CREATIVE_AIGC_REGION, creativeAigcKey, creativeResolutionParams, normalizeCreativeResolution } from "@/config/creativeApi"
 
 /**
  * 换衣 / 换脸的云端 AIGC 生成链路。
@@ -71,7 +71,9 @@ export async function buildCreativeAigcPlan(req: CreativeAigcRequest): Promise<C
   const resolutionRaw = toolKey === "face-swap"
     ? scalarText(scalars.faceResolution || "2k")
     : scalarText(scalars.outfitResolution || "2k")
-  const resolution = resolutionRaw.toLowerCase() === "4k" ? "4k" : "2k"
+  // 1k / 1.5k / 2k / 4k 都要原样透传：官方价格表按输出像素分档，
+  // 压成 2k 会让 v5-pro 的 1K 档（¥0.27）永远选不到。
+  const resolution = normalizeCreativeResolution(resolutionRaw)
   const aspectRatio = scalarText(scalars.outfitAspectRatio || "3:4") || "3:4"
 
   const jobs: CreativeAigcJob[] = []
@@ -171,9 +173,9 @@ export async function runCreativeAigcJob(opts: {
     page: opts.page,
     prompt: opts.prompt,
     imageUrls: opts.imageUrls,
-    // 4K 转成 width/height=4096 + resolution:"empty"（后端跳过该字段），
+    // 4K 转成像素上限内按比例的 width/height + resolution:"empty"（后端跳过该字段），
     // 否则后端把 4k 回退成默认 2k：既少扣钱也只出 2K 图。
-    ...creativeResolutionParams(opts.resolution, opts.aspectRatio),
+    ...creativeResolutionParams(opts.resolution, opts.aspectRatio, opts.slug),
   }
   const res: AigcResult = await callAigcAndPoll(opts.slug, body, {
     signal: opts.signal,

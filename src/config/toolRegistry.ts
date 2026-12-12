@@ -719,6 +719,7 @@ export const TOOL_REGISTRY: AigcToolConfig[] = [
       {
         name: "outfitResolution", label: "清晰度", type: "select", defaultValue: "2k",
         options: [
+          { label: "1K", value: "1k" },
           { label: "2K", value: "2k" },
           { label: "4K", value: "4k" },
         ],

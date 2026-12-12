@@ -1,5 +1,6 @@
 import type { AigcModelInfo } from "@/lib/aigc"
 import type { RunningHubAiImageModel } from "@/lib/runninghubAiModels"
+import { creativeResolutionOptions } from "@/config/creativeApi"
 
 /**
  * 三个创作板块共用的模型目录。
@@ -46,7 +47,7 @@ export const SEEDREAM_MODEL_DEFS: CreativeModelDef[] = [
     imageSlug: "seedream-v5.5-image-to-image",
     textSlug: "seedream-v5.5-text-to-image",
     edition: "stable",
-    note: "真正的 Seedream 5.5（1K/1.5K ¥0.13、2K ¥0.23 + 输入图 ¥0.05），不要用 v5-pro（2K ¥0.54）",
+    note: "真正的 Seedream 5.5：输出 1.5K ¥0.13 / 2K ¥0.23 / 4K ¥0.52 + 输入图 ¥0.05/张",
   },
   {
     id: "seedream5.0pro",
@@ -54,22 +55,26 @@ export const SEEDREAM_MODEL_DEFS: CreativeModelDef[] = [
     imageSlug: "seedream-v5-pro-image-to-image",
     textSlug: "seedream-v5-pro-text-to-image",
     edition: "stable",
-    note: "Seedream 5.0 Pro 图生图",
+    note: "Seedream 5.0 Pro 图生图：输出 ≤236万像素 ¥0.27/张、>236万像素 ¥0.54/张 + 输入图 ¥0.018/张（首张免费）",
   },
   {
     id: "seedream5.0flash",
     label: "seedream5.0flash",
-    imageSlug: "seedream-v5-lite-图生图",
-    textSlug: "seedream-v5-pro-text-to-image",
+    imageSlug: "seedream-v5-flash-image-to-image",
+    textSlug: "seedream-v5-flash-text-to-image",
     edition: "economy",
-    note: "Seedream 5.0 Lite（flash / 低价渠道）图生图",
+    note: "Seedream 5.0 Flash：输出 1K/1.5K/2K 三档同价 ¥0.11/张，参考图不另收费（官方仅支持这三档）",
   },
 ]
 
 /**
  * 自由创作：只用三款 Seedream，与 CN 站标准模型 API 一一对应。
- * 短名直接沿用 SEEDREAM_MODEL_DEFS，slug 取真实的 v5.5 / v5-pro / v5-lite。
- * 5.0flash（v5-lite）官方已停止服务：仍保留下拉，但标注停服，避免误用后失败。
+ * 官方计费页（/third-party-fees）与模型目录里的真实模型：
+ *   seedream5.5      → seedream-v5.5-图生图 / 文生图
+ *   seedream5.0pro   → seedream-v5-pro-图生图 / 文生图
+ *   seedream5.0flash → seedream-v5-flash-图生图 / 文生图（¥0.11/张，三档同价）
+ * 注意：**已停服的是 seedream-v5-lite**，与 seedream-v5-flash 是两个不同模型，
+ * 不要把 5.0flash 映射到 v5-lite。
  */
 export const FREEFORM_MODEL_DEFS: CreativeModelDef[] = [
   {
@@ -81,13 +86,8 @@ export const FREEFORM_MODEL_DEFS: CreativeModelDef[] = [
     label: "seedream5.0pro",
   },
   {
-    id: "seedream5.0flash",
-    label: "seedream5.0flash（官方已停服）",
-    imageSlug: "seedream-v5-lite-图生图",
-    // 后端没有 v5-lite 的文生图 slug，无参考图时回退到 v5-pro 文生图
-    textSlug: "seedream-v5-pro-text-to-image",
-    edition: "economy",
-    note: "Seedream 5.0 Flash（v5-lite）；官方已停止服务，建议改用 seedream5.5",
+    ...SEEDREAM_MODEL_DEFS[2], // seedream5.0flash → seedream-v5-flash-*-to-image
+    label: "seedream5.0flash",
   },
 ]
 
@@ -121,7 +121,7 @@ export function creativeModelContract(slug: string): AigcModelInfo {
     output_type: "image",
     primary_input: { name: "prompt", required: true },
     scalar_params: [
-      { name: "resolution", type: "string", default: "2k", enum: ["1k", "2k", "4k"] },
+      { name: "resolution", type: "string", default: "2k", enum: creativeResolutionOptions(slug) },
       {
         name: "aspectRatio", type: "string", default: "3:4",
         enum: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"],

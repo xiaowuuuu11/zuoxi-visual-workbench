@@ -993,7 +993,7 @@ function buildSchemaRequestBody(
   // Seedream 的 4k 不在 resolution 枚举里（会被后端静默回退成 2k）。
   // 统一用 creativeResolutionParams：4k → resolution:"empty" + width/height，
   // 其余档位仍走 resolution。同一转换供询价与提交共用，保证所见即所扣。
-  const resParams = creativeResolutionParams(resolution, ratio)
+  const resParams = creativeResolutionParams(resolution, ratio, model.id)
   set("resolution", resParams.resolution)
   if (typeof resParams.width === "number") {
     set("width", resParams.width)
@@ -2071,7 +2071,7 @@ export function FreeformGenTool({ p }: Props) {
     } else if (modelDef.sizeMode === "seedreamV5") {
       body.prompt = text
       // 4k 必须走 width/height + resolution:"empty"，否则被回退成 2k 同价同尺寸
-      const rp = creativeResolutionParams(resolution, aspectRatio)
+      const rp = creativeResolutionParams(resolution, aspectRatio, modelSlug)
       body.resolution = rp.resolution
       if (typeof rp.width === "number") {
         body.width = rp.width
@@ -2137,7 +2137,11 @@ export function FreeformGenTool({ p }: Props) {
     priceAbortRef.current = priceAbort
     try {
       const placeholderUrl = window.location.origin + "/home-covers/freeform-gen.jpg"
-      const inputImageCount = Math.min(1, maxImages)
+      // 官方价格表按输入图张数另计费（v5-pro ¥0.018/张首张免费，v5.5 ¥0.05/张），
+      // 询价要用与真实提交一致的参考图张数，否则多参考图时会低估。
+      const inputImageCount = modelDef.imageField === "imageUrl"
+        ? 1
+        : Math.max(1, Math.min(items.length || 1, maxImages))
       const placeholder = modelDef.imageField === "imageUrl"
         ? { imageUrl: placeholderUrl }
         : { imageUrls: Array.from({ length: inputImageCount }, () => placeholderUrl) }
@@ -2511,7 +2515,7 @@ export function FreeformGenTool({ p }: Props) {
           body.maxImages = 1
         } else if (runModelDef.sizeMode === "seedreamV5") {
           body.prompt = text
-          const rp = creativeResolutionParams(runRes, runRatio)
+          const rp = creativeResolutionParams(runRes, runRatio, runModelSlug)
           body.resolution = rp.resolution
           if (typeof rp.width === "number") {
             body.width = rp.width

@@ -18,6 +18,7 @@ import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTo
 import { DropUploadBox, AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
 import { MultiImageUploader, type SlotItem } from "@/components/workbench/common/MultiImageUploader"
 import { useCreativePrice } from "@/lib/creativePrice"
+import { CREATIVE_RESOLUTION_LABELS, creativeResolutionOptions, normalizeCreativeResolution } from "@/config/creativeApi"
 import type { AssetCategory } from "@/lib/assetStore"
 import type { WorkbenchProps } from "@/pages/Workbench/useWorkbench"
 
@@ -101,14 +102,24 @@ export function FaceSwapTool({ p }: Props) {
   }
 
   const isLocalRuntime = (p.effectiveRuntimeMode || p.runtimeMode) === "local"
-  // 真实报价：按当前模型 / 分辨率实时询价，换脸仅云端链路参与计价
-  const faceResolution = String(scalars.faceResolution ?? "2k").toLowerCase() === "4k" ? "4k" : "2k"
+  const faceModelSlug = resolveCreativeSlug(
+    String(scalars.faceModel ?? "seedream5.5"), "image", SEEDREAM_MODEL_DEFS,
+  )
+  // 切模型后旧分辨率档位可能不受支持（如 v5-flash 无 4K），归位到 2k
+  useEffect(() => {
+    const r = normalizeCreativeResolution(String(scalars.faceResolution ?? "2k"))
+    if (!creativeResolutionOptions(faceModelSlug).includes(r)) setScalar("faceResolution", "2k")
+  }, [faceModelSlug, scalars.faceResolution, setScalar])
+  // 真实报价：官方价格表按输出像素档位 + 输入图张数计价，换脸仅云端链路参与计价。
+  // availableRefs 即每次调用实际传入的参考图（原图 / 模特 / 背景参考图）数量。
+  const faceResolution = normalizeCreativeResolution(String(scalars.faceResolution ?? "2k"))
   const creativePrice = useCreativePrice(
     !isLocalRuntime && poseBgItems.length > 0
       ? {
           toolKey: "face-swap",
           imageCount: poseBgItems.length,
-          model: resolveCreativeSlug(String(scalars.faceModel ?? "seedream5.5"), "image", SEEDREAM_MODEL_DEFS),
+          inputImageCount: Math.max(1, availableRefs.length),
+          model: faceModelSlug,
           resolution: faceResolution,
         }
       : null,
@@ -231,8 +242,9 @@ export function FaceSwapTool({ p }: Props) {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="2k">智能 2K</SelectItem>
-                    <SelectItem value="4k">超清 4K</SelectItem>
+                    {creativeResolutionOptions(faceModelSlug).map((r) => (
+                      <SelectItem key={r} value={r}>{CREATIVE_RESOLUTION_LABELS[r]}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -244,7 +256,7 @@ export function FaceSwapTool({ p }: Props) {
                 : creativePrice.loading
                   ? "正在查询本次消耗…"
                   : creativePrice.totalText
-                    ? `本次预计消耗 ${creativePrice.totalText}（按分辨率实时计价，最终以实际调用为准）`
+                    ? `本次预计消耗 ${creativePrice.totalText}（按分辨率与参考图数实时计价，最终以实际调用为准）`
                     : promptState.hasModel && promptState.hasBackground
                       ? "云端同时换脸 + 换背景，按所选模型调用 RunningHub API"
                       : promptState.hasBackground

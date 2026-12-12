@@ -40,12 +40,51 @@ export function creativeAigcKey(cfg: RhConfig = loadRhConfig()): string {
 }
 
 /**
- * 把界面的分辨率档位转成 RunningHub 请求参数（换衣 / 换脸共用）。
+ * 界面上合法的分辨率档位（换衣 / 换脸 / 自由创作共用）。
+ * 其它值一律归到 2k，避免把无效值原样传给后端后被静默回退。
+ */
+export type CreativeResolution = "1k" | "1.5k" | "2k" | "4k"
+
+export function normalizeCreativeResolution(value: string): CreativeResolution {
+  const r = String(value || "").trim().toLowerCase()
+  if (r === "1k" || r === "1.5k" || r === "4k") return r
+  return "2k"
+}
+
+export const CREATIVE_RESOLUTION_LABELS: Record<CreativeResolution, string> = {
+  "1k": "标准 1K",
+  "1.5k": "1.5K",
+  "2k": "智能 2K",
+  "4k": "超清 4K",
+}
+
+/**
+ * 各模型在官方模型目录 / 计费页里真正支持的分辨率档位：
+ *   seedream-v5-flash：仅 1K / 1.5K / 2K，三档同价 ¥0.11，参考图不另收费；
+ *                      官方明确「不支持 4K」，已停服的是 v5-lite 不是 v5-flash。
+ *   seedream-v5.5 / v5-pro：界面提供 1K / 2K / 4K（4K 走 width/height）。
+ */
+export function creativeResolutionOptions(slug: string): CreativeResolution[] {
+  return /seedream-v5-flash/.test(String(slug || ""))
+    ? ["1k", "1.5k", "2k"]
+    : ["1k", "2k", "4k"]
+}
+
+/**
+ * 把界面的分辨率档位转成 RunningHub 请求参数（三个创作板块共用）。
  *
- * Seedream 的 resolution 字段并不接受 "4k"（v5.5 只允许 1K/1.5K/2K，
- * v5-pro 只允许 1k/2k）。传 4k 会被后端按默认值静默回退成 2k —— 既同价，
+ * Seedream 的 resolution 字段并不接受 "4k"（后端 allowlist 里 v5.5 / v5-pro
+ * 都只列 1k/1.5k/2k）。传 4k 会被后端按默认值静默回退成 2k —— 既同价，
  * 实际生成的也是 2K 图。4K 必须改用 width/height 传，且 resolution 设为
  * "empty"（后端 payload 构造遇到 empty 会跳过该字段，否则默认值会覆盖宽高）。
+ *
+ * 官方计费页（/third-party-fees）按输出图像素分档，不是按 resolution 名：
+ *   seedream-v5-pro-图生图：≤236万像素 ¥0.27/张，>236万像素 ¥0.54/张；
+ *                          输入图 ¥0.018/张（首张免费）。
+ *   seedream-v5.5-图生图：1.5K ¥0.13、2K ¥0.23、4K UHD ¥0.52；
+ *                        输入图 ¥0.05/张。
+ * 所以 v5-pro 的 2K 与 4K 同为 ¥0.54 是因为两者都 >236万像素、落在同一档，
+ * 不是"上游没有 4K 档"；1K（≤236万像素）才是 ¥0.27。
  *
  * 上游对宽高乘积有硬限制：921600 ≤ w*h ≤ 8294400（约 2880×2880）。
  * 所以 4K 取该上限内、按所选比例算出的最大尺寸，例如 3:4 → 2493×3325。
@@ -56,8 +95,12 @@ const CREATIVE_MAX_PIXELS = 8294400
 export function creativeResolutionParams(
   resolution: string,
   aspectRatio?: string,
+  slug?: string,
 ): Record<string, string | number> {
-  const r = String(resolution || "2k").trim().toLowerCase()
+  let r = String(resolution || "2k").trim().toLowerCase()
+  // v5-flash 官方只支持 1K/1.5K/2K；历史快照残留的 4k 归位到 2k，
+  // 避免把 empty + width/height 传给一个不接受 4K 的模型。
+  if (r === "4k" && /seedream-v5-flash/.test(String(slug || ""))) r = "2k"
   if (r !== "4k") return { resolution: r === "1k" || r === "1.5k" ? r : "2k" }
 
   // 4K：在像素上限内按所选比例取最大尺寸；比例非法时用方形 2880×2880。

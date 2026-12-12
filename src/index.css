@@ -225,7 +225,7 @@
     box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 28px rgba(0, 0, 0, 0.35);
   }
 
-  /* 悬停立体：结果图片 / 输入卡片统一悬浮质感（参考格调大师 / 即梦） */
+  /* 悬停立体：仅自由创作生成图片使用（参考格调大师 / 即梦） */
   .hover-lift {
     transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
     will-change: transform;
@@ -236,18 +236,6 @@
   }
   .dark .hover-lift:hover {
     box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
-  }
-
-  /* 输入/参数卡片：奶油色悬浮大卡片，悬停整体浮起 */
-  .hover-lift-composer {
-    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  .hover-lift-composer:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 20px 48px rgba(60, 45, 20, 0.16), 0 2px 10px rgba(60, 45, 20, 0.06);
-  }
-  .dark .hover-lift-composer:hover {
-    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
   }
 }
 

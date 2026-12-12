@@ -3476,7 +3476,7 @@ export function FreeformGenTool({ p }: Props) {
                           src={url}
                           alt={`参考图 ${i + 1}`}
                           title={`本轮参考图 ${i + 1}`}
-                          className="h-7 w-7 rounded border border-[#E3E7EE] object-cover hover-lift"
+                          className="h-7 w-7 rounded border border-[#E3E7EE] object-cover"
                         />
                       ))}
                       <span className="max-w-[430px] truncate text-[11px] text-foreground/70">{t.prompt}</span>
@@ -3578,7 +3578,7 @@ export function FreeformGenTool({ p }: Props) {
         <div className="shrink-0 px-6 pb-5 pt-2">
           <div
             className={cn(
-              "relative mx-auto w-full max-w-[900px] rounded-[22px] border bg-white p-4 shadow-[0_2px_18px_rgba(23,26,33,0.06)] hover-lift-composer",
+              "relative mx-auto w-full max-w-[900px] rounded-[22px] border bg-white p-4 shadow-[0_2px_18px_rgba(23,26,33,0.06)] transition-colors",
               cardDropActive ? "border-[#3B76E8] ring-2 ring-[#3B76E8]/20" : "border-[#ECEDEF]",
             )}
             onDragEnter={(e) => {

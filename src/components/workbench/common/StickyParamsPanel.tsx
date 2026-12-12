@@ -28,7 +28,7 @@ export function StickyParamsPanel({
   return (
     <div
       className={cn(
-        "flex h-[calc(100vh-8.5rem)] min-h-[480px] min-w-0 flex-col overflow-hidden rounded-2xl bg-card shadow-md hover-lift-composer",
+        "flex h-[calc(100vh-8.5rem)] min-h-[480px] min-w-0 flex-col overflow-hidden rounded-2xl bg-card shadow-md",
         className,
       )}
     >

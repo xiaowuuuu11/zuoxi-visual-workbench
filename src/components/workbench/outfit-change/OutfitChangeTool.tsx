@@ -318,7 +318,7 @@ export function OutfitChangeTool({ p }: Props) {
 
           {/* 底部生成栏：提示词 + 模型/分辨率/张数 + 生成按钮 合在一个框内（格调大师排版） */}
           <div className="shrink-0 border-t border-[#ECEBE4] bg-white p-3">
-            <div className="rounded-xl border border-[#E5E4DC] bg-[#FAFAF7] hover-lift-composer">
+            <div className="rounded-xl border border-[#E5E4DC] bg-[#FAFAF7]">
               <PromptTemplateEditor
                 embedded
                 value={String(scalars.prompt ?? "")}

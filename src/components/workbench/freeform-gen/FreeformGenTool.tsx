@@ -3635,9 +3635,8 @@ export function FreeformGenTool({ p }: Props) {
                       options={rhModels.map((model) => ({
                         value: model.id,
                         label: model.displayName,
-                        secondary: `${model.edition === "stable" ? "稳定版" : model.edition === "economy" ? "经济版" : model.edition === "preview" ? "预览版" : "标准版"} · ${model.fullId}`,
+                        secondary: model.fullId,
                         fullId: model.fullId,
-                        group: model.edition === "stable" ? "稳定版" : model.edition === "economy" ? "经济版" : model.edition === "preview" ? "预览版" : "标准版",
                         keywords: `${model.fullId} ${model.displayName} ${model.edition}`,
                       }))}
                     />

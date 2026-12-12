@@ -80,12 +80,14 @@ function filterCss(a: Adjust): string {
   return parts.length ? parts.join(" ") : "none"
 }
 
-type Snap = { w: number; h: number; data: ImageData }
+type Snap = { w: number; h: number; data: ImageData; base: ImageData }
 
 export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onConfirm }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const overlayRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
+  /** 未涂抹的原图：橡皮擦只从这里恢复，不影响底图 */
+  const baseRef = useRef<HTMLCanvasElement | null>(null)
 
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [zoom, setZoom] = useState(1)
@@ -161,6 +163,11 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
         ctx.clearRect(0, 0, w, h)
         ctx.drawImage(img, 0, 0, w, h)
       }
+      const base = document.createElement("canvas")
+      base.width = w
+      base.height = h
+      base.getContext("2d")?.drawImage(img, 0, 0, w, h)
+      baseRef.current = base
       undoRef.current = []
       redoRef.current = []
       setCanUndo(false)
@@ -199,10 +206,17 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
   /* ---------------- 撤销 / 重做 ---------------- */
   const snapshot = (): Snap | null => {
     const canvas = canvasRef.current
-    if (!canvas) return null
+    const base = baseRef.current
+    if (!canvas || !base) return null
     const ctx = canvas.getContext("2d")
-    if (!ctx) return null
-    return { w: canvas.width, h: canvas.height, data: ctx.getImageData(0, 0, canvas.width, canvas.height) }
+    const bctx = base.getContext("2d")
+    if (!ctx || !bctx) return null
+    return {
+      w: canvas.width,
+      h: canvas.height,
+      data: ctx.getImageData(0, 0, canvas.width, canvas.height),
+      base: bctx.getImageData(0, 0, base.width, base.height),
+    }
   }
 
   const pushUndo = () => {
@@ -225,6 +239,11 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
     overlay.width = snap.w
     overlay.height = snap.h
     canvas.getContext("2d")?.putImageData(snap.data, 0, 0)
+    const base = document.createElement("canvas")
+    base.width = snap.w
+    base.height = snap.h
+    base.getContext("2d")?.putImageData(snap.base, 0, 0)
+    baseRef.current = base
     setSize({ w: snap.w, h: snap.h })
     setCropBox(null)
     requestAnimationFrame(() => fitToView(snap.w, snap.h))
@@ -300,12 +319,43 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
   }
 
   /* ---------------- 涂抹 ---------------- */
-  const paintDot = (p: { x: number; y: number }) => {
+  /** 橡皮擦：从原图画布恢复笔刷覆盖区域，而不是把整图擦成透明 */
+  const restoreDot = (p: { x: number; y: number }) => {
     const canvas = canvasRef.current
-    const ctx = canvas?.getContext("2d")
+    const base = baseRef.current
+    if (!canvas || !base) return
+    const ctx = canvas.getContext("2d")
+    if (!ctx) return
+    const r = brushSize / 2
+    const x = Math.max(0, Math.floor(p.x - r))
+    const y = Math.max(0, Math.floor(p.y - r))
+    const x2 = Math.min(canvas.width, Math.ceil(p.x + r))
+    const y2 = Math.min(canvas.height, Math.ceil(p.y + r))
+    const w = x2 - x
+    const h = y2 - y
+    if (w <= 0 || h <= 0) return
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
+    ctx.clip()
+    // 先清掉这一笔刷范围的涂抹，再把原图对应区域画回来
+    ctx.globalCompositeOperation = "destination-out"
+    ctx.fillStyle = "#000"
+    ctx.fillRect(x, y, w, h)
+    ctx.globalCompositeOperation = "source-over"
+    ctx.drawImage(base, x, y, w, h, x, y, w, h)
+    ctx.restore()
+  }
+
+  const paintDot = (p: { x: number; y: number }) => {
+    if (brushKind === "erase") {
+      restoreDot(p)
+      return
+    }
+    const ctx = canvasRef.current?.getContext("2d")
     if (!ctx) return
     ctx.save()
-    ctx.globalCompositeOperation = brushKind === "erase" ? "destination-out" : "source-over"
+    ctx.globalCompositeOperation = "source-over"
     ctx.fillStyle = paintColor
     ctx.beginPath()
     ctx.arc(p.x, p.y, brushSize / 2, 0, Math.PI * 2)
@@ -314,11 +364,19 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
   }
 
   const paintLine = (from: { x: number; y: number }, to: { x: number; y: number }) => {
-    const canvas = canvasRef.current
-    const ctx = canvas?.getContext("2d")
+    if (brushKind === "erase") {
+      const dist = Math.hypot(to.x - from.x, to.y - from.y)
+      const steps = Math.max(1, Math.ceil(dist / Math.max(1, brushSize / 4)))
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps
+        restoreDot({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })
+      }
+      return
+    }
+    const ctx = canvasRef.current?.getContext("2d")
     if (!ctx) return
     ctx.save()
-    ctx.globalCompositeOperation = brushKind === "erase" ? "destination-out" : "source-over"
+    ctx.globalCompositeOperation = "source-over"
     ctx.strokeStyle = paintColor
     ctx.lineWidth = brushSize
     ctx.lineCap = "round"
@@ -452,11 +510,20 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
     tmp.width = w
     tmp.height = h
     tmp.getContext("2d")?.drawImage(canvas, x, y, w, h, 0, 0, w, h)
+    const base = baseRef.current
+    let tmpBase: HTMLCanvasElement | null = null
+    if (base) {
+      tmpBase = document.createElement("canvas")
+      tmpBase.width = w
+      tmpBase.height = h
+      tmpBase.getContext("2d")?.drawImage(base, x, y, w, h, 0, 0, w, h)
+    }
     const overlay = overlayRef.current
     canvas.width = w
     canvas.height = h
     if (overlay) { overlay.width = w; overlay.height = h }
     canvas.getContext("2d")?.drawImage(tmp, 0, 0)
+    if (tmpBase) baseRef.current = tmpBase
     setSize({ w, h })
     setCropBox(null)
     requestAnimationFrame(() => fitToView(w, h))
@@ -823,7 +890,7 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
                     </button>
                   </div>
                   <p className="mt-2.5 text-[11px] leading-relaxed text-[#9AA0AA]">
-                    白色画笔可遮盖画面元素，橡皮擦擦成透明。切换回「裁剪」可继续裁切，最后统一确认。
+                    白色画笔可遮盖画面元素，橡皮擦可擦掉涂抹并恢复原图。切换回「裁剪」可继续裁切，最后统一确认。
                   </p>
                 </section>
               </>

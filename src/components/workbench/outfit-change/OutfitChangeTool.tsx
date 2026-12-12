@@ -14,7 +14,7 @@ import {
   OUTFIT_MAX_REFERENCE_IMAGES,
   OUTFIT_PER_IMAGE_OPTIONS,
 } from "@/config/outfitBatch"
-import { formatPriceLabel, useDynamicPrice } from "@/lib/dynamicPrice"
+import { useCreativePrice } from "@/lib/creativePrice"
 import { SEEDREAM_MODEL_DEFS, resolveCreativeSlug } from "@/config/creativeModels"
 import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTool"
 import { DropUploadBox, AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
@@ -114,18 +114,18 @@ export function OutfitChangeTool({ p }: Props) {
   // 批量规则：参考图 N 张 = N 个任务；总出图 = N × 每张出图张数；价格按总张数叠加
   const batchPlan = calcOutfitBatchPlan(personItems.length, scalars.outfitCount)
   const isLocalRuntime = (p.effectiveRuntimeMode || p.runtimeMode) === "local"
-  // 价格只认后台 / 实际调用 API 的报价：前端不做任何乘法、不内置单价
-  const dynamicPrice = useDynamicPrice(
-    batchPlan.refCount > 0
+  // 真实报价：按当前模型 / 分辨率实时询价，总消耗 = 单价 × 本次出图张数
+  const creativePrice = useCreativePrice(
+    !isLocalRuntime && batchPlan.refCount > 0
       ? {
           toolKey: "outfit-change",
           imageCount: batchPlan.totalImages,
           model: resolveCreativeSlug(String(scalars.outfitModel ?? "seedream5.5"), "image", SEEDREAM_MODEL_DEFS),
-          runtimeMode: isLocalRuntime ? "local" : "cloud",
+          resolution: String(scalars.outfitResolution ?? "2k").toLowerCase() === "4k" ? "4k" : "2k",
         }
       : null,
   )
-  const priceLabel = formatPriceLabel(dynamicPrice.text)
+  const priceLabel = isLocalRuntime ? null : creativePrice.totalText
   const onPersonChange = (items: SlotItem[]) => setMultiSlotItems("personImages", items)
   const onPersonUpload = (files: File[]) => {
     void addMultiSlotFiles("personImages", files)
@@ -351,11 +351,15 @@ export function OutfitChangeTool({ p }: Props) {
                 {p.errorMsg}
               </div>
             )}
-            {/* 费用：只显示后台实时报价，无报价源时不显示任何金额 */}
+            {/* 费用：真实报价，随分辨率 / 模型 / 张数实时变化 */}
             <p className="text-[10px] leading-snug text-muted-foreground">
               {isLocalRuntime
                 ? "本机生成走本地 ComfyUI 工作流（模型选择仅云端生效），不计费"
-                : "云端按所选模型调用 RunningHub API，费用按实际调用结算"}
+                : creativePrice.loading
+                  ? "正在查询本次消耗…"
+                  : creativePrice.totalText
+                    ? `本次预计消耗 ${creativePrice.totalText}（按分辨率实时计价，最终以实际调用为准）`
+                    : "云端按所选模型调用 RunningHub API，费用按实际调用结算"}
             </p>
             <button
               type="button"

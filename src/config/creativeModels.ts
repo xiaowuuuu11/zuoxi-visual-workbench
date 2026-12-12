@@ -43,10 +43,10 @@ export const SEEDREAM_MODEL_DEFS: CreativeModelDef[] = [
   {
     id: "seedream5.5",
     label: "seedream5.5",
-    imageSlug: "seedream-v5-pro-image-to-image",
-    textSlug: "seedream-v5-pro-text-to-image",
+    imageSlug: "seedream-v5.5-image-to-image",
+    textSlug: "seedream-v5.5-text-to-image",
     edition: "stable",
-    note: "当前服务端目录里代际最高的 Seedream 图生图（v5-pro）",
+    note: "真正的 Seedream 5.5（1K/1.5K ¥0.13、2K ¥0.23 + 输入图 ¥0.05），不要用 v5-pro（2K ¥0.54）",
   },
   {
     id: "seedream5.0pro",

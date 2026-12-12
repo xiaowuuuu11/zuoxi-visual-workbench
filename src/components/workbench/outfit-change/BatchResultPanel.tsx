@@ -108,7 +108,7 @@ function HistoryCard({ item, p, onRestore }: {
         >
           <img src={cover} alt="生成结果" className="block w-full object-contain" />
           <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded bg-black/45 px-1.5 py-0.5 text-[9px] text-white/90">
-            Musegate AI生成
+            zosee ai生成
           </span>
           <button
             type="button"
@@ -256,7 +256,7 @@ export function BatchResultPanel({ p, filterToolKey }: Props) {
           >
             <img src={currentUrl} alt="生成结果" className="block w-full object-contain" />
             <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded bg-black/45 px-1.5 py-0.5 text-[9px] text-white/90">
-              Musegate AI生成
+              zosee ai生成
             </span>
           </div>
         </div>

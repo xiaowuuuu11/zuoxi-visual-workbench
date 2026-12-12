@@ -68,7 +68,10 @@ export async function buildCreativeAigcPlan(req: CreativeAigcRequest): Promise<C
   )
   const id = SEEDREAM_MODEL_DEFS.some((d) => d.id === modelId) ? modelId : "seedream5.5"
   const slug = resolveCreativeSlug(id, "image", SEEDREAM_MODEL_DEFS)
-  const resolution = scalarText(scalars.outfitResolution || "2k").toLowerCase() === "4k" ? "4k" : "2k"
+  const resolutionRaw = toolKey === "face-swap"
+    ? scalarText(scalars.faceResolution || "2k")
+    : scalarText(scalars.outfitResolution || "2k")
+  const resolution = resolutionRaw.toLowerCase() === "4k" ? "4k" : "2k"
   const aspectRatio = scalarText(scalars.outfitAspectRatio || "3:4") || "3:4"
 
   const jobs: CreativeAigcJob[] = []

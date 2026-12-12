@@ -17,7 +17,7 @@ import { BatchResultPanel } from "@/components/workbench/outfit-change/BatchResu
 import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTool"
 import { DropUploadBox, AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
 import { MultiImageUploader, type SlotItem } from "@/components/workbench/common/MultiImageUploader"
-import { formatPriceLabel, useDynamicPrice } from "@/lib/dynamicPrice"
+import { useCreativePrice } from "@/lib/creativePrice"
 import type { AssetCategory } from "@/lib/assetStore"
 import type { WorkbenchProps } from "@/pages/Workbench/useWorkbench"
 
@@ -101,18 +101,19 @@ export function FaceSwapTool({ p }: Props) {
   }
 
   const isLocalRuntime = (p.effectiveRuntimeMode || p.runtimeMode) === "local"
-  // 价格只认后台 / 实际调用 API 的报价，前端不做任何计算
-  const dynamicPrice = useDynamicPrice(
-    poseBgItems.length > 0
+  // 真实报价：按当前模型 / 分辨率实时询价，换脸仅云端链路参与计价
+  const faceResolution = String(scalars.faceResolution ?? "2k").toLowerCase() === "4k" ? "4k" : "2k"
+  const creativePrice = useCreativePrice(
+    !isLocalRuntime && poseBgItems.length > 0
       ? {
           toolKey: "face-swap",
           imageCount: poseBgItems.length,
           model: resolveCreativeSlug(String(scalars.faceModel ?? "seedream5.5"), "image", SEEDREAM_MODEL_DEFS),
-          runtimeMode: isLocalRuntime ? "local" : "cloud",
+          resolution: faceResolution,
         }
       : null,
   )
-  const priceLabel = formatPriceLabel(dynamicPrice.text)
+  const priceLabel = isLocalRuntime ? null : creativePrice.totalText
 
   return (
     <div className="flex min-h-[calc(100vh-4rem)] flex-col bg-[#FAFAF7]">
@@ -207,30 +208,48 @@ export function FaceSwapTool({ p }: Props) {
             {refLabel && (
               <p className="text-[10px] leading-snug text-muted-foreground">{refLabel}</p>
             )}
-            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-              <Select
-                value={SEEDREAM_MODEL_DEFS.some((m) => m.id === String(scalars.faceModel ?? "")) ? String(scalars.faceModel) : "seedream5.5"}
-                onValueChange={(v) => setScalar("faceModel", v)}
-              >
-                <SelectTrigger className="h-8 w-auto rounded-lg border-[#E5E4DC] bg-[#F7F6F1] px-2 text-[11px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SEEDREAM_MODEL_DEFS.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-muted-foreground">
+              <div className="flex items-center gap-1.5">
+                <Select
+                  value={SEEDREAM_MODEL_DEFS.some((m) => m.id === String(scalars.faceModel ?? "")) ? String(scalars.faceModel) : "seedream5.5"}
+                  onValueChange={(v) => setScalar("faceModel", v)}
+                >
+                  <SelectTrigger className="h-8 w-auto rounded-lg border-[#E5E4DC] bg-[#F7F6F1] px-2 text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SEEDREAM_MODEL_DEFS.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={faceResolution}
+                  onValueChange={(v) => setScalar("faceResolution", v)}
+                >
+                  <SelectTrigger className="h-8 w-auto rounded-lg border-[#E5E4DC] bg-[#F7F6F1] px-2 text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="2k">智能 2K</SelectItem>
+                    <SelectItem value="4k">超清 4K</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
               <span className="tabular-nums">{poseBgItems.length} 张原图</span>
             </div>
             <p className="text-[10px] leading-snug text-muted-foreground">
               {isLocalRuntime
                 ? "本机生成走本地 ComfyUI 工作流（模型选择仅云端生效），不计费；只换背景需切换云端"
-                : promptState.hasModel && promptState.hasBackground
-                  ? "云端同时换脸 + 换背景，按所选模型调用 RunningHub API"
-                  : promptState.hasBackground
-                    ? "云端只换背景（不生成换脸段落），按所选模型调用 RunningHub API"
-                    : "云端只换脸（不生成换背景段落），按所选模型调用 RunningHub API"}
+                : creativePrice.loading
+                  ? "正在查询本次消耗…"
+                  : creativePrice.totalText
+                    ? `本次预计消耗 ${creativePrice.totalText}（按分辨率实时计价，最终以实际调用为准）`
+                    : promptState.hasModel && promptState.hasBackground
+                      ? "云端同时换脸 + 换背景，按所选模型调用 RunningHub API"
+                      : promptState.hasBackground
+                        ? "云端只换背景（不生成换脸段落），按所选模型调用 RunningHub API"
+                        : "云端只换脸（不生成换背景段落），按所选模型调用 RunningHub API"}
             </p>
             {p.errorMsg && !p.isGenerating && (
               <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-[11px] leading-snug text-destructive">

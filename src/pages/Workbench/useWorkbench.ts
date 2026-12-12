@@ -8916,8 +8916,9 @@ export function useWorkbench() {
         (cached?.resultOutputs || []).some((o) => o?.url && o.status === 'done'),
     )
     let viewStatus = item.status
-    // 仅当「已有真成片」且不是当前在跑这一单，才把残留 running/failed 纠成 succeeded
-    if ((viewStatus === 'running' || viewStatus === 'failed') && hasRealResultImg && !isLiveTask) {
+    // 仅把「残留 running」纠成 succeeded；失败条目必须保留失败状态，
+    // 否则新任务的成片会被误判成这一条的结果，把失败卡覆盖掉。
+    if (viewStatus === 'running' && hasRealResultImg && !isLiveTask) {
       viewStatus = 'succeeded'
       setGenHistory((prev) =>
         prev.map((h) =>
@@ -9001,6 +9002,12 @@ export function useWorkbench() {
     ).length
     if (cacheFailedPlaceholders > 0 && picked.length === 0 && hasRealResultImg) {
       picked = capResultUrlsByInputCount(targetKey, [...dataUrls, ...histImages], expected)
+    }
+
+    // 明确失败的任务：只允许本条自己的成片（imageDataUrls / images）显示。
+    // cacheUrls / durableFirst 可能混入其它任务或当前新任务的图 —— 绝不能拿来覆盖失败卡。
+    if (item.status === 'failed' && dataUrls.length === 0 && histImages.length === 0) {
+      picked = []
     }
 
     const previewStatusText = (() => {
@@ -9118,7 +9125,10 @@ export function useWorkbench() {
                   // 不写 imageDataUrls
                   imageDataUrls: undefined,
                   coverUrl: localUrls[0] || h.coverUrl,
-                  status: h.status === 'running' || h.status === 'queued' ? h.status : 'succeeded',
+                  // 失败 / 取消状态属于用户可见事实，IDB 回填图片时不得改写。
+                  status: h.status === 'failed' || h.status === 'cancelled' || h.status === 'running' || h.status === 'queued'
+                    ? h.status
+                    : 'succeeded',
                 }
               : h,
           ),

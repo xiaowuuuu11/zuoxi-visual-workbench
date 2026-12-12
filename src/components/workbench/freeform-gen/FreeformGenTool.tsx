@@ -3528,15 +3528,28 @@ export function FreeformGenTool({ p }: Props) {
                       >
                         {accountInitial}
                       </span>
-                      {(t.id === resultTaskId ? currentRefs : (turnRefs[t.id] || [])).slice(0, 3).map((url, i) => (
-                        <img
-                          key={i}
-                          src={url}
-                          alt={`参考图 ${i + 1}`}
-                          title={`本轮参考图 ${i + 1}`}
-                          className="h-7 w-7 rounded border border-[#E3E7EE] object-cover"
-                        />
-                      ))}
+                      {(() => {
+                        const refs = t.id === resultTaskId ? currentRefs : (turnRefs[t.id] || [])
+                        const shown = refs.slice(0, 6)
+                        return (
+                          <>
+                            {shown.map((url, i) => (
+                              <img
+                                key={i}
+                                src={url}
+                                alt={`参考图 ${i + 1}`}
+                                title={`本轮参考图 ${i + 1} / ${refs.length}`}
+                                className="h-7 w-7 rounded border border-[#E3E7EE] object-cover"
+                              />
+                            ))}
+                            {refs.length > shown.length && (
+                              <span className="flex h-7 min-w-7 items-center justify-center rounded border border-[#E3E7EE] bg-[#F7F8FA] px-1 text-[10px] tabular-nums text-muted-foreground">
+                                +{refs.length - shown.length}
+                              </span>
+                            )}
+                          </>
+                        )
+                      })()}
                       <span className="max-w-[430px] truncate text-[10px] text-foreground/70">{t.prompt}</span>
                       <span className="text-[10px] text-muted-foreground">{t.tags}</span>
                     </div>

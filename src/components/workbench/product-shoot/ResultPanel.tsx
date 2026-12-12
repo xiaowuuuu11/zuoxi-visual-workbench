@@ -43,7 +43,7 @@ function safeUserError(raw: unknown, fallback = "生成失败，请稍后重试"
     return /^RunningHub\s+任务执行失败/i.test(msg) ? msg : `RunningHub 执行失败：${msg}`
   }
   if (/401|403|unauthorized|invalid.*key|api.?key|token/i.test(msg)) {
-    return "云端账号无效或未配置，请到「API 设置」检查后再试"
+    return "云端账号无效或未配置，请稍后重试或联系管理员"
   }
   if (/余额|balance|insufficient|quota/i.test(msg)) return "账户余额或额度不足，请充值后再试"
   if (/timeout|超时|deadline|ETIMEDOUT/i.test(msg)) return "处理时间较长，请缩小图片或稍后重试"

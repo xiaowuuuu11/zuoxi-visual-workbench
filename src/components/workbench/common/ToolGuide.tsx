@@ -109,7 +109,7 @@ export const TOOL_GUIDES: Record<ToolGuideKey, ToolGuideDoc> = {
       {
         title: "注意",
         body: [
-          "请先在「API 设置」补全云端账号；使用脸部修复时还需补全计费密钥。",
+          "请先在「平台设置」补全云端账号；使用脸部修复时还需补全计费密钥。",
           "批量时会按顺序逐张处理，请耐心等待。",
         ],
       },
@@ -154,7 +154,7 @@ export const TOOL_GUIDES: Record<ToolGuideKey, ToolGuideDoc> = {
         title: "注意",
         body: [
           "两张图光线、角度接近时效果通常更好。",
-          "请先在「API 设置」补全云端账号后再生成。",
+          "请先在「平台设置」补全云端账号后再生成。",
         ],
       },
     ],
@@ -184,7 +184,7 @@ export const TOOL_GUIDES: Record<ToolGuideKey, ToolGuideDoc> = {
         title: "注意",
         body: [
           "服装图主体清晰、背景干净更稳。",
-          "请先在「API 设置」补全云端账号后再生成。",
+          "请先在「平台设置」补全云端账号后再生成。",
         ],
       },
     ],
@@ -311,7 +311,7 @@ export const TOOL_GUIDES: Record<ToolGuideKey, ToolGuideDoc> = {
         title: "注意",
         body: [
           "画面比例与清晰度固定为 16:9 / 2K。",
-          "当前请使用本机生成；生成前请在「API 设置」补全云端账号。",
+          "当前请使用本机生成；生成前请在「平台设置」补全云端账号。",
           "服装最多 3 张。",
         ],
       },
@@ -381,7 +381,7 @@ export const TOOL_GUIDES: Record<ToolGuideKey, ToolGuideDoc> = {
         body: [
           "图片会按模特图、平铺图的顺序提交。",
           "生成任务会在后台继续运行，切换工具不会中断。",
-          "使用前请在「API 设置」补全 RunningHub 配置。",
+          "使用前请在「平台设置」补全 RunningHub 配置。",
         ],
       },
     ],
@@ -401,7 +401,7 @@ export const TOOL_GUIDES: Record<ToolGuideKey, ToolGuideDoc> = {
       {
         title: "注意",
         body: [
-          "请先在「API 设置」补全 RunningHub 配置。",
+          "请先在「平台设置」补全 RunningHub 配置。",
           "生成任务会在后台继续运行，切换工具不会中断。",
         ],
       },

@@ -1,0 +1,297 @@
+/**
+ * 任务消耗记录（本地持久化）。
+ *
+ * 每次生成任务走到终态（成功 / 失败 / 取消）时写一条记录，用于「消耗记录」页：
+ * 时间、功能、本次消耗金额、成片张数、结果。金额优先按工具实时报价 × 张数估算，
+ * 本机生成不扣费记 0，取不到报价记 null（页面显示 —）。
+ */
+
+export type UsageStatus = "succeeded" | "failed" | "cancelled" | "running"
+
+export interface UsageRecord {
+  /** 任务 id（与生成历史一致） */
+  id: string
+  toolKey: string
+  toolName: string
+  status: UsageStatus
+  /** 本次消耗（元），null 表示当时没拿到报价 */
+  amount: number | null
+  /** 成片张数 */
+  count: number
+  model?: string
+  /** 失败原因 / 备注 */
+  note?: string
+  createdAt: number
+  updatedAt: number
+}
+
+interface ToolQuote {
+  unitPrice: number | null
+  model?: string
+  at: number
+}
+
+const LOG_KEY = "workbench_usage_log_v1"
+const QUOTE_KEY = "workbench_tool_quote_v1"
+const BACKFILL_KEY = "workbench_usage_backfilled_v1"
+const MAX_RECORDS = 1200
+
+/** 工具名映射：与侧栏 / 首页板块保持一致 */
+const TOOL_NAMES: Record<string, string> = {
+  "freeform-gen": "自由创作",
+  "outfit-change": "自由换衣",
+  "face-swap": "换脸换背景",
+  "product-shoot": "商品图生成",
+  "pose-transfer": "姿势迁移",
+  "color-swap": "一键换色",
+  "person-three-view": "人物三视图",
+  "outdoor-shoot": "外景拍摄",
+  "face-upscale": "人脸修复",
+  "ai-chat": "AI 对话",
+  "video": "视频生成",
+}
+
+export function toolDisplayName(toolKey: string): string {
+  return TOOL_NAMES[toolKey] || toolKey || "未知功能"
+}
+
+function safeParse<T>(raw: string | null, fallback: T): T {
+  if (!raw) return fallback
+  try {
+    const data = JSON.parse(raw)
+    return data ?? fallback
+  } catch {
+    return fallback
+  }
+}
+
+function readQuotes(): Record<string, ToolQuote> {
+  const data = safeParse<Record<string, ToolQuote>>(
+    typeof localStorage === "undefined" ? null : localStorage.getItem(QUOTE_KEY),
+    {},
+  )
+  return data && typeof data === "object" ? data : {}
+}
+
+/**
+ * 记住某个工具当前的实时报价（元 / 张）。
+ * 工具在价格变化时调用即可，任务结束时按张数折算本次消耗。
+ */
+export function rememberToolQuote(
+  toolKey: string,
+  quote: { unitPrice: number | null; model?: string },
+): void {
+  if (!toolKey) return
+  try {
+    const map = readQuotes()
+    const price =
+      typeof quote.unitPrice === "number" && Number.isFinite(quote.unitPrice)
+        ? quote.unitPrice
+        : null
+    map[toolKey] = { unitPrice: price, model: quote.model, at: Date.now() }
+    localStorage.setItem(QUOTE_KEY, JSON.stringify(map))
+  } catch {
+    /* 存不下就算了，不影响生成 */
+  }
+}
+
+function readQuote(toolKey: string): ToolQuote | null {
+  const q = readQuotes()[toolKey]
+  if (!q) return null
+  // 报价超过 2 小时视为过期，避免旧价格长期生效
+  if (Date.now() - Number(q.at || 0) > 2 * 60 * 60 * 1000) return null
+  return q
+}
+
+export function readUsageLog(): UsageRecord[] {
+  if (typeof localStorage === "undefined") return []
+  const list = safeParse<UsageRecord[]>(localStorage.getItem(LOG_KEY), [])
+  const arr = Array.isArray(list) ? list : []
+  return arr.filter((r) => r && typeof r.id === "string").sort((a, b) => b.createdAt - a.createdAt)
+}
+
+function writeUsageLog(list: UsageRecord[]): void {
+  try {
+    const trimmed = list
+      .slice()
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, MAX_RECORDS)
+    localStorage.setItem(LOG_KEY, JSON.stringify(trimmed))
+    window.dispatchEvent(new Event("usage-updated"))
+  } catch {
+    /* 配额满时静默失败 */
+  }
+}
+
+function roundMoney(n: number): number {
+  return Math.round(n * 100) / 100
+}
+
+function countOfTask(h: Record<string, unknown>): number {
+  const resultCount = Number(h.resultCount) || 0
+  const images = Array.isArray(h.images) ? h.images.length : 0
+  const dataUrls = Array.isArray(h.imageDataUrls) ? h.imageDataUrls.length : 0
+  const videos = Array.isArray(h.videoUrls) ? h.videoUrls.length : 0
+  return Math.max(resultCount, images, dataUrls, videos)
+}
+
+function amountOfTask(h: Record<string, unknown>, count: number): number | null {
+  // 本机 Comfy 生成不扣费
+  const isLocal = Boolean(h.comfyPromptId) && !h.aigcJobId && !h.aigcJobIds
+  if (isLocal) return 0
+  const quote = readQuote(String(h.toolKey || ""))
+  if (!quote || quote.unitPrice == null) return null
+  return roundMoney(quote.unitPrice * Math.max(1, count))
+}
+
+function buildRecord(
+  h: Record<string, unknown>,
+  status: UsageStatus,
+  now: number,
+): UsageRecord {
+  const toolKey = String(h.toolKey || "")
+  const count = countOfTask(h)
+  const failed = status === "failed" || status === "cancelled"
+  const amount = status === "succeeded" || failed ? amountOfTask(h, count) : null
+  return {
+    id: String(h.id || ""),
+    toolKey,
+    toolName: toolDisplayName(toolKey),
+    status,
+    amount,
+    // 失败任务按「尝试张数」记 1，避免全 0 看着像没跑
+    count: status === "succeeded" ? count || 1 : failed ? count || 1 : count,
+    model: typeof h.aigcModel === "string" ? h.aigcModel : undefined,
+    note: typeof h.statusMessage === "string" && h.statusMessage ? h.statusMessage : undefined,
+    createdAt: Number(h.createdAt) || now,
+    updatedAt: now,
+  }
+}
+
+/**
+ * 从生成历史的状态变化里同步终态任务。
+ * 同一任务同一状态只记一次；状态变化（如失败后再成功）会更新原记录。
+ */
+export function syncUsageFromHistory(
+  prev: Array<Record<string, unknown>>,
+  next: Array<Record<string, unknown>>,
+): void {
+  if (typeof localStorage === "undefined" || !Array.isArray(next) || !next.length) return
+  const prevStatus = new Map<string, unknown>()
+  for (const h of prev) {
+    if (h && h.id) prevStatus.set(String(h.id), h.status)
+  }
+  const log = readUsageLog()
+  const byId = new Map(log.map((r) => [r.id, r]))
+  let changed = false
+  const now = Date.now()
+
+  for (const h of next) {
+    if (!h || !h.id) continue
+    const st = h.status
+    if (st !== "succeeded" && st !== "failed" && st !== "cancelled") continue
+    const id = String(h.id)
+    const status = st as UsageStatus
+    if (prevStatus.get(id) === status) continue
+    const existing = byId.get(id)
+    if (existing && existing.status === status) continue
+    const record = buildRecord(h, status, now)
+    if (existing) {
+      byId.set(id, { ...existing, ...record, createdAt: existing.createdAt || record.createdAt })
+    } else {
+      byId.set(id, record)
+    }
+    changed = true
+  }
+
+  if (changed) writeUsageLog(Array.from(byId.values()))
+}
+
+/**
+ * 首次进入页面时，把已有的生成历史补录成消耗记录（金额多为 —，只补状态与时间）。
+ * 只执行一次。
+ */
+export function backfillUsageFromHistory(): void {
+  if (typeof localStorage === "undefined") return
+  try {
+    if (localStorage.getItem(BACKFILL_KEY) === "1") return
+    const raw = localStorage.getItem("workbench_history_v1")
+    const arr = safeParse<Array<Record<string, unknown>>>(raw, [])
+    const list = Array.isArray(arr) ? arr : []
+    if (list.length) {
+      const log = readUsageLog()
+      const byId = new Map(log.map((r) => [r.id, r]))
+      const now = Date.now()
+      for (const h of list) {
+        if (!h || !h.id) continue
+        const st = h.status
+        if (st !== "succeeded" && st !== "failed" && st !== "cancelled") continue
+        const id = String(h.id)
+        if (byId.has(id)) continue
+        const record = buildRecord(h, st as UsageStatus, now)
+        // 补录的金额不可信：历史任务当时没记报价
+        byId.set(id, { ...record, amount: null })
+      }
+      if (byId.size) writeUsageLog(Array.from(byId.values()))
+    }
+    localStorage.setItem(BACKFILL_KEY, "1")
+  } catch {
+    /* ignore */
+  }
+}
+
+export interface UsageSummary {
+  totalAmount: number
+  successCount: number
+  failedCount: number
+  cancelledCount: number
+  successRate: number | null
+  taskCount: number
+  imageCount: number
+}
+
+export function summarizeUsage(list: UsageRecord[]): UsageSummary {
+  let totalAmount = 0
+  let successCount = 0
+  let failedCount = 0
+  let cancelledCount = 0
+  let imageCount = 0
+  for (const r of list) {
+    if (typeof r.amount === "number") totalAmount += r.amount
+    if (r.status === "succeeded") {
+      successCount += 1
+      imageCount += Number(r.count) || 0
+    } else if (r.status === "failed") {
+      failedCount += 1
+    } else if (r.status === "cancelled") {
+      cancelledCount += 1
+    }
+  }
+  const taskCount = successCount + failedCount + cancelledCount
+  return {
+    totalAmount: roundMoney(totalAmount),
+    successCount,
+    failedCount,
+    cancelledCount,
+    successRate: taskCount ? (successCount / taskCount) * 100 : null,
+    taskCount,
+    imageCount,
+  }
+}
+
+export function formatMoney(amount: number | null | undefined): string {
+  if (amount == null) return "—"
+  return `¥${amount.toFixed(2)}`
+}
+
+export function dateKeyOf(ts: number): string {
+  const d = new Date(ts)
+  const p = (n: number) => String(n).padStart(2, "0")
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+export function timeOf(ts: number): string {
+  const d = new Date(ts)
+  const p = (n: number) => String(n).padStart(2, "0")
+  return `${p(d.getHours())}:${p(d.getMinutes())}`
+}

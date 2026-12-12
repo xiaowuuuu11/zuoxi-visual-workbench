@@ -38,6 +38,7 @@ import { proxiedImageUrl, comfyViewFetchUrl, isLocalComfyViewUrl } from '@/lib/i
 import { isLightThumbDataUrl, makeThumbDataUrl } from '@/lib/imageThumb'
 export { proxiedImageUrl } from '@/lib/imageProxy'
 import { loadProviders, getDefaultProvider, type Provider } from '@/lib/apiSettings'
+import { syncUsageFromHistory } from '@/lib/usageLog'
 import { loadRhConfig, getActiveKey, getActiveWalletKey, getRhNodeBaseUrl, getAiNodeBaseUrl, getAiWalletKey, hasAnyActiveKey } from '@/lib/rhStore'
 import { CREATIVE_AIGC_KEY_HINT, CREATIVE_AIGC_KEY_INVALID_HINT, creativeAigcKey } from '@/config/creativeApi'
 import { getRhAccessToken } from '@/lib/rhLogin'
@@ -261,15 +262,14 @@ async function buildSnapshotFromSlots(
 const DEFAULT_TOOL_KEY = getTool(CREATIVE_BOARDS[0].toolKey)?.toolKey || TOOL_REGISTRY.find((t) => t.enabled)!.toolKey
 const ASSET_LIBRARY_KEY = 'asset-library'
 const HISTORY_KEY = 'history'
-const API_SETTINGS_KEY = 'api-settings'
+const USAGE_KEY = 'usage'
 const PLATFORM_SETTINGS_KEY = 'platform-settings'
 /** 非工具页（切到这些页面再切回，不应清空生图参数 / 生成状态） */
 const NON_TOOL_KEYS = new Set([
   ASSET_LIBRARY_KEY,
   HISTORY_KEY,
-  API_SETTINGS_KEY,
+  USAGE_KEY,
   PLATFORM_SETTINGS_KEY,
-  'runninghub',
   'dashboard',
 ])
 
@@ -457,7 +457,7 @@ function friendlyBatchError(raw: string, toolKey?: string): string {
     return /^RunningHub\s+任务执行失败/i.test(msg) ? msg : `RunningHub 执行失败：${msg}`
   }
   if (/APIKEY|API key|apiKey|未登录|unauthorized|401|TOKEN_INVALID|invalid.*key/i.test(msg)) {
-    return '云端账号无效或未配置，请到「API 设置」检查后再试'
+    return '云端账号无效或未配置，请到「平台设置」检查后再试'
   }
   if (/余额|balance|insufficient|欠费|积分不足|quota/i.test(msg)) {
     return '账户余额或额度不足，请充值后再试'
@@ -1288,16 +1288,18 @@ export function useWorkbench() {
       const knownTool = getTool(fromQuery)
       // 已启用 / 即将上线 / 暂时下线：都允许进对应页（未启用走预告页）
       if (knownTool) return knownTool.toolKey
-      // 旧 RunningHub 入口并入 API 设置
-      if (fromQuery === 'runninghub') return API_SETTINGS_KEY
+      // 旧 RunningHub 入口已下线，统一落到平台设置
+      if (fromQuery === 'runninghub') return PLATFORM_SETTINGS_KEY
       const resourceKeys = new Set([
         'asset-library',
         'history',
+        'usage',
         'dashboard',
-        'api-settings',
         'platform-settings',
       ])
       if (resourceKeys.has(fromQuery)) return fromQuery
+      // 旧 API 设置深链 → 平台设置
+      if (fromQuery === 'api-settings') return PLATFORM_SETTINGS_KEY
     } catch { /* ignore */ }
     return DEFAULT_TOOL_KEY
   })
@@ -1804,8 +1806,16 @@ export function useWorkbench() {
   })
   const setGenHistory = useCallback((updater: (prev: LocalHistoryItem[]) => LocalHistoryItem[]) => {
     setGenHistoryState((prev) => {
-      const next = updater(prev)
-      return next.filter((item) => !deletedHistoryIdsRef.current.has(item.id))
+      const next = updater(prev).filter((item) => !deletedHistoryIdsRef.current.has(item.id))
+      // 终态任务（成功 / 失败 / 取消）写一条消耗记录，供「消耗记录」页统计。
+      // 同一任务同一状态只记一次，StrictMode 重复执行也安全。
+      try {
+        syncUsageFromHistory(
+          prev as unknown as Array<Record<string, unknown>>,
+          next as unknown as Array<Record<string, unknown>>,
+        )
+      } catch { /* 统计失败不能影响生成 */ }
+      return next
     })
   }, [])
   useEffect(() => {
@@ -4360,7 +4370,7 @@ export function useWorkbench() {
         return
       }
       if (usingRemote && !activeProvider?.apiKey) {
-        failAndRequeue('当前平台密钥未填写，请先到「API 设置」补全')
+        failAndRequeue('当前平台密钥未填写，请先到「平台设置」补全')
         return
       }
       if (!tool.buildComfyWorkflow) {
@@ -6568,7 +6578,7 @@ export function useWorkbench() {
             : tool.toolKey === 'person-three-view' ? '本地三视图'
             : tool.toolKey === 'flat-to-3d' ? '本地平铺转3D'
             : '本地棚拍'
-          throw new Error(`${tip}需要先配置云端计费密钥，请到「API 设置」补全`)
+          throw new Error(`${tip}需要先配置云端计费密钥，请到「平台设置」补全`)
         }
       }
 
@@ -10049,8 +10059,9 @@ export function useWorkbench() {
   }
 
   function switchTool(key: string) {
-    // 旧 RunningHub 独立入口已并入 API 设置
-    const nextKey = key === 'runninghub' ? API_SETTINGS_KEY : key
+    // 旧 RunningHub / API 设置入口都已下线，统一落到平台设置
+    const nextKey =
+      key === 'runninghub' || key === 'api-settings' ? PLATFORM_SETTINGS_KEY : key
     setActiveToolKey(nextKey)
     try {
       const next = new URLSearchParams(searchParams)
@@ -10069,15 +10080,15 @@ export function useWorkbench() {
       setActiveToolKey(knownTool.toolKey)
       return
     }
-    if (fromQuery === 'runninghub') {
-      setActiveToolKey(API_SETTINGS_KEY)
+    if (fromQuery === 'runninghub' || fromQuery === 'api-settings') {
+      setActiveToolKey(PLATFORM_SETTINGS_KEY)
       return
     }
     const resourceKeys = new Set([
       'asset-library',
       'history',
+      'usage',
       'dashboard',
-      'api-settings',
       'platform-settings',
     ])
     if (resourceKeys.has(fromQuery)) setActiveToolKey(fromQuery)

@@ -318,7 +318,7 @@ export function PlatformSettings() {
           <div>
             <h2 className="text-base font-semibold text-foreground">平台设置</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              管理工作台全局偏好；接口密钥在左侧「API 设置」（含 RunningHub）
+              管理工作台全局偏好；接口已全部内置，无需单独配置密钥
             </p>
           </div>
         </div>

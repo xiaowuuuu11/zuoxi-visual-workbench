@@ -105,10 +105,10 @@ export function useVideoTasks(p: WorkbenchProps) {
   const runPromptViaLlm = useCallback(async (task: VideoTask, ctrl: AbortController) => {
     const providers = loadProviders()
     const provider = providers.find((p) => p.id === task.llmProviderId) || BUILTIN_ARK_PROVIDER
-    if (!provider) throw new Error("未找到指定的 API 渠道，请在「API 设置」中添加 OpenAI 兼容渠道")
+    if (!provider) throw new Error("未找到指定的 API 渠道，请在「平台设置」中添加 OpenAI 兼容渠道")
     if (!provider.apiKey) throw new Error(`渠道「${provider.name}」未填写 API Key`)
     const baseUrl = String(provider.baseUrl || "").trim()
-    if (!baseUrl) throw new Error(`渠道「${provider.name}」未填写请求地址（Base URL），请在「API 设置」中填写并点保存`)
+    if (!baseUrl) throw new Error(`渠道「${provider.name}」未填写请求地址（Base URL），请在「平台设置」中填写并点保存`)
     const effModel = task.llmModel || BUILTIN_ARK_PROVIDER.chatModels[0]
     const refs = task.referenceImages || []
     if (!refs.length) throw new Error("请至少上传 1 张参考图片")

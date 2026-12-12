@@ -62,6 +62,7 @@ import {
   isImageLimitErrorText,
 } from "@/lib/imageCompress"
 import { useImageLimitGate } from "@/components/workbench/common/ImageCompressDialog"
+import { rememberToolQuote } from "@/lib/usageLog"
 import { cn } from "@/lib/utils"
 import type { WorkbenchProps, LocalHistoryItem } from "@/pages/Workbench/useWorkbench"
 
@@ -80,7 +81,7 @@ function friendlyFreeformError(raw: unknown): string {
     return "当前生成较忙，请稍后再试"
   }
   if (/401|403|unauthorized|invalid.*key|api.?key|鉴权|token/i.test(msg)) {
-    return "当前渠道验证失败，请到「API 设置」检查后再试"
+    return "当前渠道验证失败，请到「平台设置」检查后再试"
   }
   if (/余额|balance|insufficient|quota/i.test(msg)) return "账户余额或额度不足，请充值后再试"
   if (/timeout|超时|deadline|ETIMEDOUT/i.test(msg)) return "处理时间较长，请稍后重试"
@@ -101,7 +102,7 @@ function friendlyFreeformError(raw: unknown): string {
     return "任务已完成，但没有返回成片，请重新生成"
   }
   if (/failed to fetch|networkerror|load failed|ECONN|网络|连接失败/i.test(msg)) {
-    return "无法连接当前渠道，请检查网络和「API 设置」后重试"
+    return "无法连接当前渠道，请检查网络和「平台设置」后重试"
   }
   if (/502|503|504|bad gateway|网关|暂时不可用/i.test(msg)) {
     const detail = msg.replace(/\s+/g, " ").trim().slice(0, 260)
@@ -1274,6 +1275,12 @@ export function FreeformGenTool({ p }: Props) {
     return rhModel?.id || ""
   }, [isExternalChannel, externalModelId, rhModel])
 
+  // 记住当前实时单价（元/张）：任务结束后按成片张数折算本次消耗
+  useEffect(() => {
+    if (isExternalChannel || unitPriceValue == null) return
+    rememberToolQuote("freeform-gen", { unitPrice: unitPriceValue, model: modelSlug || undefined })
+  }, [isExternalChannel, unitPriceValue, modelSlug])
+
   // 切换模型时裁剪参考图数量，并校正比例 / 分辨率是否仍合法
   useEffect(() => {
     setItems((prev) => {
@@ -2169,7 +2176,7 @@ export function FreeformGenTool({ p }: Props) {
     // 外部 API 渠道：展示参考价（按模型粗估），真实扣费以渠道账单为准
     if (isExternalChannel) {
       if (!providerReady(activeChannelProvider)) {
-        setUnitPriceText("请先在「API 设置」补全渠道信息")
+        setUnitPriceText("请先在「平台设置」补全渠道信息")
         setUnitPriceValue(null)
         return
       }
@@ -2304,11 +2311,11 @@ export function FreeformGenTool({ p }: Props) {
     }
     if (runExternal) {
       if (!providerReady(runChannelProvider)) {
-        setErrorMsg("当前渠道未配置完整，请到「API 设置」补全后再试")
+        setErrorMsg("当前渠道未配置完整，请到「平台设置」补全后再试")
         return
       }
       if (!runModelSlug) {
-        setErrorMsg("请先选择图像模型（可在「API 设置」里勾选可用模型）")
+        setErrorMsg("请先选择图像模型（可在「平台设置」里勾选可用模型）")
         return
       }
     }

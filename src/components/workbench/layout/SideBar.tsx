@@ -3,8 +3,8 @@ import { Link } from "react-router-dom"
 import { cn } from "@/lib/utils"
 import { CREATIVE_BOARDS } from "@/config/creativeBoards"
 import {
-  LayoutGrid, Library, FolderOpen,
-  PanelLeftClose, PanelLeftOpen, Home, KeyRound, SlidersHorizontal,
+  LayoutGrid, Library, FolderOpen, ReceiptText,
+  PanelLeftClose, PanelLeftOpen, Home, SlidersHorizontal,
 } from "lucide-react"
 
 const COLLAPSE_KEY = "workbench_sidebar_collapsed"
@@ -37,12 +37,13 @@ const NAV_GROUPS = [
     items: [
       { key: "asset-library", label: "素材库", Icon: FolderOpen },
       { key: "history", label: "历史记录", Icon: Library },
+      { key: "usage", label: "消耗记录", Icon: ReceiptText },
     ],
   },
   {
     title: "设置",
     items: [
-      { key: "api-settings", label: "API 设置", Icon: KeyRound },
+      // API 全部内置，不再暴露密钥配置入口
       { key: "platform-settings", label: "平台设置", Icon: SlidersHorizontal },
     ],
   },

@@ -15,6 +15,7 @@ import {
   OUTFIT_PER_IMAGE_OPTIONS,
 } from "@/config/outfitBatch"
 import { useCreativePrice } from "@/lib/creativePrice"
+import { rememberToolQuote } from "@/lib/usageLog"
 import { CREATIVE_RESOLUTION_LABELS, creativeResolutionOptions, normalizeCreativeResolution } from "@/config/creativeApi"
 import { SEEDREAM_MODEL_DEFS, resolveCreativeSlug } from "@/config/creativeModels"
 import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTool"
@@ -150,6 +151,12 @@ export function OutfitChangeTool({ p }: Props) {
   const priceLabel = isLocalRuntime ? null : creativePrice.totalText
   // 按钮上只显示金额（¥0.38），不显示「/ 1 张」，避免按钮过长排不进一行
   const priceAmount = priceLabel ? priceLabel.split("/")[0].trim() : null
+
+  // 记住当前实时报价（元/张）：任务结束后按成片张数折算本次消耗
+  useEffect(() => {
+    if (isLocalRuntime || creativePrice.unitPrice == null) return
+    rememberToolQuote("outfit-change", { unitPrice: creativePrice.unitPrice, model: outfitModelSlug })
+  }, [isLocalRuntime, creativePrice.unitPrice, outfitModelSlug])
   const onPersonChange = (items: SlotItem[]) => setMultiSlotItems("personImages", items)
   const onPersonUpload = (files: File[]) => {
     void addMultiSlotFiles("personImages", files)

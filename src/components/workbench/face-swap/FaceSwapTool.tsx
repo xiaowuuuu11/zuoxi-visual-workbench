@@ -18,6 +18,7 @@ import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTo
 import { DropUploadBox, AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
 import { MultiImageUploader, type SlotItem } from "@/components/workbench/common/MultiImageUploader"
 import { useCreativePrice } from "@/lib/creativePrice"
+import { rememberToolQuote } from "@/lib/usageLog"
 import { CREATIVE_RESOLUTION_LABELS, creativeResolutionOptions, normalizeCreativeResolution } from "@/config/creativeApi"
 import type { AssetCategory } from "@/lib/assetStore"
 import type { WorkbenchProps } from "@/pages/Workbench/useWorkbench"
@@ -127,6 +128,12 @@ export function FaceSwapTool({ p }: Props) {
   const priceLabel = isLocalRuntime ? null : creativePrice.totalText
   // 按钮上只显示金额（¥0.33），不显示「/ 1 张」，避免按钮过长排不进一行
   const priceAmount = priceLabel ? priceLabel.split("/")[0].trim() : null
+
+  // 记住当前实时报价（元/张）：任务结束时按成片张数折算本次消耗
+  useEffect(() => {
+    if (isLocalRuntime || creativePrice.unitPrice == null) return
+    rememberToolQuote("face-swap", { unitPrice: creativePrice.unitPrice, model: faceModelSlug })
+  }, [isLocalRuntime, creativePrice.unitPrice, faceModelSlug])
 
   return (
     <div className="!mt-0 flex h-[calc(100vh-108px)] flex-col overflow-hidden bg-[#FAFAF7] lg:h-[calc(100vh-116px)]">

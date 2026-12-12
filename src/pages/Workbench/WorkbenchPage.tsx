@@ -6,8 +6,8 @@ import { FaceSwapTool } from "@/components/workbench/face-swap/FaceSwapTool"
 import { OutfitChangeTool } from "@/components/workbench/outfit-change/OutfitChangeTool"
 import { FreeformGenTool } from "@/components/workbench/freeform-gen/FreeformGenTool"
 import { AssetView, HistoryView } from "@/components/workbench/library/AssetLibrary"
-import { ApiSettings } from "@/components/workbench/settings/ApiSettings"
 import { PlatformSettings } from "@/components/workbench/settings/PlatformSettings"
+import { UsageRecords } from "@/components/workbench/usage/UsageRecords"
 import { LockScreen, isLocked } from "@/components/workbench/lock/AccessLock"
 import {
   AlertDialog,
@@ -22,9 +22,11 @@ import type { WorkbenchProps } from "./useWorkbench"
 
 const HISTORY_KEY = "history"
 const LIBRARY_KEY = "asset-library"
-const API_KEY = "api-settings"
+const USAGE_KEY = "usage"
 const RH_KEY = "runninghub"
 const PLATFORM_SETTINGS_KEY = "platform-settings"
+/** 旧「API 设置」入口已下线，统一落到平台设置 */
+const LEGACY_KEYS = new Set(["api-settings", RH_KEY])
 
 export function WorkbenchPage(p: WorkbenchProps) {
   const [historyFilter, setHistoryFilter] = useState<string | null>(null)
@@ -34,36 +36,35 @@ export function WorkbenchPage(p: WorkbenchProps) {
       const detail = (e as CustomEvent).detail
       if (typeof detail === "string") {
         setHistoryFilter(null)
-        // 旧 RunningHub 独立入口 → 并入 API 设置
-        p.switchTool(detail === RH_KEY ? API_KEY : detail)
+        p.switchTool(LEGACY_KEYS.has(detail) ? PLATFORM_SETTINGS_KEY : detail)
       } else if (detail && typeof detail === "object") {
         const key = (detail as any).tool
         const filter = (detail as any).filter
         if (key === "history") setHistoryFilter(filter || null)
         else setHistoryFilter(null)
-        if (key) p.switchTool(key === RH_KEY ? API_KEY : key)
+        if (key) p.switchTool(LEGACY_KEYS.has(key) ? PLATFORM_SETTINGS_KEY : key)
       }
     }
     window.addEventListener('switch-tool', handler)
     return () => window.removeEventListener('switch-tool', handler)
   }, [p])
 
-  // 兼容书签/旧状态：侧栏已去掉 RunningHub，落到 API 设置
+  // 兼容书签/旧状态：RunningHub 与 API 设置入口都已下线，统一落到平台设置
   useEffect(() => {
-    if (p.activeToolKey === RH_KEY) p.switchTool(API_KEY)
+    if (LEGACY_KEYS.has(p.activeToolKey)) p.switchTool(PLATFORM_SETTINGS_KEY)
   }, [p.activeToolKey, p])
 
   const { activeToolKey, handleReuseAssetParams, sidebarOpen, setSidebarOpen } = p
 
-  const activeKey = activeToolKey === RH_KEY ? API_KEY : activeToolKey
+  const activeKey = LEGACY_KEYS.has(activeToolKey) ? PLATFORM_SETTINGS_KEY : activeToolKey
   const isHistory = activeKey === HISTORY_KEY
   const isLibrary = activeKey === LIBRARY_KEY
-  const isApi = activeKey === API_KEY
+  const isUsage = activeKey === USAGE_KEY
   const isPlatformSettings = activeKey === PLATFORM_SETTINGS_KEY
   const showLocalComfyBar =
     p.runtimeMode === "local" &&
-    !isApi &&
     !isPlatformSettings &&
+    !isUsage &&
     !isHistory &&
     !isLibrary
 
@@ -115,7 +116,7 @@ export function WorkbenchPage(p: WorkbenchProps) {
       <div className="flex">
         <SideBar
           activeKey={activeKey}
-          onSelect={(key) => p.switchTool(key === RH_KEY ? API_KEY : key)}
+          onSelect={(key) => p.switchTool(LEGACY_KEYS.has(key) ? PLATFORM_SETTINGS_KEY : key)}
           mobileOpen={sidebarOpen}
           onCloseMobile={() => setSidebarOpen(false)}
           unreadByTool={p.unreadByTool}
@@ -131,15 +132,6 @@ export function WorkbenchPage(p: WorkbenchProps) {
                   onUrlChange={p.setComfyUrl}
                   onRefresh={p.refreshComfy}
                 />
-              </div>
-            )}
-
-            {isApi && (
-              <div className="rounded-2xl border border-border/60 bg-card/80 p-5 shadow-[var(--elev-raised)] backdrop-blur-md">
-                <h1 className="mb-4 text-2xl font-bold text-foreground">
-                  <span className="text-primary">API</span> 设置
-                </h1>
-                <ApiSettings initialSelectRh />
               </div>
             )}
 
@@ -165,7 +157,11 @@ export function WorkbenchPage(p: WorkbenchProps) {
               <div className="rounded-2xl border border-border/60 bg-card/80 p-5 shadow-[var(--elev-raised)] backdrop-blur-md">
                 <AssetView />
               </div>
-            ) : isApi || isPlatformSettings ? null : activeToolKey === "face-swap" ? (
+            ) : isUsage ? (
+              <div className="rounded-2xl border border-border/60 bg-card/80 p-5 shadow-[var(--elev-raised)] backdrop-blur-md">
+                <UsageRecords />
+              </div>
+            ) : isPlatformSettings ? null : activeToolKey === "face-swap" ? (
               <FaceSwapTool p={p} />
             ) : activeToolKey === "outfit-change" ? (
               <OutfitChangeTool p={p} />

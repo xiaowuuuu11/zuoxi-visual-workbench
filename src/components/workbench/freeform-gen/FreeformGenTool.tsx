@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Trash2, Copy, Check, Undo2, Plus, ArrowUp, X, Pencil, RotateCcw, ChevronDown, ChevronUp, ChevronsUpDown } from "lucide-react"
+import { Trash2, Copy, Check, Undo2, Plus, ArrowUp, X, Pencil, RotateCcw, ChevronDown, ChevronUp, ChevronsUpDown, ImagePlus } from "lucide-react"
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
@@ -3219,6 +3219,22 @@ export function FreeformGenTool({ p }: Props) {
   const [composerCollapsed, setComposerCollapsed] = useState(false)
   const [historyCollapsed, setHistoryCollapsed] = useState(false)
 
+  // 整张输入卡都是拖拽上传区：从系统里把图片拖到卡片任意位置即可
+  const [cardDropActive, setCardDropActive] = useState(false)
+  const cardDragDepth = useRef(0)
+  const takeDroppedFiles = useCallback((files: FileList | File[]) => {
+    const room = Math.max(0, maxImages - items.length)
+    if (!room) return
+    const arr = Array.from(files)
+      .filter((f) => !f.type || f.type.startsWith("image/"))
+      .slice(0, room)
+    if (!arr.length) return
+    void (async () => {
+      const prepared = await limitGate.prepare(arr)
+      if (prepared?.length) onUpload(prepared)
+    })()
+  }, [items.length, limitGate, maxImages, onUpload])
+
   // 按钮始终可点（有提示词且渠道就绪）；满 3 路时点下去再提示，不禁用
   const canGen = Boolean(
     prompt.trim() &&
@@ -3450,7 +3466,41 @@ export function FreeformGenTool({ p }: Props) {
 
         {/* ============ 下：固定输入卡片 ============ */}
         <div className="shrink-0 px-6 pb-5 pt-2">
-          <div className="mx-auto w-full max-w-[900px] rounded-[22px] border border-[#ECEDEF] bg-white p-4 shadow-[0_2px_18px_rgba(23,26,33,0.06)]">
+          <div
+            className={cn(
+              "relative mx-auto w-full max-w-[900px] rounded-[22px] border bg-white p-4 shadow-[0_2px_18px_rgba(23,26,33,0.06)] transition-colors",
+              cardDropActive ? "border-[#3B76E8] ring-2 ring-[#3B76E8]/20" : "border-[#ECEDEF]",
+            )}
+            onDragEnter={(e) => {
+              if (!e.dataTransfer.types.includes("Files")) return
+              e.preventDefault()
+              cardDragDepth.current += 1
+              setCardDropActive(true)
+            }}
+            onDragOver={(e) => {
+              if (!e.dataTransfer.types.includes("Files")) return
+              e.preventDefault()
+              e.dataTransfer.dropEffect = "copy"
+              if (!cardDropActive) setCardDropActive(true)
+            }}
+            onDragLeave={() => {
+              cardDragDepth.current = Math.max(0, cardDragDepth.current - 1)
+              if (!cardDragDepth.current) setCardDropActive(false)
+            }}
+            onDrop={(e) => {
+              if (!e.dataTransfer.types.includes("Files")) return
+              e.preventDefault()
+              cardDragDepth.current = 0
+              setCardDropActive(false)
+              if (e.dataTransfer.files?.length) takeDroppedFiles(e.dataTransfer.files)
+            }}
+          >
+            {cardDropActive && (
+              <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-1.5 rounded-[22px] bg-[#EEF4FE]/92 text-[13px] font-medium text-[#2F63C9] backdrop-blur-[1px]">
+                <ImagePlus className="h-5 w-5" />
+                松开即可上传参考图
+              </div>
+            )}
             <div className="flex items-start justify-between gap-2">
               {!composerCollapsed && (
                 <div className="flex min-w-0 flex-1 items-start gap-4">
@@ -3466,6 +3516,11 @@ export function FreeformGenTool({ p }: Props) {
                       onUpload={onUpload}
                       onClearAll={handleClearAll}
                     />
+                    {items.length > 1 && (
+                      <p className="mt-1 max-w-[132px] text-[9px] leading-tight text-muted-foreground/70">
+                        拖动缩略图可调顺序
+                      </p>
+                    )}
                   </div>
                   <div className="min-w-0 flex-1 rounded-[16px] bg-[#F7F8FA] px-3 pb-2 pt-2.5">
                     <PromptMentionInput

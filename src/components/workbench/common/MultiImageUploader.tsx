@@ -151,58 +151,120 @@ export function MultiImageUploader({
 
   // 输入卡片内的紧凑模式：一排小方块缩略图 + 末尾「+」上传块。
   // 与大上传器共用同一套文件处理、压缩门禁、画板编辑与灯箱预览，功能不打折。
+  // 支持两件事：把系统里的图片直接拖进来上传、拖动缩略图调整顺序。
   if (composer) {
     return (
       <>
         {limitGate.dialog}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {items.map((it, idx) => (
-            <div
-              key={it.id}
-              className={cn(
-                "group relative shrink-0 overflow-hidden bg-muted/30",
-                tone === "cool"
-                  ? "h-[60px] w-[60px] rounded-[14px] border border-[#E4E8EF]"
-                  : "h-[68px] w-[68px] rounded-xl border border-border/60 shadow-sm",
-              )}
-            >
-              <img
-                src={it.previewUrl}
-                alt={`图片${idx + 1}`}
-                onError={() => healPreview(idx)}
-                className="h-full w-full object-cover"
-              />
-              <span className="pointer-events-none absolute left-1 top-1 z-[1] flex h-4 w-4 items-center justify-center rounded-full bg-[#8C8C8C] text-[10px] font-semibold leading-none text-white shadow">
-                {badgeConstant ?? (badgeStartIndex ?? 1) + idx}
-              </span>
-              <div className="absolute right-0.5 top-0.5 z-[2] flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                <button
-                  type="button"
-                  aria-label="预览"
-                  onClick={() => setPreviewIdx(idx)}
-                  className="flex h-5 w-5 items-center justify-center rounded-full bg-foreground/80 text-background shadow hover:bg-foreground"
-                >
-                  <ZoomIn className="h-2.5 w-2.5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="编辑"
-                  onClick={() => setEditingIdx(idx)}
-                  className="flex h-5 w-5 items-center justify-center rounded-full bg-foreground/80 text-background shadow hover:bg-foreground"
-                >
-                  <Pencil className="h-2.5 w-2.5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="删除"
-                  onClick={() => removeAt(idx)}
-                  className="flex h-5 w-5 items-center justify-center rounded-full bg-foreground/80 text-background shadow hover:bg-destructive"
-                >
-                  <X className="h-3 w-3" />
-                </button>
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-1.5 rounded-[14px] transition-colors",
+            fileDragOver && dragFromIdx == null && "bg-[#EEF4FE] ring-2 ring-[#3B76E8]/35",
+          )}
+          onDragOver={(e) => {
+            if (dragFromIdx != null || e.dataTransfer.types.includes(REORDER_MIME)) return
+            if (!e.dataTransfer.types.includes("Files")) return
+            e.preventDefault()
+            e.stopPropagation()
+            e.dataTransfer.dropEffect = "copy"
+            setFileDragOver(true)
+          }}
+          onDragLeave={() => setFileDragOver(false)}
+          onDrop={(e) => {
+            if (dragFromIdx != null || e.dataTransfer.types.includes(REORDER_MIME)) return
+            setFileDragOver(false)
+            if (e.dataTransfer.files?.length) {
+              e.preventDefault()
+              e.stopPropagation()
+              addFiles(e.dataTransfer.files)
+            }
+          }}
+        >
+          {items.map((it, idx) => {
+            const isDragging = dragFromIdx === idx
+            const isOver = dragOverIdx === idx && dragFromIdx != null && dragFromIdx !== idx
+            return (
+              <div
+                key={it.id}
+                draggable
+                onDragStart={(e) => {
+                  setDragFromIdx(idx)
+                  setDragOverIdx(idx)
+                  e.dataTransfer.effectAllowed = "move"
+                  e.dataTransfer.setData(REORDER_MIME, String(idx))
+                  e.dataTransfer.setData("text/plain", `图片${idx + 1}`)
+                }}
+                onDragEnd={endReorder}
+                onDragOver={(e) => {
+                  if (dragFromIdx == null && !e.dataTransfer.types.includes(REORDER_MIME)) return
+                  e.preventDefault()
+                  e.stopPropagation()
+                  e.dataTransfer.dropEffect = "move"
+                  if (dragOverIdx !== idx) setDragOverIdx(idx)
+                }}
+                onDrop={(e) => {
+                  if (dragFromIdx == null && !e.dataTransfer.types.includes(REORDER_MIME)) return
+                  e.preventDefault()
+                  e.stopPropagation()
+                  const raw = e.dataTransfer.getData(REORDER_MIME)
+                  const from =
+                    dragFromIdx != null
+                      ? dragFromIdx
+                      : raw
+                        ? Number.parseInt(raw, 10)
+                        : -1
+                  if (Number.isFinite(from) && from >= 0) moveItem(from, idx)
+                  endReorder()
+                }}
+                title="拖动可调整顺序"
+                className={cn(
+                  "group relative shrink-0 cursor-grab overflow-hidden bg-muted/30 active:cursor-grabbing",
+                  tone === "cool"
+                    ? "h-[60px] w-[60px] rounded-[14px] border border-[#E4E8EF]"
+                    : "h-[68px] w-[68px] rounded-xl border border-border/60 shadow-sm",
+                  isDragging && "opacity-40",
+                  isOver && "ring-2 ring-[#3B76E8] ring-offset-1",
+                )}
+              >
+                <img
+                  src={it.previewUrl}
+                  alt={`图片${idx + 1}`}
+                  onError={() => healPreview(idx)}
+                  draggable={false}
+                  className="pointer-events-none h-full w-full object-cover"
+                />
+                <span className="pointer-events-none absolute left-1 top-1 z-[1] flex h-4 w-4 items-center justify-center rounded-full bg-[#8C8C8C] text-[10px] font-semibold leading-none text-white shadow">
+                  {badgeConstant ?? (badgeStartIndex ?? 1) + idx}
+                </span>
+                <div className="absolute right-0.5 top-0.5 z-[2] flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                  <button
+                    type="button"
+                    aria-label="预览"
+                    onClick={() => setPreviewIdx(idx)}
+                    className="flex h-5 w-5 items-center justify-center rounded-full bg-foreground/80 text-background shadow hover:bg-foreground"
+                  >
+                    <ZoomIn className="h-2.5 w-2.5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="编辑"
+                    onClick={() => setEditingIdx(idx)}
+                    className="flex h-5 w-5 items-center justify-center rounded-full bg-foreground/80 text-background shadow hover:bg-foreground"
+                  >
+                    <Pencil className="h-2.5 w-2.5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="删除"
+                    onClick={() => removeAt(idx)}
+                    className="flex h-5 w-5 items-center justify-center rounded-full bg-foreground/80 text-background shadow hover:bg-destructive"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
           {items.length < maxCount && (
             <button
               type="button"

@@ -106,7 +106,7 @@ export function PromptTemplateEditor({
           onChange={(e) => onChange(e.target.value)}
           onBlur={() => setEditing(false)}
           placeholder="输入提示词；用 @图1 @图2 @图3 引用已上传的图片…"
-          className="h-[52px] w-full resize-none overflow-y-auto rounded-lg bg-transparent p-2.5 text-[12px] leading-relaxed text-foreground outline-none"
+          className="h-[52px] w-full resize-none overflow-y-auto rounded-lg bg-transparent p-2.5 text-[11px] leading-relaxed text-foreground outline-none"
         />
       ) : (
         <div
@@ -116,7 +116,7 @@ export function PromptTemplateEditor({
           onKeyDown={(e) => { if (e.key === "Enter") setEditing(true) }}
           title={value || emptyHint}
           className={cn(
-            "h-[52px] cursor-text overflow-y-auto p-2.5 text-[12px] leading-relaxed text-foreground/80",
+            "h-[52px] cursor-text overflow-y-auto p-2.5 text-[11px] leading-relaxed text-foreground/80",
             !value && "text-muted-foreground",
           )}
         >

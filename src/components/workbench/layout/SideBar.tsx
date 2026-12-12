@@ -1,10 +1,9 @@
 import { useState, useEffect } from "react"
-import { Link } from "react-router-dom"
 import { cn } from "@/lib/utils"
 import { CREATIVE_BOARDS } from "@/config/creativeBoards"
 import {
   LayoutGrid, Library, FolderOpen, ReceiptText,
-  PanelLeftClose, PanelLeftOpen, Home, SlidersHorizontal,
+  PanelLeftClose, PanelLeftOpen, SlidersHorizontal,
 } from "lucide-react"
 
 const COLLAPSE_KEY = "workbench_sidebar_collapsed"
@@ -92,22 +91,6 @@ export function SideBar({ activeKey, onSelect, mobileOpen, onCloseMobile, unread
         </button>
 
         <nav className={cn("flex-1 space-y-5 overflow-y-auto px-2 py-1.5", collapsed && "lg:px-2")}>
-          <div className="space-y-1">
-            <Link
-              to="/"
-              onClick={() => onCloseMobile?.()}
-              title={collapsed ? "回首页" : undefined}
-              className={cn(
-                "group flex w-full items-center gap-2 rounded-lg px-2.5 py-[7px] text-left text-[13px] font-normal transition-colors",
-                "text-foreground/70 hover:bg-muted/60 hover:text-foreground focus-visible:shadow-[var(--focus-ring)]",
-                collapsed && "lg:justify-center lg:px-0",
-              )}
-            >
-              <Home className="h-4 w-4 shrink-0" strokeWidth={1.7} />
-              {!collapsed && <span className="truncate">回首页</span>}
-            </Link>
-          </div>
-
           {NAV_GROUPS.map((group) => (
             <div key={group.title} className="space-y-1">
               {!collapsed && (

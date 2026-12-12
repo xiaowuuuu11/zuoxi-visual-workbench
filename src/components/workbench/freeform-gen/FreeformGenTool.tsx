@@ -1282,12 +1282,12 @@ export function FreeformGenTool({ p }: Props) {
     })
     const allowedRatios = isExternalChannel ? EXTERNAL_RATIOS : modelDef.ratios
     if (!allowedRatios.includes(aspectRatio)) {
-      const fallback = allowedRatios.includes("4:3")
-        ? "4:3"
+      const fallback = allowedRatios.includes("3:4")
+        ? "3:4"
         : allowedRatios.includes("2:3")
           ? "2:3"
-          : allowedRatios.includes("3:4")
-            ? "3:4"
+          : allowedRatios.includes("4:3")
+            ? "4:3"
             : allowedRatios.includes("auto")
               ? "auto"
               : allowedRatios[0]
@@ -1955,7 +1955,7 @@ export function FreeformGenTool({ p }: Props) {
       setPromptText("")
       setModelFamily(freeformRhModels()[0]?.id || "")
       setRes("2k")
-      setRatio("2:3")
+      setRatio("3:4")
       setImageCount("1")
       // 新建任务：只清预览/表单，后台并发任务继续
       setElapsed(0)
@@ -3598,7 +3598,7 @@ export function FreeformGenTool({ p }: Props) {
                   registerUndo={registerPromptUndo}
                   onCanUndoChange={setCanUndoPrompt}
                   placeholder="上传参考图片、输入文字或 @ 主体，描述你的图片创作要求。"
-                  className="min-h-[86px] rounded-none border-0 bg-transparent px-0 py-0 shadow-none focus:border-0 focus-visible:shadow-none"
+                  className="h-[86px] min-h-[86px] max-h-[86px] overflow-y-auto rounded-none border-0 bg-transparent px-0 py-0 shadow-none focus:border-0 focus-visible:shadow-none [scrollbar-width:thin]"
                 />
                 <div className="mt-0.5 flex items-center justify-end gap-3">
                   <button

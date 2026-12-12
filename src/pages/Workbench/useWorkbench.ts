@@ -269,6 +269,7 @@ const NON_TOOL_KEYS = new Set([
   ASSET_LIBRARY_KEY,
   HISTORY_KEY,
   USAGE_KEY,
+  'account',
   PLATFORM_SETTINGS_KEY,
   'dashboard',
 ])
@@ -1294,6 +1295,7 @@ export function useWorkbench() {
         'asset-library',
         'history',
         'usage',
+        'account',
         'dashboard',
         'platform-settings',
       ])
@@ -10088,6 +10090,7 @@ export function useWorkbench() {
       'asset-library',
       'history',
       'usage',
+      'account',
       'dashboard',
       'platform-settings',
     ])

@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils"
 import { Heart, Trash2, Download, CheckSquare, Square, X, Images, HardDrive, Trash, RotateCcw, Upload, Pencil, CalendarDays, Search, ChevronLeft, ChevronRight, LayoutGrid } from "lucide-react"
 import { CREATIVE_BOARDS } from "@/config/creativeBoards"
 import { decodeRhToken } from "@/lib/rhLogin"
+import { useAccount } from "@/hooks/useAccount"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { recordDownload } from "@/components/workbench/dashboard/Dashboard"
@@ -683,13 +684,16 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
   const [keyword, setKeyword] = useState("")
   const [pageSize, setPageSize] = useState(10)
   const [jumpDraft, setJumpDraft] = useState("")
+  const { account: currentAccount } = useAccount()
+  // 账户名优先取本机登录账号（账号管理里可改），其次回退到 RunningHub SSO 昵称
   const accountName = useMemo(() => {
+    if (currentAccount?.name) return currentAccount.name
     try {
       return decodeRhToken()?.nickName || "本机"
     } catch {
       return "本机"
     }
-  }, [])
+  }, [currentAccount])
   const [videoHistory, setVideoHistory] = useState<Array<{ id: string; toolKey: string; status: string; message: string; createdAt: number; videoUrl?: string; previewUrl?: string; generatedPrompt?: string; prompt?: string }>>([])
 
   const refreshVideoHistory = () => {

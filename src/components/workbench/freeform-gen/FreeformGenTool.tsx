@@ -20,6 +20,8 @@ import {
 import { CostConfirmDialog } from "@/components/rh/CostConfirmDialog"
 import { recordGenerated } from "@/components/workbench/dashboard/Dashboard"
 import { useCostConfirm } from "@/hooks/useCostConfirm"
+import { useAccount } from "@/hooks/useAccount"
+import { surnameOf } from "@/lib/account"
 import {
   callAigcAndPoll,
   resumeAigcJob,
@@ -3319,6 +3321,9 @@ export function FreeformGenTool({ p }: Props) {
   const [lightbox, setLightbox] = useState<string | null>(null)
   const [composerCollapsed, setComposerCollapsed] = useState(false)
   const [historyCollapsed, setHistoryCollapsed] = useState(false)
+  // 每轮提示词前的头像用登录账号昵称的首字（姓）
+  const { account: currentAccount } = useAccount()
+  const accountInitial = surnameOf(currentAccount?.name)
 
   // 整张输入卡都是拖拽上传区：从系统里把图片拖到卡片任意位置即可
   const [cardDropActive, setCardDropActive] = useState(false)
@@ -3515,8 +3520,14 @@ export function FreeformGenTool({ p }: Props) {
               <div className="space-y-10 pb-6">
                 {turns.map((t) => (
                   <div key={t.id} className="space-y-3">
-                    {/* 一行提示词：参考图缩略 + 文案 + 参数标签 */}
+                    {/* 一行提示词：账号头像 + 参考图缩略 + 文案 + 参数标签 */}
                     <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        title={currentAccount?.name || "本机账号"}
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F3E7CF] text-[10px] font-semibold text-[#8A6B33] ring-1 ring-[#E8D9BC]"
+                      >
+                        {accountInitial}
+                      </span>
                       {(t.id === resultTaskId ? currentRefs : (turnRefs[t.id] || [])).slice(0, 3).map((url, i) => (
                         <img
                           key={i}

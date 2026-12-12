@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils"
 import { CREATIVE_BOARDS } from "@/config/creativeBoards"
 import {
   LayoutGrid, Library, FolderOpen, ReceiptText,
-  PanelLeftClose, PanelLeftOpen, SlidersHorizontal,
+  PanelLeftClose, PanelLeftOpen, SlidersHorizontal, UserRound,
 } from "lucide-react"
 
 const COLLAPSE_KEY = "workbench_sidebar_collapsed"
@@ -43,6 +43,7 @@ const NAV_GROUPS = [
     title: "设置",
     items: [
       // API 全部内置，不再暴露密钥配置入口
+      { key: "account", label: "账号管理", Icon: UserRound },
       { key: "platform-settings", label: "平台设置", Icon: SlidersHorizontal },
     ],
   },

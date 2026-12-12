@@ -7,6 +7,9 @@ import { FreeformGenTool } from "@/components/workbench/freeform-gen/FreeformGen
 import { AssetView, HistoryView } from "@/components/workbench/library/AssetLibrary"
 import { PlatformSettings } from "@/components/workbench/settings/PlatformSettings"
 import { UsageRecords } from "@/components/workbench/usage/UsageRecords"
+import { AccountSettings } from "@/components/workbench/account/AccountSettings"
+import { LoginScreen } from "@/components/workbench/account/LoginScreen"
+import { useAccount } from "@/hooks/useAccount"
 import { LockScreen, isLocked } from "@/components/workbench/lock/AccessLock"
 import {
   AlertDialog,
@@ -22,6 +25,7 @@ import type { WorkbenchProps } from "./useWorkbench"
 const HISTORY_KEY = "history"
 const LIBRARY_KEY = "asset-library"
 const USAGE_KEY = "usage"
+const ACCOUNT_KEY = "account"
 const RH_KEY = "runninghub"
 const PLATFORM_SETTINGS_KEY = "platform-settings"
 /** 旧「API 设置」入口已下线，统一落到平台设置 */
@@ -30,6 +34,7 @@ const LEGACY_KEYS = new Set(["api-settings", RH_KEY])
 export function WorkbenchPage(p: WorkbenchProps) {
   const [historyFilter, setHistoryFilter] = useState<string | null>(null)
   const [locked, setLocked] = useState<boolean>(isLocked())
+  const { loggedIn } = useAccount()
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail
@@ -59,7 +64,13 @@ export function WorkbenchPage(p: WorkbenchProps) {
   const isHistory = activeKey === HISTORY_KEY
   const isLibrary = activeKey === LIBRARY_KEY
   const isUsage = activeKey === USAGE_KEY
+  const isAccount = activeKey === ACCOUNT_KEY
   const isPlatformSettings = activeKey === PLATFORM_SETTINGS_KEY
+
+  // 未登录先走手机号登录页（登录态存本机，刷新后保持）
+  if (!loggedIn) {
+    return <LoginScreen />
+  }
 
   if (locked) {
     return <LockScreen onUnlock={() => setLocked(false)} />
@@ -136,6 +147,8 @@ export function WorkbenchPage(p: WorkbenchProps) {
               <div className="rounded-2xl border border-border/60 bg-card/80 p-5 shadow-[var(--elev-raised)] backdrop-blur-md">
                 <UsageRecords />
               </div>
+            ) : isAccount ? (
+              <AccountSettings />
             ) : isPlatformSettings ? null : activeToolKey === "face-swap" ? (
               <FaceSwapTool p={p} />
             ) : activeToolKey === "outfit-change" ? (

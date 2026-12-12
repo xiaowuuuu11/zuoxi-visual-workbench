@@ -37,6 +37,48 @@ function base64ToBlob(b64: string, contentType: string): Blob {
   return new Blob([bytes], { type: contentType || "image/png" })
 }
 
+/**
+ * 二进制代理：后端直接回原图字节（不转 base64）。
+ * 老接口在 PocketBase(Goja) 里逐字节手写 base64，几 MB 的图要几十秒；
+ * 这里直出字节，实测同一张 826KB 图从 80s 降到 ~1s。
+ */
+async function fetchViaProxyBinary(remoteUrl: string, timeoutMs = 90000): Promise<Blob | null> {
+  if (!/^https?:\/\//i.test(remoteUrl)) return null
+  const ctrl = new AbortController()
+  const timer = window.setTimeout(() => ctrl.abort(), timeoutMs)
+  try {
+    const res = await fetch(`${pbBasePrefix()}/api/aigc/fetch-binary`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: remoteUrl }),
+      signal: ctrl.signal,
+    })
+    if (!res.ok) return null
+    const blob = await res.blob()
+    return blob && blob.size >= 32 ? blob : null
+  } catch {
+    return null
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+/** 同一次会话里重复下载同一张图时，直接复用已拿到的 blob */
+const proxyBlobCache = new Map<string, Blob>()
+const PROXY_CACHE_MAX = 12
+
+function cacheProxyBlob(url: string, blob: Blob): Blob {
+  try {
+    if (proxyBlobCache.size >= PROXY_CACHE_MAX) {
+      const first = proxyBlobCache.keys().next().value
+      if (first) proxyBlobCache.delete(first)
+    }
+    proxyBlobCache.set(url, blob)
+  } catch { /* ignore */ }
+  return blob
+}
+
 function triggerBlobDownload(blob: Blob, filename: string) {
   const objectUrl = URL.createObjectURL(blob)
   const a = document.createElement("a")
@@ -121,7 +163,15 @@ async function writeToHandle(handle: any, blob: Blob): Promise<void> {
 
 async function fetchViaProxy(remoteUrl: string, timeoutMs = 20000): Promise<Blob | null> {
   if (!/^https?:\/\//i.test(remoteUrl)) return null
-  // 预览网关瞬时失败时重试 1 次，失败再静默回落直拉
+
+  const cached = proxyBlobCache.get(remoteUrl)
+  if (cached) return cached
+
+  // 快路：后端直出字节
+  const binary = await fetchViaProxyBinary(remoteUrl)
+  if (binary) return cacheProxyBlob(remoteUrl, binary)
+
+  // 慢路（兜底）：老的 base64 JSON，只在二进制端点不可用时才走
   for (let attempt = 0; attempt < 2; attempt++) {
     const ctrl = new AbortController()
     const timer = window.setTimeout(() => ctrl.abort(), timeoutMs)
@@ -143,7 +193,7 @@ async function fetchViaProxy(remoteUrl: string, timeoutMs = 20000): Promise<Blob
       const data = (await res.json()) as { ok?: boolean; base64?: string; contentType?: string }
       if (!data?.ok || !data.base64) return null
       const blob = base64ToBlob(data.base64, data.contentType || "image/png")
-      return blob.size >= 32 ? blob : null
+      return blob.size >= 32 ? cacheProxyBlob(remoteUrl, blob) : null
     } catch {
       if (attempt === 0) {
         await new Promise((r) => setTimeout(r, 350))

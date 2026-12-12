@@ -688,8 +688,30 @@ async function materializeResultUrl(
 
   const timeoutMs = Math.max(1500, opts?.timeoutMs ?? 4500)
 
-  // 1) 后端代理（最稳）：把 CDN 图拉成本地 blob，避免 CORS/过期链。
-  // 但这一步必须限时，避免把结果区卡在「已完成却不出图」。
+  // 1) 后端二进制代理（最快）：直接拿原图字节，省掉 base64 编码与 33% 体积
+  try {
+    const ctrl = new AbortController()
+    const timer = window.setTimeout(() => ctrl.abort(), Math.max(timeoutMs, 12000))
+    try {
+      const res = await fetch(`${pbBasePrefix()}/api/aigc/fetch-binary`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: remoteUrl }),
+        signal: ctrl.signal,
+      })
+      if (res.ok) {
+        const blob = await res.blob()
+        if (blob && blob.size >= 32) {
+          return { displayUrl: URL.createObjectURL(blob), blob }
+        }
+      }
+    } finally {
+      window.clearTimeout(timer)
+    }
+  } catch { /* fall through */ }
+
+  // 1b) 老的 base64 代理兜底（二进制端点不可用时）
   try {
     const ctrl = new AbortController()
     const timer = window.setTimeout(() => ctrl.abort(), timeoutMs)

@@ -31,7 +31,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { Heart, Trash2, Download, CheckSquare, Square, X, Images, HardDrive, Trash, RotateCcw, Upload, Pencil, CalendarDays } from "lucide-react"
+import { Heart, Trash2, Download, CheckSquare, Square, X, Images, HardDrive, Trash, RotateCcw, Upload, Pencil, CalendarDays, Search, ChevronLeft, ChevronRight } from "lucide-react"
+import { decodeRhToken } from "@/lib/rhLogin"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { recordDownload } from "@/components/workbench/dashboard/Dashboard"
@@ -601,6 +602,27 @@ interface HistoryViewProps {
   onSwitchTool?: (key: string) => void
   initialToolFilter?: string | null
 }
+
+/** 历史记录卡片上的时间：2026-12-12 16:35 */
+function formatHistoryTime(ts: number): string {
+  const d = new Date(ts)
+  const p = (n: number) => String(n).padStart(2, "0")
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+/** 分页页码：1 … 4 5 6 … 93 */
+function historyPageNumbers(current: number, total: number): Array<number | "gap"> {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
+  const marks = [...new Set([1, current - 1, current, current + 1, total])]
+    .filter((n) => n >= 1 && n <= total)
+    .sort((a, b) => a - b)
+  const out: Array<number | "gap"> = []
+  marks.forEach((n, i) => {
+    if (i > 0 && n - marks[i - 1] > 1) out.push("gap")
+    out.push(n)
+  })
+  return out
+}
 export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: HistoryViewProps) {
   const [items, setItems] = useState<AssetRecord[]>([])
   const [loading, setLoading] = useState(true)
@@ -648,6 +670,16 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
   const [videoPage, setVideoPage] = useState(1)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [batchMode, setBatchMode] = useState(false)
+  const [keyword, setKeyword] = useState("")
+  const [pageSize, setPageSize] = useState(10)
+  const [jumpDraft, setJumpDraft] = useState("")
+  const accountName = useMemo(() => {
+    try {
+      return decodeRhToken()?.nickName || "本机"
+    } catch {
+      return "本机"
+    }
+  }, [])
   const [videoHistory, setVideoHistory] = useState<Array<{ id: string; toolKey: string; status: string; message: string; createdAt: number; videoUrl?: string; previewUrl?: string; generatedPrompt?: string; prompt?: string }>>([])
 
   const refreshVideoHistory = () => {
@@ -666,10 +698,20 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
     if (initialToolFilter) setFilterTool(initialToolFilter)
   }, [initialToolFilter])
 
-  const filteredItems = useMemo(
-    () => items.filter((it) => (filterTool === "all" || it.toolKey === filterTool) && withinHistoryDateRange(it.createdAt, dateFilter)),
-    [items, filterTool, dateFilter],
-  )
+  const filteredItems = useMemo(() => {
+    const kw = keyword.trim().toLowerCase()
+    return items.filter((it) => {
+      if (filterTool !== "all" && it.toolKey !== filterTool) return false
+      if (!withinHistoryDateRange(it.createdAt, dateFilter)) return false
+      if (!kw) return true
+      return (
+        String(it.jobId || "").toLowerCase().includes(kw) ||
+        it.id.toLowerCase().includes(kw) ||
+        String(it.name || "").toLowerCase().includes(kw) ||
+        String(it.prompt || "").toLowerCase().includes(kw)
+      )
+    })
+  }, [items, filterTool, dateFilter, keyword])
 
   const groups = useMemo(() => {
     const filtered = filteredItems
@@ -698,8 +740,8 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
   }, [filteredItems])
 
   const imageCount = filteredItems.length
-  const imagePageCount = Math.max(1, Math.ceil(groups.length / 10))
-  const pagedGroups = groups.slice((imagePage - 1) * 10, imagePage * 10)
+  const imagePageCount = Math.max(1, Math.ceil(groups.length / pageSize))
+  const pagedGroups = groups.slice((imagePage - 1) * pageSize, imagePage * pageSize)
   const filteredVideoHistory = useMemo(
     () => videoHistory.filter((item) => (filterTool === "all" || item.toolKey === filterTool) && withinHistoryDateRange(item.createdAt, dateFilter)),
     [videoHistory, filterTool, dateFilter],
@@ -711,7 +753,7 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
     setImagePage(1)
     setVideoPage(1)
     setSelected(new Set())
-  }, [filterTool, dateFilter])
+  }, [filterTool, dateFilter, keyword, pageSize])
 
   useEffect(() => {
     if (imagePage > imagePageCount) setImagePage(imagePageCount)
@@ -790,59 +832,113 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
     "person-three-view": "人物三视图",
   }
 
+  const commitJump = () => {
+    const n = parseInt(jumpDraft, 10)
+    if (!Number.isFinite(n)) {
+      setJumpDraft("")
+      return
+    }
+    setImagePage(Math.min(Math.max(1, n), imagePageCount))
+    setJumpDraft("")
+  }
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold text-foreground">历史记录</h2>
-          <p className="text-xs text-muted-foreground">自动保存的生成成片，可预览、下载或删除</p>
+    <div className="space-y-3">
+      {/* 顶部：历史记录 · 当前分类 */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-[13px]">
+          <span className="font-semibold text-foreground">历史记录</span>
+          <span className="text-muted-foreground/50">·</span>
+          <span className="text-muted-foreground">
+            {filterTool === "all" ? "全部" : (TOOL_LABEL[filterTool] || filterTool)}
+          </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            className="h-8 rounded border border-border bg-card px-2 text-xs font-normal text-primary"
-            value={filterTool}
-            onChange={(e) => { setFilterTool(e.target.value); setSelected(new Set()) }}
-          >
-            <option value="all">全部模块</option>
-            <option value="freeform-gen">一句话改图</option>
-            <option value="product-shoot">棚拍图生成</option>
-            <option value="face-upscale">高清放大</option>
-            <option value="pose-transfer">姿势迁移</option>
-            <option value="face-swap">AI 换脸</option>
-            <option value="outfit-change">AI 换装</option>
-            <option value="outdoor-shoot">外景图生成</option>
-            <option value="color-swap">一键换色</option>
-            <option value="person-three-view">人物三视图</option>
-            <option value="outfit-video">服装展示视频</option>
-            <option value="prompt-generation">提示词生成</option>
-            <option value="video-upscale">视频放大</option>
-          </select>
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button variant="outline" size="sm" className="h-8 gap-1 text-xs font-normal">
-                <CalendarDays className="h-3.5 w-3.5" />
+        <span className="text-[11px] text-muted-foreground">自动保存的生成成片，可预览、下载或删除</span>
+      </div>
+
+      {/* 筛选条：搜索 + 模块 + 创建时间 + 批量操作 */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[190px] flex-1">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/70" />
+          <input
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            placeholder="搜索任务 ID / 备注名…"
+            className="h-8 w-full rounded-md border border-border bg-card pl-8 pr-2 text-[12px] text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none"
+          />
+        </div>
+        <select
+          className="h-8 rounded-md border border-border bg-card px-2 text-[12px] text-foreground focus:border-primary/50 focus:outline-none"
+          value={filterTool}
+          onChange={(e) => { setFilterTool(e.target.value); setSelected(new Set()) }}
+        >
+          <option value="all">全部模块</option>
+          <option value="freeform-gen">一句话改图</option>
+          <option value="product-shoot">棚拍图生成</option>
+          <option value="face-upscale">高清放大</option>
+          <option value="pose-transfer">姿势迁移</option>
+          <option value="face-swap">AI 换脸</option>
+          <option value="outfit-change">AI 换装</option>
+          <option value="outdoor-shoot">外景图生成</option>
+          <option value="color-swap">一键换色</option>
+          <option value="person-three-view">人物三视图</option>
+          <option value="outfit-video">服装展示视频</option>
+          <option value="prompt-generation">提示词生成</option>
+          <option value="video-upscale">视频放大</option>
+        </select>
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="outline" size="sm" className="h-8 gap-1.5 rounded-md px-2 text-[12px] font-normal">
+              <span className="text-muted-foreground">创建时间</span>
+              <span className="tabular-nums">
                 {dateFilter?.from
                   ? `${dateFilter.from.toLocaleDateString("zh-CN")} - ${(dateFilter.to || dateFilter.from).toLocaleDateString("zh-CN")}`
-                  : "日期筛选"}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-auto p-0">
-              <Calendar mode="range" selected={dateFilter} onSelect={setDateFilter} numberOfMonths={1} />
-              <div className="flex items-center justify-between border-t border-border p-2">
-                <div className="flex gap-1">
-                  <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => { const d = new Date(); setDateFilter({ from: d, to: d }) }}>今天</Button>
-                  <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => { const d = new Date(Date.now() - 86400000); setDateFilter({ from: d, to: d }) }}>昨天</Button>
-                </div>
-                <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setDateFilter(undefined)}>清空</Button>
-              </div>
-            </PopoverContent>
-          </Popover>
-          {!batchMode && (
-            <Button size="sm" variant="ghost" className="h-8 gap-1 text-xs" onClick={() => setBatchMode(true)}>
-              <CheckSquare className="h-3.5 w-3.5" /> 批量操作
+                  : "全部时间"}
+              </span>
+              <CalendarDays className="h-3.5 w-3.5 text-muted-foreground" />
             </Button>
-          )}
-        </div>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-auto p-0">
+            <Calendar mode="range" selected={dateFilter} onSelect={setDateFilter} numberOfMonths={1} />
+            <div className="flex items-center justify-between border-t border-border p-2">
+              <div className="flex gap-1">
+                <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => { const d = new Date(); setDateFilter({ from: d, to: d }) }}>今天</Button>
+                <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => { const d = new Date(Date.now() - 86400000); setDateFilter({ from: d, to: d }) }}>昨天</Button>
+              </div>
+              <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setDateFilter(undefined)}>清空</Button>
+            </div>
+          </PopoverContent>
+        </Popover>
+        {!batchMode ? (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 gap-1 rounded-md px-2.5 text-[12px] font-normal"
+            onClick={() => setBatchMode(true)}
+          >
+            <CheckSquare className="h-3.5 w-3.5" /> 批量操作
+          </Button>
+        ) : (
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={toggleAll}
+              className="flex h-8 items-center gap-1 rounded-md border border-border px-2 text-[12px] text-muted-foreground hover:text-foreground"
+            >
+              {allSelected ? <CheckSquare className="h-3.5 w-3.5" /> : <Square className="h-3.5 w-3.5" />}
+              已选 {selected.size}/{groups.length}
+            </button>
+            <Button size="sm" variant="outline" className="h-8 gap-1 rounded-md px-2 text-[12px] font-normal" disabled={!selected.size} onClick={batchDownload}>
+              <Download className="h-3.5 w-3.5" /> 下载
+            </Button>
+            <Button size="sm" variant="outline" className="h-8 gap-1 rounded-md px-2 text-[12px] font-normal text-destructive" disabled={!selected.size} onClick={batchDelete}>
+              <Trash2 className="h-3.5 w-3.5" /> 删除
+            </Button>
+            <Button size="sm" variant="ghost" className="h-8 rounded-md px-2 text-[12px] font-normal" onClick={() => { setBatchMode(false); setSelected(new Set()) }}>
+              取消
+            </Button>
+          </div>
+        )}
       </div>
 
       {filteredVideoHistory.length > 0 && (
@@ -885,46 +981,20 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
         </div>
       ) : groups.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border/60 py-10 text-center text-xs text-muted-foreground">
-          该模块暂无历史记录
+          {keyword.trim() ? `没有匹配「${keyword.trim()}」的记录` : "该模块暂无历史记录"}
         </div>
       ) : (
         <>
-          <div className="flex items-center justify-between rounded-lg border border-border bg-card/60 px-3 py-1.5">
-            {batchMode ? (
-              <>
-                <button type="button" onClick={toggleAll} className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
-                  {allSelected ? <CheckSquare className="h-3.5 w-3.5" /> : <Square className="h-3.5 w-3.5" />}
-                  全选（{selected.size}/{groups.length}）
-                </button>
-                <div className="flex items-center gap-1">
-                  <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs" disabled={!selected.size} onClick={batchDownload}>
-                    <Download className="h-3 w-3" /> 批量下载
-                  </Button>
-                  <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs text-destructive" disabled={!selected.size} onClick={batchDelete}>
-                    <Trash2 className="h-3 w-3" /> 批量删除
-                  </Button>
-                  <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setBatchMode(false); setSelected(new Set()) }}>
-                    取消
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <span className="text-xs text-muted-foreground">
-                共 {groups.length} 个任务 · {imageCount} 张图片
-              </span>
-            )}
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
             {pagedGroups.map((group) => {
               const it = group.cover
               const url = urls[it.id]
-              const date = new Date(group.createdAt).toLocaleString("zh-CN", {
-                month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
-              })
               const isSel = selected.has(group.key)
-              const ar = it.paramsSnapshot?.scalars?.aspectRatio
-              const toolName = TOOL_LABEL[group.toolKey] || group.toolKey
+              const toolName = TOOL_LABEL[group.toolKey] || group.toolKey || "未知功能"
               const count = group.assets.length
+              const jobShort = String(group.jobId || it.id).replace(/[^0-9a-zA-Z]/g, "").slice(-8) || it.id.slice(0, 8)
+              const remark = (it.name || "").trim() || "未命名"
+              const timeText = formatHistoryTime(group.createdAt)
               return (
                 <div
                   key={group.key}
@@ -958,18 +1028,7 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
                     </div>
                   )}
 
-                  <div className="absolute right-2 top-2 z-10 flex items-center gap-1">
-                    {count > 1 && (
-                      <span className="rounded-full bg-card/90 px-2 py-0.5 text-[10px] font-medium text-foreground shadow-sm backdrop-blur">
-                        {count} 张
-                      </span>
-                    )}
-                    <span className="rounded-full bg-card/90 px-2 py-0.5 text-[10px] font-medium text-foreground shadow-sm backdrop-blur">
-                      {toolName}
-                    </span>
-                  </div>
-
-                  <div className={cn("relative aspect-square w-full bg-muted/30", isSel && batchMode && "brightness-[0.96]")}>
+                  <div className={cn("relative aspect-[3/4] w-full overflow-hidden bg-muted/30", isSel && batchMode && "brightness-[0.96]")}>
                     {url && (
                       <img
                         src={url}
@@ -978,12 +1037,15 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
                         onClick={(e) => { if (!batchMode) { e.stopPropagation(); openLB(group, it.id) } }}
                       />
                     )}
+                    <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded bg-foreground/65 px-1.5 py-0.5 text-[10px] font-medium leading-none text-background backdrop-blur-sm">
+                      共{count}张
+                    </span>
                     {!batchMode && (
-                    <div className="absolute inset-x-0 bottom-0 flex translate-y-full items-center justify-between gap-1 bg-gradient-to-t from-foreground/80 to-transparent p-2 transition-transform group-hover:translate-y-0">
+                    <div className="absolute right-1.5 top-1.5 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                       {onReuseParams && (
                         <button type="button" title="复用参数"
                           onClick={(e) => { e.stopPropagation(); onReuseParams(it) }}
-                          className="flex h-7 w-7 items-center justify-center rounded-md bg-background/25 text-primary-foreground hover:bg-background/40">
+                          className="flex h-6 w-6 items-center justify-center rounded-md bg-foreground/60 text-background backdrop-blur-sm transition-colors hover:bg-foreground/80">
                           <RotateCcw className="h-3.5 w-3.5" />
                         </button>
                       )}
@@ -1014,7 +1076,7 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
                             onSwitchTool("face-upscale")
                           } catch { onSwitchTool("face-upscale") }
                         }} title="高清放大"
-                          className="flex h-7 w-7 items-center justify-center rounded-md bg-background/25 text-primary-foreground hover:bg-background/40">
+                          className="flex h-6 w-6 items-center justify-center rounded-md bg-foreground/60 text-background backdrop-blur-sm transition-colors hover:bg-foreground/80">
                           <Images className="h-3.5 w-3.5" />
                         </button>
                       )}
@@ -1034,40 +1096,109 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
                             }
                           })()
                         }} title="下载"
-                          className="flex h-7 w-7 items-center justify-center rounded-md bg-background/25 text-primary-foreground hover:bg-background/40">
+                          className="flex h-6 w-6 items-center justify-center rounded-md bg-foreground/60 text-background backdrop-blur-sm transition-colors hover:bg-foreground/80">
                           <Download className="h-3.5 w-3.5" />
                         </button>
                       )}
-                      <div className="flex-1" />
                       <button type="button" onClick={async () => {
                         if (!confirm("确认删除该历史记录？")) return
                         await deleteAssets(group.assets.map((a) => a.id))
                         refresh()
                       }} title="删除"
-                        className="flex h-7 w-7 items-center justify-center rounded-md bg-background/25 text-primary-foreground hover:bg-destructive/80">
+                        className="flex h-6 w-6 items-center justify-center rounded-md bg-foreground/60 text-background backdrop-blur-sm transition-colors hover:bg-destructive">
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
                     )}
                   </div>
 
-                  <div className="p-2">
-                    <div className="flex items-center justify-between">
-                      <span className="truncate text-[11px] text-muted-foreground">{date}</span>
-                      {ar && <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{String(ar)}</span>}
+                  <div className="space-y-[3px] border-t border-border/60 px-2.5 py-2 text-[11px] leading-[16px] text-muted-foreground">
+                    <div className="truncate">
+                      <span className="text-muted-foreground/80">功能：</span>
+                      <span className="text-foreground/85">{toolName}（{jobShort}）</span>
+                    </div>
+                    <div className="truncate">
+                      <span className="text-muted-foreground/80">备注名：</span>
+                      <span className="text-foreground/85">{remark}</span>
+                    </div>
+                    <div className="truncate">
+                      <span className="text-muted-foreground/80">时间：</span>
+                      <span className="tabular-nums text-foreground/85">{timeText}</span>
+                    </div>
+                    <div className="truncate">
+                      <span className="text-muted-foreground/80">账户：</span>
+                      <span className="text-foreground/85">{accountName}</span>
                     </div>
                   </div>
                 </div>
               )
             })}
           </div>
-          {imagePageCount > 1 && (
-            <div className="flex items-center justify-center gap-3 pt-2 text-xs text-muted-foreground">
-              <button type="button" disabled={imagePage === 1} onClick={() => setImagePage((p) => p - 1)} className="rounded border border-border px-2 py-1 disabled:opacity-40">上一页</button>
-              <span>第 {imagePage} / {imagePageCount} 页</span>
-              <button type="button" disabled={imagePage === imagePageCount} onClick={() => setImagePage((p) => p + 1)} className="rounded border border-border px-2 py-1 disabled:opacity-40">下一页</button>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card/70 px-3 py-1.5">
+            <span className="text-[11px] text-muted-foreground">
+              共 {groups.length} 条 · {imageCount} 张
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="上一页"
+                disabled={imagePage === 1}
+                onClick={() => setImagePage((p) => Math.max(1, p - 1))}
+                className="flex h-6 w-6 items-center justify-center rounded border border-border text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              {historyPageNumbers(imagePage, imagePageCount).map((n, i) =>
+                n === "gap" ? (
+                  <span key={`gap-${i}`} className="px-1 text-[11px] text-muted-foreground">…</span>
+                ) : (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setImagePage(n)}
+                    className={cn(
+                      "h-6 min-w-6 rounded px-1.5 text-[11px] tabular-nums transition-colors",
+                      n === imagePage
+                        ? "border border-primary/40 bg-primary/10 font-semibold text-primary"
+                        : "border border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                    )}
+                  >
+                    {n}
+                  </button>
+                ),
+              )}
+              <button
+                type="button"
+                aria-label="下一页"
+                disabled={imagePage === imagePageCount}
+                onClick={() => setImagePage((p) => Math.min(imagePageCount, p + 1))}
+                className="flex h-6 w-6 items-center justify-center rounded border border-border text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
             </div>
-          )}
+            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <select
+                value={pageSize}
+                onChange={(e) => setPageSize(Number(e.target.value))}
+                className="h-6 rounded border border-border bg-card px-1 text-[11px] text-foreground focus:border-primary/50 focus:outline-none"
+              >
+                {[10, 20, 50].map((n) => (
+                  <option key={n} value={n}>{n} 条/页</option>
+                ))}
+              </select>
+              <span className="ml-1">跳至</span>
+              <input
+                value={jumpDraft}
+                inputMode="numeric"
+                onChange={(e) => setJumpDraft(e.target.value.replace(/[^0-9]/g, ""))}
+                onKeyDown={(e) => { if (e.key === "Enter") commitJump() }}
+                onBlur={commitJump}
+                className="h-6 w-9 rounded border border-border bg-card text-center text-[11px] tabular-nums text-foreground focus:border-primary/50 focus:outline-none"
+              />
+              <span>页</span>
+            </div>
+          </div>
         </>
       )}
 

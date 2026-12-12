@@ -3465,11 +3465,8 @@ export function FreeformGenTool({ p }: Props) {
               <div className="space-y-10 pb-6">
                 {turns.map((t) => (
                   <div key={t.id} className="space-y-3">
-                    {/* 一行提示词：头像 + 参考图缩略 + 文案 + 参数标签 */}
+                    {/* 一行提示词：参考图缩略 + 文案 + 参数标签 */}
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E3E7EE] bg-white text-[12px] font-semibold text-foreground/60">
-                        G
-                      </span>
                       {(t.id === resultTaskId ? currentRefs : (turnRefs[t.id] || [])).slice(0, 3).map((url, i) => (
                         <img
                           key={i}

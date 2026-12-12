@@ -35,6 +35,8 @@ export interface RhConfig {
   cnApiKey: string
   /** 国内站钱包 Key（换脸/换装等 Settings 节点注入，或走现金计费） */
   cnWalletKey: string
+  /** 国内站「企业级-共享 API Key」：标准模型 API（/openapi/v2/{endpoint}）专用 */
+  cnSharedApiKey?: string
   zhenzhenWorkshopKey?: string
   /** 国外站 RH 币 Key */
   intlApiKey: string
@@ -53,6 +55,7 @@ function emptyConfig(): RhConfig {
     intlBaseUrl: INTL_BASE,
     cnApiKey: "",
     cnWalletKey: "",
+    cnSharedApiKey: "",
     zhenzhenWorkshopKey: "",
     intlApiKey: "",
     intlWalletKey: "",
@@ -84,6 +87,7 @@ export function loadRhConfig(): RhConfig {
         intlBaseUrl: String(data.intlBaseUrl || INTL_BASE).replace(/\/+$/, "") || INTL_BASE,
         cnApiKey: String(data.cnApiKey || ""),
         cnWalletKey: String(data.cnWalletKey || data.cnWallet || ""),
+        cnSharedApiKey: String(data.cnSharedApiKey || ""),
         zhenzhenWorkshopKey: String(data.zhenzhenWorkshopKey || ""),
         intlApiKey: String(data.intlApiKey || ""),
         intlWalletKey: String(data.intlWalletKey || data.intlWallet || ""),
@@ -101,6 +105,7 @@ export function loadRhConfig(): RhConfig {
       // 仍保留 cn 字段若旧数据显式有
       if (data.cnApiKey) cfg.cnApiKey = String(data.cnApiKey)
       if (data.cnWalletKey) cfg.cnWalletKey = String(data.cnWalletKey)
+      if (data.cnSharedApiKey) cfg.cnSharedApiKey = String(data.cnSharedApiKey)
       if (data.zhenzhenWorkshopKey) cfg.zhenzhenWorkshopKey = String(data.zhenzhenWorkshopKey)
       cfg.workflows = Array.isArray(data.workflows) ? data.workflows.map(normalize) : []
     }
@@ -190,6 +195,12 @@ export function getAiWalletKey(cfg: RhConfig): string {
 /** AI 站余额不足时，一句话改图允许改用 CN 站钱包 Key重试一次。 */
 export function getCnWalletKey(cfg: RhConfig): string {
   return String(cfg.cnWalletKey || "").trim()
+}
+
+/** 国内站「企业级-共享 API Key」：标准模型 API 专用（消费级/会员 Key 不能调模型 API） */
+export function getCnSharedApiKey(cfg: RhConfig): string {
+  // 绝不回退到消费级钱包 Key —— 模型 API 会直接判定 Key 类型不符
+  return String(cfg.cnSharedApiKey || "").trim()
 }
 
 /** 当前站点是否至少有一把可用 Key（币或钱包） */

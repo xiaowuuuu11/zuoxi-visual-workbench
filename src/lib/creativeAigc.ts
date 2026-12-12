@@ -8,6 +8,7 @@ import { ensureImageWithinApiLimits } from "@/lib/imageCompress"
 import { resolveCreativeSlug, SEEDREAM_MODEL_DEFS } from "@/config/creativeModels"
 import { parseOutfitPerImageCount } from "@/config/outfitBatch"
 import { buildFacePrompt, faceImageRoles, type FaceImageRole } from "@/config/facePromptTemplate"
+import { CREATIVE_AIGC_REGION, creativeAigcKey } from "@/config/creativeApi"
 
 /**
  * 换衣 / 换脸的云端 AIGC 生成链路。
@@ -140,7 +141,10 @@ export async function uploadCreativeAigcFiles(
     const prepared = await ensureImageWithinApiLimits(unique[i], {
       nameHint: unique[i].name || `creative-${i + 1}.png`,
     })
-    const res = await uploadAigcMedia(prepared, "image")
+    const res = await uploadAigcMedia(prepared, "image", {
+      region: CREATIVE_AIGC_REGION,
+      apiKey: creativeAigcKey(),
+    })
     const url = String(res?.downloadUrl || "").trim()
     if (!url) throw new Error("参考图上传失败，请重试")
     urls.set(unique[i], url)
@@ -170,7 +174,7 @@ export async function runCreativeAigcJob(opts: {
   const res: AigcResult = await callAigcAndPoll(opts.slug, body, {
     signal: opts.signal,
     apiKey: opts.apiKey,
-    region: "intl",
+    region: CREATIVE_AIGC_REGION,
   })
   if (res.status !== "success") {
     throw new Error(formatAigcFailureMessage(res))

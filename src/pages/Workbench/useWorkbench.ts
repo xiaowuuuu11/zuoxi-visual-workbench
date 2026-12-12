@@ -39,6 +39,7 @@ import { isLightThumbDataUrl, makeThumbDataUrl } from '@/lib/imageThumb'
 export { proxiedImageUrl } from '@/lib/imageProxy'
 import { loadProviders, getDefaultProvider, type Provider } from '@/lib/apiSettings'
 import { loadRhConfig, getActiveKey, getActiveWalletKey, getRhNodeBaseUrl, getAiNodeBaseUrl, getAiWalletKey, hasAnyActiveKey } from '@/lib/rhStore'
+import { CREATIVE_AIGC_KEY_HINT, CREATIVE_AIGC_KEY_INVALID_HINT, creativeAigcKey } from '@/config/creativeApi'
 import { getRhAccessToken } from '@/lib/rhLogin'
 import { cancelRhTask, runRhBottomOutfitWorkflow, runRhFaceSwapWorkflow, runRhMultiOutfitWorkflow, runRhWorkflowFull, runRhTopOutfitWorkflow, pollWorkflow, fetchWorkflowSchema, type RhInput } from '@/lib/runninghub'
 import { callAiAppAndPoll, uploadAiAppMedia, formatAiAppFailureMessage, type AiAppRunResponse } from '@/lib/aigc'
@@ -4333,11 +4334,11 @@ export function useWorkbench() {
       // VibeX 线上环境由登录态隐式提供 Key；本地运行的上传、提交、查询、取消
       // 始终只使用国内站 RH 币 Key。工作流内部节点的钱包 Key 单独注入，不能混用。
       rhApiKey = getActiveKey(rhCfg)
-      // 换衣/换脸现在走 AIGC 模型接口（钱包 Key），不再依赖国内站 RH 币 Key
+      // 换衣/换脸现在走 AIGC 标准模型接口（国内站企业级-共享 API Key）
       const creativeAigcTool = tool.toolKey === 'outfit-change' || tool.toolKey === 'face-swap'
       if (creativeAigcTool) {
-        if (!getAiWalletKey(rhCfg).trim() && !getRhAccessToken()) {
-          failAndRequeue('国际站 AI 钱包 Key 缺失，请到「API 设置 → RunningHub」填写国际站钱包 Key 或重新登录')
+        if (!creativeAigcKey(rhCfg) && !getRhAccessToken()) {
+          failAndRequeue(CREATIVE_AIGC_KEY_HINT)
           return
         }
       } else if (!rhApiKey.trim() && !getRhAccessToken()) {
@@ -4775,7 +4776,7 @@ export function useWorkbench() {
         const uploaded = await uploadCreativeAigcFiles(plan.jobs, runCtrl.signal, (done, total) => {
           setRunStatus(`上传参考图 ${done}/${total}…`)
         })
-        const walletKey = String(getAiWalletKey(loadRhConfig()) || '').trim()
+        const walletKey = creativeAigcKey(loadRhConfig())
         const finalImages: string[] = []
         setRunOutputs(plan.jobs.map(() => ({ url: '', status: 'pending' as const, elapsed: 0 })))
         for (let i = 0; i < plan.jobs.length; i++) {
@@ -4843,7 +4844,7 @@ export function useWorkbench() {
         } catch (e) {
           const raw = e instanceof Error ? e.message : String(e || '生成失败')
           const detail = /login_required|API Key\u4e0d\u5b58\u5728|\u767b\u5f55\u6001\u5df2\u8fc7\u671f|rh_login_required/i.test(raw)
-            ? '国际站 AI 钱包 Key 无效或已过期，请到「API 设置 → RunningHub」重新填写国际站钱包 Key'
+            ? CREATIVE_AIGC_KEY_INVALID_HINT
             : raw
           throw new Error(AIGC_DIRECT_ERROR_PREFIX + detail)
         }

@@ -263,6 +263,34 @@ export function RunningHubPage({ embedded = false }: { embedded?: boolean } = {}
               <p className="font-mono text-[11px] text-primary/80">已保存：{maskKey(config.cnWalletKey)}</p>
             </div>
           </div>
+          <div className="mt-3 rounded-lg border border-primary/30 bg-card/60 p-3 space-y-1.5">
+            <Label className="flex items-center gap-1.5 text-xs">
+              <KeyRound className="h-3.5 w-3.5 text-primary" /> 企业级-共享 API Key（模型 API / 三创作板块专用）
+            </Label>
+            <KeyInput
+              id="cn-shared"
+              value={config.cnSharedApiKey || ""}
+              onChange={(v) => patch({ cnSharedApiKey: v, region: "cn" })}
+              placeholder="国内站企业级-共享 API Key（32 位）"
+              show={!!showKeys["cn-shared"]}
+              onToggleShow={(v) => toggleShow("cn-shared", v)}
+            />
+            <p className="text-[11px] leading-relaxed text-muted-foreground">
+              自由换衣 / 换脸换背景 / 自由创作调用的标准模型 API 只认这把 Key，
+              <span className="font-medium text-foreground">消费级-会员（RH 币）Key 不支持模型 API</span>。
+              创建与查看余额：
+              <a
+                href="https://www.runninghub.cn/call-api/bill-task?tab=keys&type=shared"
+                target="_blank"
+                rel="noreferrer"
+                className="ml-1 text-primary underline"
+              >
+                API Key 页面（企业级-共享）
+              </a>
+              。留空时自动使用本地 .env.local 的 RH_API_KEY（本地开发已预置）。
+            </p>
+            <p className="font-mono text-[11px] text-primary/80">已保存：{maskKey(config.cnSharedApiKey || "")}</p>
+          </div>
           <div className="mt-3 space-y-1.5">
             <Label className="text-xs">国内站请求地址</Label>
             <Input

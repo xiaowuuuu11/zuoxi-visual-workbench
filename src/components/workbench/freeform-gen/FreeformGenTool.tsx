@@ -40,7 +40,8 @@ import {
   saveProviders,
   type Provider,
 } from "@/lib/apiSettings"
-import { loadRhConfig, getAiWalletKey } from "@/lib/rhStore"
+import { loadRhConfig } from "@/lib/rhStore"
+import { CREATIVE_AIGC_REGION, creativeAigcKey } from "@/config/creativeApi"
 import {
   modelSupports,
   type RunningHubAiImageModel,
@@ -608,7 +609,10 @@ async function uploadWithRetry(file: File, tries = 5): Promise<string> {
           // 出站文件名保持 ASCII，避免 RH multipart 解析失败
           `image-${Date.now()}.jpg`,
         )
-        const up = await uploadAigcMedia(prepared)
+        const up = await uploadAigcMedia(prepared, "image", {
+          region: CREATIVE_AIGC_REGION,
+          apiKey: creativeAigcKey(),
+        })
         const url =
           (up as { download_url?: string; downloadUrl?: string; url?: string }).download_url ||
           (up as { downloadUrl?: string }).downloadUrl ||
@@ -1286,7 +1290,10 @@ export function FreeformGenTool({ p }: Props) {
       }
       try {
         const model = String((h as any).aigcModel || h.scalars?.modelSlug || "").trim() || undefined
-        const res = await resumeAigcJob({ jobId, model }, { signal: ctrl.signal })
+        const res = await resumeAigcJob(
+          { jobId, model },
+          { signal: ctrl.signal, region: CREATIVE_AIGC_REGION, apiKey: creativeAigcKey() },
+        )
         if (ctrl.signal.aborted) return
         if (res.status !== "success") {
           const msg = formatAigcFailureMessage(res)
@@ -2125,7 +2132,10 @@ export function FreeformGenTool({ p }: Props) {
         ...buildRequestBody(pricePrompt, []),
         ...placeholder,
       }
-      const prev = await previewAigcPrice(modelSlug, body, priceAbort.signal)
+      const prev = await previewAigcPrice(modelSlug, body, priceAbort.signal, {
+        region: CREATIVE_AIGC_REGION,
+        apiKey: creativeAigcKey(),
+      })
       if (priceAbort.signal.aborted) return
       setUnitPriceText(formatUnitPrice(prev) || "")
     } catch {
@@ -2616,11 +2626,11 @@ export function FreeformGenTool({ p }: Props) {
           }
         } else {
           const rhConfig = loadRhConfig()
-          const aiWalletKey = getAiWalletKey(rhConfig)
+          const modelApiKey = creativeAigcKey(rhConfig)
           let res = await callAigcAndPoll(runModelSlug, body, {
             signal: ctrl.signal,
-            apiKey: aiWalletKey,
-            region: "intl",
+            apiKey: modelApiKey,
+            region: CREATIVE_AIGC_REGION,
           })
           if (res.status !== "success") {
             const formatted = formatAigcFailureMessage(res)

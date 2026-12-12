@@ -268,9 +268,13 @@ function isTransientHttpStatus(status: number): boolean {
   )
 }
 
-function rhAiProxyUrl(path: string): string {
+/**
+ * 本地 Vite 代理兜底用的 URL。vite.local.config.ts 里 /__rh-ai → runninghub.ai，
+ * /__rh → runninghub.cn，两者都会 rewrite 成 /openapi/v2/*。
+ */
+function rhAiProxyUrl(path: string, region: "cn" | "intl" = "intl"): string {
   const clean = path.startsWith("/") ? path : `/${path}`
-  return `${window.location.origin}/__rh-ai${clean}`
+  return `${window.location.origin}${region === "cn" ? "/__rh" : "/__rh-ai"}${clean}`
 }
 
 function isPocketBaseExternalNetworkFailure(text: string): boolean {
@@ -353,13 +357,14 @@ async function submitViaRhAiProxy(
   body: Record<string, unknown>,
   apiKey: string,
   signal?: AbortSignal,
+  region: "cn" | "intl" = "intl",
 ): Promise<Response | null> {
   const endpoint = RH_AI_MODEL_ENDPOINTS[modelName]
   if (!endpoint || !apiKey) return null
   const directBody = { ...body }
   delete directBody.model
   delete directBody.page
-  return fetch(rhAiProxyUrl(`/${endpoint}`), {
+  return fetch(rhAiProxyUrl(`/${endpoint}`, region), {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify(directBody),
@@ -371,8 +376,9 @@ async function pollViaRhAiProxy(
   rhTaskId: string,
   apiKey: string,
   signal?: AbortSignal,
+  region: "cn" | "intl" = "intl",
 ): Promise<Response> {
-  return fetch(rhAiProxyUrl("/query"), {
+  return fetch(rhAiProxyUrl("/query", region), {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({ taskId: rhTaskId }),
@@ -504,11 +510,18 @@ function enqueueAigcUpload<T>(job: () => Promise<T>): Promise<T> {
   return run
 }
 
-export async function uploadAigcMedia(file: File | Blob, fileType?: AigcUploadFileType): Promise<AigcUploadResponse>
-export async function uploadAigcMedia(file: File | Blob, legacyFilename: string): Promise<string>
+/** 上传可选站点 / Key：默认沿用旧行为（国际 AI 站 + 国际站钱包 Key），三个创作板块显式传 cn。 */
+export interface AigcUploadOpts {
+  region?: "cn" | "intl"
+  apiKey?: string
+}
+
+export async function uploadAigcMedia(file: File | Blob, fileType?: AigcUploadFileType, opts?: AigcUploadOpts): Promise<AigcUploadResponse>
+export async function uploadAigcMedia(file: File | Blob, legacyFilename: string, opts?: AigcUploadOpts): Promise<string>
 export async function uploadAigcMedia(
   file: File | Blob,
   second: string = "image",
+  opts?: AigcUploadOpts,
 ): Promise<AigcUploadResponse | string> {
   return enqueueAigcUpload(async () => {
   const legacyCall = !(AIGC_UPLOAD_FILE_TYPES as readonly string[]).includes(second)
@@ -518,12 +531,12 @@ export async function uploadAigcMedia(
     : (second as AigcUploadFileType)
   const base = getPocketBaseUrl()
   const headers: Record<string, string> = { ...vibexAuthHeaders() }
-  // RunningHub AI 图像模型固定走国际 AI 站，与 getAiWalletKey 使用同一站点。
-  headers["X-Rh-Region"] = "intl"
+  // 默认沿用旧行为（国际 AI 站 + 同一站点的钱包 Key）；传 opts 时上传与提交必须用同一站点、同一把 Key。
+  const uploadRegion: "cn" | "intl" = opts?.region === "cn" ? "cn" : "intl"
+  headers["X-Rh-Region"] = uploadRegion
   if (pb.authStore.token) headers.Authorization = pb.authStore.token
   try {
-    // 一句话改图固定走 RunningHub AI 站，上传和提交使用同一把 AI 站钱包 Key。
-    const key = getAiWalletKey(loadRhConfig())
+    const key = String(opts?.apiKey || getAiWalletKey(loadRhConfig()) || "").trim()
     if (key) {
       headers["X-Rh-Api-Key"] = key
       headers.Authorization = `Bearer ${key}`
@@ -644,13 +657,13 @@ export async function uploadAigcMedia(
     if (isPocketBaseExternalNetworkFailure(text)) {
       const directHeaders: Record<string, string> = {}
       try {
-        const key = getAiWalletKey(loadRhConfig())
+        const key = String(opts?.apiKey || getAiWalletKey(loadRhConfig()) || "").trim()
         if (key) directHeaders.Authorization = `Bearer ${key}`
       } catch { /* ignore malformed local settings */ }
       const directForm = new FormData()
       directForm.append("fileType", fileType)
       directForm.append("file", uploadBlob, uploadFilename)
-      const directRes = await fetch(rhAiProxyUrl("/media/upload/binary"), {
+      const directRes = await fetch(rhAiProxyUrl("/media/upload/binary", uploadRegion), {
         method: "POST",
         headers: directHeaders,
         body: directForm,
@@ -798,7 +811,7 @@ async function pollAigcToResult(
     let pollRes: Response
     try {
       pollRes = opts.directRhTask
-        ? await pollViaRhAiProxy(String(opts.rhTaskId || taskId), String(opts.apiKey || ""), opts.signal)
+        ? await pollViaRhAiProxy(String(opts.rhTaskId || taskId), String(opts.apiKey || ""), opts.signal, opts.region)
         : await fetchAigcRoute(pollFlat, pollLegacy, {
             method: "POST",
             credentials: "include",
@@ -968,7 +981,7 @@ export async function callAigcAndPoll(
   if (!submitRes.ok && isPocketBaseExternalNetworkFailure(lastSubmitErr)) {
     try {
       const key = String(opts?.apiKey || getAiWalletKey(loadRhConfig()) || "").trim()
-      const directRes = await submitViaRhAiProxy(modelName, submitBody, key, opts?.signal)
+      const directRes = await submitViaRhAiProxy(modelName, submitBody, key, opts?.signal, opts?.region)
       if (directRes) {
         submitRes = directRes
         directRhTask = true
@@ -1045,13 +1058,21 @@ export async function callAigcAndPoll(
 // resume 也不会立刻超时。
 export async function resumeAigcJob(
   item: { jobId: string; model?: string },
-  opts?: { pollIntervalMs?: number; deadlineMs?: number; signal?: AbortSignal },
+  opts?: {
+    pollIntervalMs?: number
+    deadlineMs?: number
+    signal?: AbortSignal
+    apiKey?: string
+    region?: "cn" | "intl"
+  },
 ): Promise<AigcResult> {
   return pollAigcToResult(item.jobId, {
     pollIntervalMs: opts?.pollIntervalMs,
     deadlineMs: opts?.deadlineMs,
     signal: opts?.signal,
     model: item.model,
+    apiKey: opts?.apiKey,
+    region: opts?.region,
   })
 }
 
@@ -1329,6 +1350,7 @@ export async function previewAigcPrice(
   modelName: string,
   body: unknown,
   signal?: AbortSignal,
+  opts?: { region?: "cn" | "intl"; apiKey?: string },
 ): Promise<AigcPricePreview> {
   try {
     // 走统一路由层：含 5xx 短重试；询价失败只隐藏徽标，绝不抛错
@@ -1342,8 +1364,8 @@ export async function previewAigcPrice(
         const res = await fetchAigcRoute("/api/aigc/price-preview", null, {
           method: "POST",
           credentials: "include",
-          // 一句话改图的标准模型固定走 RunningHub AI 国际站，不能跟随通用页面的国内站选择。
-          headers: buildHeaders(undefined, "intl"),
+          // 默认沿用国际站；调用方可传 region/apiKey，让询价与提交走同一站点、同一把 Key。
+          headers: buildHeaders(opts?.apiKey, opts?.region ?? "intl"),
           body: payload,
           signal,
         })

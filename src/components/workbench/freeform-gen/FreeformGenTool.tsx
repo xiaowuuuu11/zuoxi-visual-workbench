@@ -3329,6 +3329,33 @@ export function FreeformGenTool({ p }: Props) {
     })()
   }, [items.length, limitGate, maxImages, onUpload])
 
+  /**
+   * 拖拽遮罩兜底：卡片内的参考图上传区会在自己的 drop 里 stopPropagation，
+   * 外层收不到 onDrop，`松开即可上传参考图` 遮罩就会一直挂着。
+   * 这里在 window 捕获阶段统一清理，无论文件最终由谁处理都不会残留。
+   */
+  useEffect(() => {
+    const reset = () => {
+      cardDragDepth.current = 0
+      setCardDropActive(false)
+    }
+    const onDocDragLeave = (e: DragEvent) => {
+      // relatedTarget 为空 = 已经拖出浏览器窗口，不会再收到 drop
+      if (e.relatedTarget) return
+      reset()
+    }
+    window.addEventListener("drop", reset, true)
+    window.addEventListener("dragend", reset, true)
+    window.addEventListener("blur", reset)
+    document.addEventListener("dragleave", onDocDragLeave, true)
+    return () => {
+      window.removeEventListener("drop", reset, true)
+      window.removeEventListener("dragend", reset, true)
+      window.removeEventListener("blur", reset)
+      document.removeEventListener("dragleave", onDocDragLeave, true)
+    }
+  }, [])
+
   // 按钮始终可点（有提示词且渠道就绪）；满 3 路时点下去再提示，不禁用
   const canGen = Boolean(
     prompt.trim() &&
@@ -3590,9 +3617,12 @@ export function FreeformGenTool({ p }: Props) {
               e.dataTransfer.dropEffect = "copy"
               if (!cardDropActive) setCardDropActive(true)
             }}
-            onDragLeave={() => {
-              cardDragDepth.current = Math.max(0, cardDragDepth.current - 1)
-              if (!cardDragDepth.current) setCardDropActive(false)
+            onDragLeave={(e) => {
+              // 指针移出卡片本体才收遮罩；在卡片内子元素之间移动保持高亮
+              const next = e.relatedTarget as Node | null
+              if (next && e.currentTarget.contains(next)) return
+              cardDragDepth.current = 0
+              setCardDropActive(false)
             }}
             onDrop={(e) => {
               if (!e.dataTransfer.types.includes("Files")) return

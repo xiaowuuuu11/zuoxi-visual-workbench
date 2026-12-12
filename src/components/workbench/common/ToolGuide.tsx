@@ -287,14 +287,14 @@ export const TOOL_GUIDES: Record<ToolGuideKey, ToolGuideDoc> = {
   },
   "person-three-view": {
     title: "人物三视图 · 使用说明",
-    subtitle: "用人物形象（必填）+ 可选比例/服装，生成横向身份参考卡（支持本地 / 云端）",
+    subtitle: "用人物形象（必填）+ 可选比例/服装，生成横向身份参考卡（云端生成）",
     sections: [
       {
         title: "适合做什么",
         body: [
           "电商/设计用的人物身份参考卡：左侧面部特写 + 右侧全身正面/侧面/背面。",
           "先定脸与身份，再可选指定身材比例和穿搭。",
-          "顶部可切「本地」或「云端」；云端已接入正式工作流。",
+          "全流程走云端 API，无需切换运行版本。",
         ],
       },
       {
@@ -311,7 +311,7 @@ export const TOOL_GUIDES: Record<ToolGuideKey, ToolGuideDoc> = {
         title: "注意",
         body: [
           "画面比例与清晰度固定为 16:9 / 2K。",
-          "当前请使用本机生成；生成前请在「平台设置」补全云端账号。",
+          "生成前请在「平台设置」补全云端账号。",
           "服装最多 3 张。",
         ],
       },
@@ -328,13 +328,13 @@ export const TOOL_GUIDES: Record<ToolGuideKey, ToolGuideDoc> = {
           "1. 上传平铺图。",
           "2. 上传或从素材库选择参考图。",
           "3. 选择图片比例和分辨率。",
-          "4. 确认本地 ComfyUI 已连接后点生成。",
+          "4. 确认网络正常后点生成。",
         ],
       },
       {
         title: "注意",
         body: [
-          "本地工作流当前需要平铺图和参考图各 1 张。",
+          "当前工作流需要平铺图和参考图各 1 张。",
           "参考图库的官方图片入口后续接入，当前可使用上传或素材库选择。",
         ],
       },
@@ -342,7 +342,7 @@ export const TOOL_GUIDES: Record<ToolGuideKey, ToolGuideDoc> = {
   },
   "color-swap": {
     title: "一键换色 · 使用说明",
-    subtitle: "按参考色给款式快速换色（支持本地 / 云端）",
+    subtitle: "按参考色给款式快速换色（云端生成）",
     sections: [
       {
         title: "操作步骤",
@@ -350,7 +350,7 @@ export const TOOL_GUIDES: Record<ToolGuideKey, ToolGuideDoc> = {
           "1. 上传待换色的款式图。",
           "2. 上传参考色图片（色卡或带目标颜色的图）。",
           "3. 可按需填写补充提示词。",
-          "4. 顶部可选「本地」或「云端」，点生成后右侧查看结果。",
+          "4. 点生成后右侧查看结果。",
         ],
       },
       {
@@ -358,7 +358,7 @@ export const TOOL_GUIDES: Record<ToolGuideKey, ToolGuideDoc> = {
         body: [
           "款式图主体清晰、背景干净更稳。",
           "参考色尽量纯净、占画面主体，效果更准。",
-          "本地需连接本机服务；云端需在 API 设置里配好账号。",
+          "生成前请在「平台设置」配好云端账号。",
         ],
       },
     ],

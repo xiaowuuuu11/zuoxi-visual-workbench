@@ -1537,7 +1537,7 @@ export function useWorkbench() {
   const [comfyApiKey, setComfyApiKey] = useState<string>(() => {
     try { return localStorage.getItem('comfyui_youchuang_api_key') || '' } catch { return '' }
   })
-  // 全局运行版本：本地 ComfyUI / 云端 RunningHub（顶栏可切换，localStorage 持久化）
+  // 运行版本：已统一走云端 API（RunningHub），保留状态位仅为兼容旧调用
   const [runtimeMode, setRuntimeModeState] = useState<RuntimeMode>(() => loadRuntimeMode())
   const setRuntimeMode = useCallback((mode: RuntimeMode) => {
     setRuntimeModeState(mode)
@@ -5111,7 +5111,7 @@ export function useWorkbench() {
         // 兼容旧 key：normal → multi
         let wfDef0 = tool.rhConfig.rhWorkflows[variant]
         if (!wfDef0 && variant === 'multi') wfDef0 = tool.rhConfig.rhWorkflows['normal']
-        if (!wfDef0) throw new Error('当前模式暂未开通，请换一种方式或切换本地/云端后再试')
+        if (!wfDef0) throw new Error('当前模式暂未开通，请换一种方式后再试')
         if (!String(wfDef0.workflowId || '').trim()) {
           if (tool.toolKey === 'outdoor-shoot') {
             throw new Error('外景该模式暂未开通，请先完善参考图与选项，或换一种方式生成')
@@ -5132,7 +5132,7 @@ export function useWorkbench() {
             : variant === 'face-student' ? '初中生脸部修复'
             : variant === 'single' ? '外景单人'
             : `模式 ${variant}`
-          throw new Error(`${versionLabel} 暂未开通，请换其他方式或切换本地/云端后再试`)
+          throw new Error(`${versionLabel} 暂未开通，请换其他方式再试`)
         }
         // eslint-disable-next-line no-console
         console.log('[RH] rhWorkflows variant=', variant, 'workflowId=', wfDef0.workflowId, 'fields=', wfDef0.fields.map((f: any) => `${f.node}.${f.slot}`).join(','))

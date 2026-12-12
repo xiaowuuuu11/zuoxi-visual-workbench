@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react"
 import { TopBar } from "@/components/workbench/layout/TopBar"
 import { SideBar } from "@/components/workbench/layout/SideBar"
-import { ComfyStatusBar } from "@/components/workbench/layout/ComfyStatusBar"
 import { FaceSwapTool } from "@/components/workbench/face-swap/FaceSwapTool"
 import { OutfitChangeTool } from "@/components/workbench/outfit-change/OutfitChangeTool"
 import { FreeformGenTool } from "@/components/workbench/freeform-gen/FreeformGenTool"
@@ -61,12 +60,6 @@ export function WorkbenchPage(p: WorkbenchProps) {
   const isLibrary = activeKey === LIBRARY_KEY
   const isUsage = activeKey === USAGE_KEY
   const isPlatformSettings = activeKey === PLATFORM_SETTINGS_KEY
-  const showLocalComfyBar =
-    p.runtimeMode === "local" &&
-    !isPlatformSettings &&
-    !isUsage &&
-    !isHistory &&
-    !isLibrary
 
   if (locked) {
     return <LockScreen onUnlock={() => setLocked(false)} />
@@ -74,13 +67,7 @@ export function WorkbenchPage(p: WorkbenchProps) {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-secondary/30 to-background">
-      <TopBar
-        onToggleSidebar={() => setSidebarOpen(true)}
-        runtimeMode={p.runtimeMode}
-        onRuntimeModeChange={p.setRuntimeMode}
-        localOnline={p.comfyOnline}
-        cloudReady={p.cloudReady}
-      />
+      <TopBar onToggleSidebar={() => setSidebarOpen(true)} />
       <AlertDialog
         open={Boolean(p.pathBlockAlert)}
         onOpenChange={(open) => {
@@ -123,18 +110,6 @@ export function WorkbenchPage(p: WorkbenchProps) {
         />
         <main className="flex-1 min-w-0 px-4 py-5 lg:px-6 lg:py-6" style={{ contain: "layout style" }}>
           <div className="w-full space-y-5">
-            {showLocalComfyBar && (
-              <div className="animate-in fade-in duration-300">
-                <ComfyStatusBar
-                  online={p.comfyOnline}
-                  url={p.comfyUrl}
-                  refreshing={p.refreshing}
-                  onUrlChange={p.setComfyUrl}
-                  onRefresh={p.refreshComfy}
-                />
-              </div>
-            )}
-
             {isPlatformSettings && (
               <div className="rounded-2xl border border-border/60 bg-card/80 p-5 shadow-[var(--elev-raised)] backdrop-blur-md">
                 <h1 className="mb-4 text-2xl font-bold text-foreground">

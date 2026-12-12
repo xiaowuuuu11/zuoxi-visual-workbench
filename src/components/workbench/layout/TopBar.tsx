@@ -2,24 +2,12 @@ import { Link } from "react-router-dom"
 import { Home, Menu } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import brandLogo from "@/assets/brand-logo.png"
-import { RuntimeModeSwitch } from "@/components/workbench/layout/RuntimeModeSwitch"
-import type { RuntimeMode } from "@/lib/runtimeMode"
 
 interface TopBarProps {
   onToggleSidebar?: () => void
-  runtimeMode?: RuntimeMode
-  onRuntimeModeChange?: (mode: RuntimeMode) => void
-  localOnline?: boolean | null
-  cloudReady?: boolean
 }
 
-export function TopBar({
-  onToggleSidebar,
-  runtimeMode = "cloud",
-  onRuntimeModeChange,
-  localOnline = null,
-  cloudReady = false,
-}: TopBarProps) {
+export function TopBar({ onToggleSidebar }: TopBarProps) {
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border/70 bg-card/90 px-4 backdrop-blur-md lg:px-6">
       <div className="flex items-center gap-3">
@@ -42,7 +30,7 @@ export function TopBar({
           <div className="leading-tight">
             <div className="text-base font-bold tracking-tight text-foreground">左西电商视觉工作台</div>
             <div className="hidden text-[11px] text-muted-foreground sm:block">
-              点此回首页 · {runtimeMode === "local" ? "本地" : "云端"}
+              点此回首页
             </div>
           </div>
         </Link>
@@ -59,15 +47,6 @@ export function TopBar({
             <span className="text-sm font-medium">回首页</span>
           </Link>
         </Button>
-        {onRuntimeModeChange && (
-          <RuntimeModeSwitch
-            mode={runtimeMode}
-            onChange={onRuntimeModeChange}
-            localOnline={localOnline}
-            cloudReady={cloudReady}
-            compact
-          />
-        )}
       </div>
     </header>
   )

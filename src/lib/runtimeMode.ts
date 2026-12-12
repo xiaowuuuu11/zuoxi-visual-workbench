@@ -26,13 +26,8 @@ export const RUNTIME_MODE_OPTIONS: Array<{
 ]
 
 export function loadRuntimeMode(): RuntimeMode {
-  try {
-    const raw = localStorage.getItem(LS_KEY)
-    if (raw === "local" || raw === "cloud") return raw
-  } catch {
-    /* ignore */
-  }
-  // 默认云端：当前主链路已跑通 RunningHub
+  // 已统一走云端 API（RunningHub），不再提供「本地 / 云端」切换；
+  // 历史 localStorage 里的 local 一律忽略，避免老用户仍落到本机链路。
   return "cloud"
 }
 

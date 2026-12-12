@@ -333,9 +333,6 @@ export function OutfitChangeTool({ p }: Props) {
                 availableRefs={availableRefs}
               />
               <div className="flex flex-nowrap items-center gap-1.5 border-t border-[#E5E4DC] px-2 py-1.5">
-                <span className="flex items-center gap-0.5 text-[11px] text-muted-foreground">
-                  免责声明 <Info className="h-3 w-3" />
-                </span>
                 <Select
                   value={SEEDREAM_MODEL_DEFS.some((m) => m.id === String(scalars.outfitModel ?? "")) ? String(scalars.outfitModel) : "seedream5.5"}
                   onValueChange={(v) => setScalar("outfitModel", v)}

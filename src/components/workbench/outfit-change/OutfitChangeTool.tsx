@@ -226,31 +226,35 @@ export function OutfitChangeTool({ p }: Props) {
                 <div className="mb-2 text-[13px] font-semibold text-foreground">
                   <span className="text-destructive">*</span> 选择服装
                 </div>
-                <div className="space-y-2">
-                  <DropUploadBox
-                    label="服装图"
-                    compact
-                    badge={2}
-                    value={topSlot?.previewUrl ?? null}
-                    onChange={(f) => onPickFile("top", f)}
-                    onPickLibrary={() => setPicker({ open: true, kind: "asset", category: "outfit", target: "top" })}
-                  />
-                  <DropUploadBox
-                    label="细节图"
-                    compact
-                    value={detailSlot?.previewUrl ?? null}
-                    onChange={(f) => onPickFile("detail", f)}
-                    onPickLibrary={() => setPicker({ open: true, kind: "asset", category: "outfit", target: "detail" })}
-                  />
-                  <p className="text-[10px] leading-snug text-muted-foreground">
-                    请确认上传的多张图片属于同一套服装
-                  </p>
+                <div className="flex flex-wrap gap-2">
+                  <div className="w-[104px]">
+                    <DropUploadBox
+                      label="服装图"
+                      compact
+                      badge={2}
+                      value={topSlot?.previewUrl ?? null}
+                      onChange={(f) => onPickFile("top", f)}
+                      onPickLibrary={() => setPicker({ open: true, kind: "asset", category: "outfit", target: "top" })}
+                    />
+                  </div>
+                  <div className="w-[104px]">
+                    <DropUploadBox
+                      label="细节图"
+                      compact
+                      value={detailSlot?.previewUrl ?? null}
+                      onChange={(f) => onPickFile("detail", f)}
+                      onPickLibrary={() => setPicker({ open: true, kind: "asset", category: "outfit", target: "detail" })}
+                    />
+                  </div>
                 </div>
+                <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
+                  请确认上传的多张图片属于同一套服装
+                </p>
               </div>
 
               <div className="rounded-xl border border-[#EEEDE6] bg-[#F7F6F1] p-2.5">
                 <div className="mb-2 text-[13px] font-semibold text-foreground">选择模特</div>
-                <div className="space-y-2">
+                <div className="w-[104px]">
                   <DropUploadBox
                     label="模特图"
                     compact
@@ -291,7 +295,6 @@ export function OutfitChangeTool({ p }: Props) {
                 items={personItems}
                 maxCount={OUTFIT_MAX_REFERENCE_IMAGES}
                 badgeConstant={1}
-                large
                 hint="多张参考图会分别创建批量任务；每张都作为 @图1 使用。"
                 onChange={onPersonChange}
                 onUpload={onPersonUpload}

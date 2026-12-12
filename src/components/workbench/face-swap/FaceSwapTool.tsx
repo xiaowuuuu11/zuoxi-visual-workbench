@@ -152,7 +152,6 @@ export function FaceSwapTool({ p }: Props) {
                   items={poseBgItems}
                   maxCount={8}
                   composer
-                  large
                   badgeConstant={originalRefNumber || 1}
                   onChange={onPoseBgChange}
                   onUpload={onPoseBgUpload}
@@ -166,13 +165,15 @@ export function FaceSwapTool({ p }: Props) {
 
               <div className="rounded-xl border border-[#EEEDE6] bg-[#F7F6F1] p-2.5">
                 <div className="mb-2 text-[13px] font-semibold text-foreground">选择模特</div>
-                <DropUploadBox
-                  label="模特图"
-                  compact
-                  value={person?.previewUrl ?? null}
-                  onChange={(f) => handleSlotChange("personImage", f)}
-                  onPickLibrary={() => setPicker({ open: true, category: "person", target: "person" })}
-                />
+                <div className="w-[104px]">
+                  <DropUploadBox
+                    label="模特图"
+                    compact
+                    value={person?.previewUrl ?? null}
+                    onChange={(f) => handleSlotChange("personImage", f)}
+                    onPickLibrary={() => setPicker({ open: true, category: "person", target: "person" })}
+                  />
+                </div>
                 <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
                   上传要替换的人物脸部照片
                 </p>

@@ -21,6 +21,8 @@ import { SEEDREAM_MODEL_DEFS, resolveCreativeSlug } from "@/config/creativeModel
 import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTool"
 import { DropUploadBox, AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
 import { MultiImageUploader, type SlotItem } from "@/components/workbench/common/MultiImageUploader"
+import { HINT_BAR } from "@/components/workbench/common/uploadTheme"
+import { cn } from "@/lib/utils"
 import type { AssetCategory } from "@/lib/assetStore"
 import type { WorkbenchProps } from "@/pages/Workbench/useWorkbench"
 import { Wand2 } from "lucide-react"
@@ -219,8 +221,10 @@ export function OutfitChangeTool({ p }: Props) {
         {/* ============ 左：参数面板 ============ */}
         <div className="flex w-[480px] shrink-0 flex-col border-r border-[#ECEBE4] bg-white">
           {/* 顶部提示条 */}
-          <div className="m-3 flex items-start gap-2 rounded-lg border border-[#F1E7C8] bg-[#FFFBF0] px-3 py-2 text-[12px] leading-relaxed text-[#8B7A3E]">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <div className={cn(HINT_BAR, "m-3")}>
+            <span className="mt-[2px] flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border border-[#C6AE79]">
+              <span className="text-[8px] font-bold leading-none">i</span>
+            </span>
             <span>
               {batchPlan.refCount > 0
                 ? `已上传 ${batchPlan.refCount} 张参考图，将分别创建批量任务，每张出 ${batchPlan.perImage} 张。`

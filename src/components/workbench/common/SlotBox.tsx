@@ -1,9 +1,10 @@
 import { useRef, useState } from "react"
-import { ImageIcon, ZoomIn, Pencil, Trash2 } from "lucide-react"
+import { ImagePlus, ZoomIn, Pencil, Trash2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { DrawingCanvas } from "./DrawingCanvas"
 import { ImageLightbox } from "./ImageLightbox"
 import { useImageLimitGate } from "./ImageCompressDialog"
+import { UPLOAD_EMPTY_BLOCK, UPLOAD_DRAG_ACTIVE, UPLOAD_ICON, UPLOAD_HINT, UPLOAD_LINK, UPLOAD_TITLE } from "./uploadTheme"
 
 /**
  * 网格用单图上传槽 — 视觉与 DropUploadBox 统一：
@@ -136,17 +137,14 @@ export function SlotBox({
             onFile(e.dataTransfer.files?.[0] || null)
           }}
           className={cn(
-            "flex aspect-square w-full cursor-pointer flex-col items-stretch justify-center gap-2 rounded-xl border border-dashed px-2 transition-all sm:px-3",
-            dragOver
-              ? "border-primary bg-primary/5"
-              : "border-border/50 bg-card/40 hover:border-primary/40 hover:bg-primary/[0.03]",
+            "flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl px-2 transition-all sm:px-3",
+            UPLOAD_EMPTY_BLOCK,
+            dragOver && UPLOAD_DRAG_ACTIVE,
           )}
           style={{ textAlign: "center" }}
         >
-          <div className="mx-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted/60 text-muted-foreground/80 sm:h-12 sm:w-12">
-            <ImageIcon className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.6} />
-          </div>
-          <div className="px-1 text-center text-xs font-normal text-foreground">
+          <ImagePlus className={cn("mb-1 h-7 w-7 shrink-0", UPLOAD_ICON)} strokeWidth={1.4} />
+          <div className={cn("px-1 text-center text-[13px] font-medium", UPLOAD_TITLE)}>
             {required && <span className="text-destructive">*</span>}
             {required ? " " : null}
             {label}
@@ -156,7 +154,7 @@ export function SlotBox({
               {hint}
             </div>
           ) : (
-            <div className="text-center text-[11px] text-muted-foreground">点击或拖拽上传</div>
+            <div className={cn("text-center text-[11px]", UPLOAD_HINT)}>点击或拖拽上传</div>
           )}
           {onPickLibrary && (
             <button
@@ -165,7 +163,7 @@ export function SlotBox({
                 e.stopPropagation()
                 onPickLibrary()
               }}
-              className="mt-0.5 text-center text-xs font-medium text-primary hover:underline"
+              className={cn("mt-0.5 text-center text-xs font-medium", UPLOAD_LINK)}
             >
               {libraryLabel}
             </button>

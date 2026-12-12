@@ -5,6 +5,15 @@ import { Button } from "@/components/ui/button"
 import { DrawingCanvas } from "./DrawingCanvas"
 import { ImageLightbox } from "./ImageLightbox"
 import { useImageLimitGate } from "./ImageCompressDialog"
+import {
+  UPLOAD_EMPTY_BLOCK,
+  UPLOAD_DRAG_ACTIVE,
+  UPLOAD_PLUS,
+  UPLOAD_ICON,
+  UPLOAD_TITLE,
+  UPLOAD_HINT,
+  UPLOAD_LINK,
+} from "./uploadTheme"
 
 export interface SlotItem {
   id: string
@@ -275,16 +284,14 @@ export function MultiImageUploader({
               title="上传参考图"
               onClick={() => inputRef.current?.click()}
               className={cn(
-                "flex shrink-0 flex-col items-center justify-center transition-colors",
-                large
-                  ? "h-[112px] w-[112px] rounded-xl border border-dashed border-[#DCD3BC] bg-[#FBF7EC] text-[#B98A3E] hover:border-[#B98A3E] hover:bg-[#F6EFDD]"
-                  : tone === "cool"
-                    ? "h-[60px] w-[60px] rounded-[14px] border border-dashed border-[#D9DEE7] bg-[#FAFBFC] text-[#9AA2B1] hover:border-[#3B76E8] hover:text-[#3B76E8]"
-                    : "h-[68px] w-[68px] rounded-xl border border-dashed border-[#DCD3BC] bg-[#FBF7EC] text-[#B98A3E] hover:border-[#B98A3E] hover:bg-[#F6EFDD]",
+                "flex shrink-0 flex-col items-center justify-center transition-all",
+                large ? "h-[112px] w-[112px] rounded-xl" : tone === "cool" ? "h-[60px] w-[60px] rounded-[14px]" : "h-[68px] w-[68px] rounded-xl",
+                UPLOAD_EMPTY_BLOCK,
+                fileDragOver && UPLOAD_DRAG_ACTIVE,
               )}
             >
-              <Plus className={tone === "cool" ? "h-4 w-4" : "h-5 w-5"} strokeWidth={1.8} />
-              <span className="mt-0.5 text-[10px] font-medium">参考图</span>
+              <Plus className={cn(tone === "cool" ? "h-4 w-4" : "h-5 w-5", UPLOAD_PLUS)} strokeWidth={1.7} />
+              <span className={cn("mt-0.5 text-[10px] font-medium", UPLOAD_HINT)}>参考图</span>
             </button>
           )}
           <input
@@ -348,10 +355,10 @@ export function MultiImageUploader({
 
       <div
         className={cn(
-          "relative rounded-2xl border border-dashed transition-all",
-          fileDragOver && dragFromIdx == null
-            ? "border-primary bg-primary/[0.06] shadow-[0_0_0_4px_hsl(var(--primary)/0.12)]"
-            : "border-border/50 bg-muted/10 hover:border-primary/40 hover:bg-primary/[0.02]",
+          "relative rounded-xl transition-all",
+          UPLOAD_EMPTY_BLOCK,
+          items.length > 0 && "bg-white/60",
+          fileDragOver && dragFromIdx == null && UPLOAD_DRAG_ACTIVE,
         )}
         onDragOver={(e) => {
           // 内部排序：只允许 move，不切到「上传文件」高亮
@@ -376,20 +383,18 @@ export function MultiImageUploader({
         }}
       >
         {items.length === 0 ? (
-          // 空状态：整块虚线区内容居中，不要左侧小方块
+          // 空状态：格调大师版式——线描图标 + 主文案 + 格式说明 + 蓝色导入入口
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="flex min-h-[168px] w-full flex-col items-center justify-center gap-2 px-6 py-10"
+            className="flex min-h-[200px] w-full flex-col items-center justify-center gap-1.5 px-6 py-10"
             style={{ textAlign: "center" }}
           >
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-muted/40 text-muted-foreground/70">
-              <ImagePlus className="h-6 w-6" strokeWidth={1.5} />
-            </div>
-            <div className="text-center text-sm font-medium text-foreground/85">
+            <ImagePlus className={cn("mb-2 h-9 w-9", UPLOAD_ICON)} strokeWidth={1.3} />
+            <div className={cn("text-center text-[15px] font-medium", UPLOAD_TITLE)}>
               点击或拖拽上传图片
             </div>
-            <div className="max-w-[16rem] text-center text-xs leading-relaxed text-muted-foreground">
+            <div className={cn("max-w-[18rem] text-center text-[13px] leading-relaxed", UPLOAD_HINT)}>
               支持 JPG / PNG / WEBP，单张不超过 10MB
             </div>
             {onPickLibrary && (
@@ -399,7 +404,7 @@ export function MultiImageUploader({
                   e.stopPropagation()
                   onPickLibrary()
                 }}
-                className="mt-0.5 text-center text-xs font-semibold text-primary hover:underline"
+                className={cn("mt-1 text-center text-[13px] font-semibold", UPLOAD_LINK)}
               >
                 或从{libraryLabel}导入
               </div>
@@ -552,10 +557,13 @@ export function MultiImageUploader({
                 <button
                   type="button"
                   onClick={() => inputRef.current?.click()}
-                  className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-border/40 text-muted-foreground/60 transition-colors hover:border-primary/50 hover:bg-primary/[0.03] hover:text-primary"
+                  className={cn(
+                    "flex aspect-square flex-col items-center justify-center gap-1 rounded-xl transition-all",
+                    UPLOAD_EMPTY_BLOCK,
+                  )}
                 >
-                  <ImagePlus className="h-5 w-5" />
-                  <span className="text-[11px]">添加</span>
+                  <ImagePlus className={cn("h-5 w-5", UPLOAD_PLUS)} strokeWidth={1.6} />
+                  <span className={cn("text-[11px]", UPLOAD_HINT)}>添加</span>
                 </button>
               )}
             </div>

@@ -1,5 +1,7 @@
 import { useRef, useState } from "react"
-import { ImageIcon, ZoomIn, Pencil, Trash2 } from "lucide-react"
+import { ImagePlus, ZoomIn, Pencil, Trash2 } from "lucide-react"
+import { cn } from "@/lib/utils"
+import { UPLOAD_EMPTY_BLOCK, UPLOAD_DRAG_ACTIVE, UPLOAD_ICON, UPLOAD_TITLE, UPLOAD_LINK } from "@/components/workbench/common/uploadTheme"
 import { DrawingCanvas } from "@/components/workbench/common/DrawingCanvas"
 import { ImageLightbox } from "@/components/workbench/common/ImageLightbox"
 import { AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
@@ -10,7 +12,6 @@ import {
 import { ResultPanel } from "@/components/workbench/product-shoot/ResultPanel"
 import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTool"
 import type { AssetCategory } from "@/lib/assetStore"
-import { cn } from "@/lib/utils"
 import type { WorkbenchProps } from "@/pages/Workbench/useWorkbench"
 import { ToolParamsHeader } from "@/components/workbench/common/ToolGuide"
 import { StickyParamsPanel } from "@/components/workbench/common/StickyParamsPanel"
@@ -103,15 +104,14 @@ function DropUploadBox({
           onFile(e.dataTransfer.files?.[0] || null)
         }}
         className={cn(
-          "flex aspect-square w-full cursor-pointer flex-col items-stretch justify-center gap-2 rounded-xl border border-dashed px-3 transition-all",
-          dragOver ? "border-primary bg-primary/5" : "border-border/50 bg-card/40 hover:border-primary/40 hover:bg-primary/[0.03]",
+          "flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl px-3 transition-all",
+          UPLOAD_EMPTY_BLOCK,
+          dragOver && UPLOAD_DRAG_ACTIVE,
         )}
         style={{ textAlign: "center" }}
       >
-        <div className="mx-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted/60 text-muted-foreground/80 sm:h-12 sm:w-12">
-          <ImageIcon className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.6} />
-        </div>
-        <div className="text-center text-xs font-normal text-foreground">点击或拖拽上传图片</div>
+        <ImagePlus className={cn("mb-1 h-7 w-7 shrink-0", UPLOAD_ICON)} strokeWidth={1.4} />
+        <div className={cn("text-center text-[13px] font-medium", UPLOAD_TITLE)}>点击或拖拽上传图片</div>
         {hint && (
           <div className="px-1 text-center text-[11px] leading-snug text-muted-foreground sm:text-xs">
             {hint}
@@ -121,7 +121,7 @@ function DropUploadBox({
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); onPickLibrary() }}
-            className="mt-0.5 text-center text-xs font-medium text-primary hover:underline"
+            className={cn("mt-0.5 text-center text-xs font-medium", UPLOAD_LINK)}
           >
             {libraryLabel}
           </button>
@@ -202,10 +202,8 @@ function MultiDropUploadBox({
           )}
           style={{ textAlign: "center" }}
         >
-          <div className="mx-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted/60 text-muted-foreground/80 sm:h-12 sm:w-12">
-            <ImageIcon className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.6} />
-          </div>
-          <div className="text-center text-xs font-normal text-foreground">
+          <ImagePlus className={cn("mb-1 h-7 w-7 shrink-0", UPLOAD_ICON)} strokeWidth={1.4} />
+          <div className={cn("text-center text-[13px] font-medium", UPLOAD_TITLE)}>
             {items.length === 0 ? "点击或拖拽上传姿势图" : "继续添加"}
           </div>
           {items.length === 0 && hint && (
@@ -217,7 +215,7 @@ function MultiDropUploadBox({
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onPickLibrary() }}
-              className="mt-0.5 text-center text-xs font-medium text-primary hover:underline"
+              className={cn("mt-0.5 text-center text-xs font-medium", UPLOAD_LINK)}
             >或从素材库导入</button>
           )}
         </button>

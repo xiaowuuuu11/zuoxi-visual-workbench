@@ -1,6 +1,15 @@
 import { useRef, useState, useEffect } from "react"
-import { ImageIcon, ZoomIn, Pencil, Trash2, X, ImageOff, Plus } from "lucide-react"
+import { ImagePlus, ZoomIn, Pencil, Trash2, X, ImageOff, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
+import {
+  UPLOAD_EMPTY_BLOCK,
+  UPLOAD_DRAG_ACTIVE,
+  UPLOAD_PLUS,
+  UPLOAD_ICON,
+  UPLOAD_TITLE,
+  UPLOAD_HINT,
+  UPLOAD_LINK,
+} from "./uploadTheme"
 import { listAssets, listUserLibraryAssets, isUserLibraryAsset, assetObjectUrl, type AssetCategory, type AssetRecord } from "@/lib/assetStore"
 import { DrawingCanvas } from "./DrawingCanvas"
 import { ImageLightbox } from "./ImageLightbox"
@@ -174,7 +183,7 @@ export function DropUploadBox({
   // 默认铺满父级：放进双列网格时与邻格同大；单独一行时由外层 half-width 容器收窄
   const shellClass = compact
     ? "w-full"
-    : "w-full rounded-2xl bg-muted/30 p-2.5 shadow-[inset_0_1px_2px_rgba(0,0,0,0.03)] sm:p-3"
+    : "w-full rounded-2xl bg-[#F6F5F0] p-2.5 sm:p-3"
 
   if (value) {
     return (
@@ -251,23 +260,33 @@ export function DropUploadBox({
             onFile(e.dataTransfer.files?.[0] || null)
           }}
           className={cn(
-            "flex aspect-square w-full cursor-pointer flex-col items-stretch justify-center gap-2 rounded-xl border border-dashed px-3 transition-all",
-            dragOver ? "border-primary bg-primary/5" : "border-border/50 bg-card/40 hover:border-primary/40 hover:bg-primary/[0.03]",
-            compact && "gap-1 rounded-lg bg-white px-1",
+            // 空态统一：白底实心圆角块 + 居中蓝色加号（不再用白色虚线框 + 黑加号）
+            "flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl px-3 transition-all",
+            UPLOAD_EMPTY_BLOCK,
+            compact && "gap-0 rounded-lg px-1",
+            dragOver && UPLOAD_DRAG_ACTIVE,
           )}
           style={{ textAlign: "center" }}
         >
-          <div className={cn(
-            "mx-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted/60 text-muted-foreground/80 sm:h-12 sm:w-12",
-            compact && "h-7 w-7 bg-transparent text-primary sm:h-8 sm:w-8",
-          )}>
-            {compact ? <Plus className="h-5 w-5" strokeWidth={1.8} /> : <ImageIcon className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.6} />}
-          </div>
-          {compact ? null : (
+          {compact ? (
+            <Plus
+              className={cn(
+                "h-6 w-6 shrink-0 transition-transform",
+                UPLOAD_PLUS,
+                dragOver ? "scale-110" : "group-hover:scale-105",
+              )}
+              strokeWidth={1.7}
+            />
+          ) : (
             <>
-              <div className="text-center text-xs font-normal text-foreground">点击或拖拽上传图片</div>
+              <div className={cn("flex h-11 w-11 shrink-0 items-center justify-center", UPLOAD_ICON)}>
+                <ImagePlus className="h-7 w-7" strokeWidth={1.4} />
+              </div>
+              <div className={cn("text-center text-[13px] font-medium", UPLOAD_TITLE)}>
+                点击或拖拽上传图片
+              </div>
               {hint && (
-                <div className="px-1 text-center text-[11px] leading-snug text-muted-foreground sm:text-xs">
+                <div className={cn("px-1 text-center text-[11px] leading-snug", UPLOAD_HINT)}>
                   {hint}
                 </div>
               )}
@@ -277,7 +296,7 @@ export function DropUploadBox({
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onPickLibrary() }}
-              className="mt-0.5 text-center text-xs font-medium text-primary hover:underline"
+              className={cn("mt-0.5 text-center text-xs font-medium", UPLOAD_LINK)}
             >
               {libraryLabel}
             </button>

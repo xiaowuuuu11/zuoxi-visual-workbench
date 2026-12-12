@@ -1,7 +1,14 @@
 import { useRef, useState, useEffect } from "react"
 import { createPortal } from "react-dom"
-import { X, ImageOff, Pencil, ImageIcon, Trash2 } from "lucide-react"
+import { X, ImageOff, Pencil, ImagePlus, Trash2 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import {
+  UPLOAD_EMPTY_BLOCK,
+  UPLOAD_DRAG_ACTIVE,
+  UPLOAD_ICON,
+  UPLOAD_TITLE,
+  UPLOAD_LINK,
+} from "./uploadTheme"
 import {
   listUserLibraryAssets,
   isUserLibraryAsset,
@@ -266,20 +273,17 @@ export function ImageUploader({
               if (f) acceptFile(f)
             }}
             className={cn(
-              "flex aspect-square w-full cursor-pointer flex-col items-stretch justify-center gap-2 rounded-xl border border-dashed px-3 transition-all",
-              dragOver
-                ? "border-primary bg-primary/5"
-                : "border-border/50 bg-card/40 hover:border-primary/40 hover:bg-primary/[0.03]",
+              "flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl px-3 transition-all",
+              UPLOAD_EMPTY_BLOCK,
+              dragOver && UPLOAD_DRAG_ACTIVE,
             )}
             style={{ textAlign: "center" }}
           >
-            <div className="mx-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted/60 text-muted-foreground/80 sm:h-12 sm:w-12">
-              <ImageIcon className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.6} />
-            </div>
-            <div className="text-center text-xs font-normal text-foreground">点击或拖拽上传图片</div>
+            <ImagePlus className={cn("mb-1 h-7 w-7 shrink-0", UPLOAD_ICON)} strokeWidth={1.4} />
+            <div className={cn("text-center text-[13px] font-medium", UPLOAD_TITLE)}>点击或拖拽上传图片</div>
             <button
               type="button"
-              className="mt-0.5 text-center text-xs font-medium text-primary hover:underline"
+              className={cn("mt-0.5 text-center text-xs font-medium", UPLOAD_LINK)}
               onClick={(e) => {
                 e.stopPropagation()
                 setPickerOpen(true)

@@ -17,6 +17,8 @@ import { BatchResultPanel } from "@/components/workbench/outfit-change/BatchResu
 import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTool"
 import { DropUploadBox, AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
 import { MultiImageUploader, type SlotItem } from "@/components/workbench/common/MultiImageUploader"
+import { HINT_BAR } from "@/components/workbench/common/uploadTheme"
+import { cn } from "@/lib/utils"
 import { useCreativePrice } from "@/lib/creativePrice"
 import { rememberToolQuote } from "@/lib/usageLog"
 import { CREATIVE_RESOLUTION_LABELS, creativeResolutionOptions, normalizeCreativeResolution } from "@/config/creativeApi"
@@ -140,8 +142,10 @@ export function FaceSwapTool({ p }: Props) {
       <div className="flex min-h-0 flex-1 items-stretch">
         {/* ============ 左：参数面板 ============ */}
         <div className="flex w-[480px] shrink-0 flex-col border-r border-[#ECEBE4] bg-white">
-          <div className="m-3 flex items-start gap-2 rounded-lg border border-[#F1E7C8] bg-[#FFFBF0] px-3 py-2 text-[12px] leading-relaxed text-[#8B7A3E]">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <div className={cn(HINT_BAR, "m-3")}>
+            <span className="mt-[2px] flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border border-[#C6AE79]">
+              <span className="text-[8px] font-bold leading-none">i</span>
+            </span>
             <span>
               {poseBgItems.length > 0
                 ? `已上传 ${poseBgItems.length} 张原图，将分别创建批量任务。`
@@ -160,12 +164,15 @@ export function FaceSwapTool({ p }: Props) {
                   label=""
                   items={poseBgItems}
                   maxCount={8}
-                  composer
+                  // 空态用大块上传区（图标 + 文案 + 蓝色导入入口），与格调大师一致；
+                  // 不再用一排小「+ 参考图」方格，避免出现「旧设计」的空框。
                   badgeConstant={originalRefNumber || 1}
+                  hint="可上传多张原图，分别创建批量任务"
                   onChange={onPoseBgChange}
                   onUpload={onPoseBgUpload}
                   onClearAll={() => onPoseBgChange([])}
                   onPickLibrary={() => setPicker({ open: true, category: "pose", target: "poseBg" })}
+                  libraryLabel="素材库"
                 />
                 <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
                   可上传多图批量处理

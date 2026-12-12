@@ -8,7 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Check, ChevronLeft, ChevronRight, Clock3, X } from "lucide-react"
+import { ChevronLeft, ChevronRight } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
   backfillUsageFromHistory,
@@ -18,20 +18,12 @@ import {
   dateKeyOf,
   timeOf,
   type UsageRecord,
-  type UsageStatus,
 } from "@/lib/usageLog"
 
 const PAGE_SIZE = 20
 
 type StatusTab = "all" | "succeeded" | "failed"
 type RangeKey = "all" | "today" | "7" | "30"
-
-const STATUS_TEXT: Record<UsageStatus, string> = {
-  succeeded: "成功",
-  failed: "失败",
-  cancelled: "已取消",
-  running: "进行中",
-}
 
 const RANGE_LABELS: Record<RangeKey, string> = {
   all: "全部日期",
@@ -208,51 +200,64 @@ export function UsageRecords() {
           </div>
         </div>
 
-        {/* 表格 */}
+        {/* 表格：只保留日期 / 时间 / 功能 / 消耗 四列 */}
         <div className="max-h-[52vh] overflow-auto">
-          <table className="w-full min-w-[680px] border-collapse text-[12px]">
+          <table className="w-full min-w-[520px] border-collapse text-[12px]">
             <thead className="sticky top-0 z-10 bg-[#F7F6F1] text-[11px] text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 text-left font-medium">日期</th>
                 <th className="px-3 py-2 text-left font-medium">时间</th>
                 <th className="px-3 py-2 text-left font-medium">功能</th>
                 <th className="px-3 py-2 text-right font-medium">消耗</th>
-                <th className="px-3 py-2 text-right font-medium">成片张数</th>
-                <th className="px-3 py-2 text-left font-medium">结果</th>
-                <th className="px-3 py-2 text-left font-medium">说明</th>
               </tr>
             </thead>
             <tbody>
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-3 py-10 text-center text-[12px] text-muted-foreground">
+                  <td colSpan={4} className="px-3 py-10 text-center text-[12px] text-muted-foreground">
                     还没有消耗记录，生成一次任务后这里会自动记录
                   </td>
                 </tr>
               )}
-              {rows.map((r) => (
-                <tr key={r.id} className="border-t border-border/50 hover:bg-muted/30">
-                  <td className="whitespace-nowrap px-3 py-2 tabular-nums text-foreground/80">
-                    {dateKeyOf(r.createdAt)}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2 tabular-nums text-muted-foreground">
-                    {timeOf(r.createdAt)}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-foreground">{r.toolName}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums text-foreground">
-                    {formatMoney(r.amount)}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-muted-foreground">
-                    {r.status === "succeeded" ? r.count : "—"}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2">
-                    <StatusPill status={r.status} />
-                  </td>
-                  <td className="max-w-[220px] truncate px-3 py-2 text-[11px] text-muted-foreground" title={r.note || ""}>
-                    {r.note || "—"}
-                  </td>
-                </tr>
-              ))}
+              {rows.map((r) => {
+                const notOk = r.status !== "succeeded"
+                const label = r.status === "cancelled" ? "已取消" : r.status === "running" ? "进行中" : "失败"
+                return (
+                  <tr key={r.id} className="border-t border-border/50 hover:bg-muted/30">
+                    <td className="whitespace-nowrap px-3 py-2 tabular-nums text-foreground/80">
+                      {dateKeyOf(r.createdAt)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 tabular-nums text-muted-foreground">
+                      {timeOf(r.createdAt)}
+                    </td>
+                    <td className="px-3 py-2 text-foreground">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="whitespace-nowrap">{r.toolName}</span>
+                        {notOk && (
+                          <span
+                            className={cn(
+                              "shrink-0 rounded-sm px-1 text-[10px] font-medium ring-1",
+                              r.status === "cancelled" || r.status === "running"
+                                ? "bg-muted text-muted-foreground ring-border"
+                                : "bg-rose-50 text-rose-700 ring-rose-600/15",
+                            )}
+                          >
+                            {label}
+                          </span>
+                        )}
+                      </div>
+                      {notOk && r.note && (
+                        <div className="mt-0.5 max-w-[320px] truncate text-[10px] text-muted-foreground" title={r.note}>
+                          {r.note}
+                        </div>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums text-foreground">
+                      {formatMoney(r.amount)}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
@@ -294,34 +299,5 @@ export function UsageRecords() {
         说明：消耗按「生成时的实时单价 × 成片张数」估算；本机生成不扣费记为 ¥0.00；取不到报价时显示 —。
       </p>
     </div>
-  )
-}
-
-function StatusPill({ status }: { status: UsageStatus }) {
-  if (status === "succeeded") {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-emerald-600/15">
-        <Check className="h-3 w-3" /> 成功
-      </span>
-    )
-  }
-  if (status === "failed") {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700 ring-1 ring-rose-600/15">
-        <X className="h-3 w-3" /> 失败
-      </span>
-    )
-  }
-  if (status === "cancelled") {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground ring-1 ring-border">
-        <X className="h-3 w-3" /> 已取消
-      </span>
-    )
-  }
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700 ring-1 ring-sky-600/15">
-      <Clock3 className="h-3 w-3" /> {STATUS_TEXT[status]}
-    </span>
   )
 }

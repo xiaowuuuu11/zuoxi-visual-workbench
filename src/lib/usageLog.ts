@@ -33,7 +33,6 @@ interface ToolQuote {
 
 const LOG_KEY = "workbench_usage_log_v1"
 const QUOTE_KEY = "workbench_tool_quote_v1"
-const BACKFILL_KEY = "workbench_usage_backfilled_v1"
 const MAX_RECORDS = 1200
 
 /** 工具名映射：与侧栏 / 首页板块保持一致 */
@@ -169,6 +168,61 @@ function buildRecord(
 }
 
 /**
+ * 直接写一条消耗记录（不依赖「生成历史」里有没有这条任务）。
+ *
+ * 用在「开跑前就被拦下」的失败：例如密钥缺失、本机服务离线、参数不支持——
+ * 这类失败根本进不了历史，靠 syncUsageFromHistory 永远记不到，
+ * 结果就是「明明失败了很多次，消耗记录里一条失败都没有」。
+ *
+ * 带 id 时按 id 覆盖（同一任务同一记录只留一条），不带 id 时生成一条独立记录。
+ */
+export function logUsageTask(input: {
+  id?: string
+  toolKey: string
+  status: UsageStatus
+  count?: number
+  note?: string
+  amount?: number | null
+  createdAt?: number
+}): void {
+  if (typeof localStorage === "undefined") return
+  const toolKey = String(input.toolKey || "").trim()
+  if (!toolKey) return
+  const now = Date.now()
+  const id =
+    input.id && String(input.id).trim()
+      ? String(input.id).trim()
+      : `usage-${now}-${Math.random().toString(36).slice(2, 7)}`
+  const count = Math.max(1, Number(input.count) || 1)
+  const log = readUsageLog()
+  const byId = new Map(log.map((r) => [r.id, r]))
+  const existing = byId.get(id)
+  let amount: number | null
+  if (input.amount !== undefined) {
+    amount = input.amount
+  } else if (input.status === "succeeded" || input.status === "failed" || input.status === "cancelled") {
+    const quote = readQuote(toolKey)
+    amount = quote && quote.unitPrice != null ? roundMoney(quote.unitPrice * count) : null
+  } else {
+    amount = null
+  }
+  const record: UsageRecord = {
+    id,
+    toolKey,
+    toolName: toolDisplayName(toolKey),
+    status: input.status,
+    amount,
+    count,
+    model: existing?.model,
+    note: input.note,
+    createdAt: existing?.createdAt || Number(input.createdAt) || now,
+    updatedAt: now,
+  }
+  byId.set(id, existing ? { ...existing, ...record } : record)
+  writeUsageLog(Array.from(byId.values()))
+}
+
+/**
  * 从生成历史的状态变化里同步终态任务。
  * 同一任务同一状态只记一次；状态变化（如失败后再成功）会更新原记录。
  */
@@ -208,33 +262,32 @@ export function syncUsageFromHistory(
 }
 
 /**
- * 首次进入页面时，把已有的生成历史补录成消耗记录（金额多为 —，只补状态与时间）。
- * 只执行一次。
+ * 把生成历史里已终结的任务补录成消耗记录（金额多为 —，只补状态与时间）。
+ *
+ * 每次都完整扫一遍：按 id 去重，缺失才补，因此可重复调用、不会重写已有记录。
+ * 不再只跑一次——「只跑一次」会让功能上线之后才失败的旧任务永远补不进来。
  */
 export function backfillUsageFromHistory(): void {
   if (typeof localStorage === "undefined") return
   try {
-    if (localStorage.getItem(BACKFILL_KEY) === "1") return
     const raw = localStorage.getItem("workbench_history_v1")
     const arr = safeParse<Array<Record<string, unknown>>>(raw, [])
     const list = Array.isArray(arr) ? arr : []
-    if (list.length) {
-      const log = readUsageLog()
-      const byId = new Map(log.map((r) => [r.id, r]))
-      const now = Date.now()
-      for (const h of list) {
-        if (!h || !h.id) continue
-        const st = h.status
-        if (st !== "succeeded" && st !== "failed" && st !== "cancelled") continue
-        const id = String(h.id)
-        if (byId.has(id)) continue
-        const record = buildRecord(h, st as UsageStatus, now)
-        // 补录的金额不可信：历史任务当时没记报价
-        byId.set(id, { ...record, amount: null })
-      }
-      if (byId.size) writeUsageLog(Array.from(byId.values()))
+    if (!list.length) return
+    const log = readUsageLog()
+    const byId = new Map(log.map((r) => [r.id, r]))
+    const now = Date.now()
+    for (const h of list) {
+      if (!h || !h.id) continue
+      const st = h.status
+      if (st !== "succeeded" && st !== "failed" && st !== "cancelled") continue
+      const id = String(h.id)
+      if (byId.has(id)) continue
+      const record = buildRecord(h, st as UsageStatus, now)
+      // 补录的金额不可信：历史任务当时没记报价
+      byId.set(id, { ...record, amount: null })
     }
-    localStorage.setItem(BACKFILL_KEY, "1")
+    if (byId.size) writeUsageLog(Array.from(byId.values()))
   } catch {
     /* ignore */
   }

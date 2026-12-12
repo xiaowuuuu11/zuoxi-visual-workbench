@@ -38,7 +38,7 @@ import { proxiedImageUrl, comfyViewFetchUrl, isLocalComfyViewUrl } from '@/lib/i
 import { isLightThumbDataUrl, makeThumbDataUrl } from '@/lib/imageThumb'
 export { proxiedImageUrl } from '@/lib/imageProxy'
 import { loadProviders, getDefaultProvider, type Provider } from '@/lib/apiSettings'
-import { syncUsageFromHistory } from '@/lib/usageLog'
+import { logUsageTask, syncUsageFromHistory } from '@/lib/usageLog'
 import { loadRhConfig, getActiveKey, getActiveWalletKey, getRhNodeBaseUrl, getAiNodeBaseUrl, getAiWalletKey, hasAnyActiveKey } from '@/lib/rhStore'
 import { CREATIVE_AIGC_KEY_HINT, CREATIVE_AIGC_KEY_INVALID_HINT, creativeAigcKey } from '@/config/creativeApi'
 import { getRhAccessToken } from '@/lib/rhLogin'
@@ -4287,6 +4287,19 @@ export function useWorkbench() {
         )
         try { window.dispatchEvent(new Event('gen-history-updated')) } catch { /* ignore */ }
       }
+      // 消耗记录兜底：开跑前就被拦下的失败根本进不了生成历史（密钥缺失、服务离线、
+      // 队列任务还没落历史等），只靠历史同步永远记不到。这里直接补一条失败记录。
+      try {
+        const hasHistoryItem = tid ? genHistoryRef.current.some((h) => h.id === tid) : false
+        if (!hasHistoryItem) {
+          logUsageTask({
+            toolKey: tkey,
+            status: 'failed',
+            count: 1,
+            note: tip || '生成失败（未开始）',
+          })
+        }
+      } catch { /* 统计失败不能影响生成 */ }
       // 结果区若还停在本单 running，收掉
       try {
         const ui = readRunUi(tkey)

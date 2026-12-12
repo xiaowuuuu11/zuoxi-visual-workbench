@@ -255,7 +255,7 @@ export function FaceSwapTool({ p }: Props) {
                   disabled={!canRun || p.isGenerating || !p.canGenerate}
                   onClick={() => p.handleGenerate?.()}
                   title={priceLabel ? `本次预计消耗 ${priceLabel}` : "开始生成"}
-                  className="ml-0.5 flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg bg-[#B98A3E] px-2.5 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-[#A6792F] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="ml-auto flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg bg-[#B98A3E] px-2.5 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-[#A6792F] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <Wand2 className="h-3.5 w-3.5" />
                   开始生成

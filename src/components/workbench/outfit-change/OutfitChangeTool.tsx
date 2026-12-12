@@ -210,7 +210,7 @@ export function OutfitChangeTool({ p }: Props) {
     <div className="!mt-0 flex h-[calc(100vh-108px)] flex-col overflow-hidden bg-[#FAFAF7] lg:h-[calc(100vh-116px)]">
       <div className="flex min-h-0 flex-1 items-stretch">
         {/* ============ 左：参数面板 ============ */}
-        <div className="flex w-[520px] shrink-0 flex-col border-r border-[#ECEBE4] bg-white xl:w-[600px]">
+        <div className="flex w-[480px] shrink-0 flex-col border-r border-[#ECEBE4] bg-white">
           {/* 顶部提示条 */}
           <div className="m-3 flex items-start gap-2 rounded-lg border border-[#F1E7C8] bg-[#FFFBF0] px-3 py-2 text-[12px] leading-relaxed text-[#8B7A3E]">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -380,7 +380,7 @@ export function OutfitChangeTool({ p }: Props) {
                   disabled={batchPlan.refCount === 0 || p.isGenerating || !p.canGenerate}
                   onClick={() => p.handleGenerate?.()}
                   title={priceLabel ? `本次预计消耗 ${priceLabel}` : "开始生成"}
-                  className="ml-auto flex h-7 items-center justify-center gap-1 rounded-lg bg-[#B98A3E] px-2.5 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-[#A6792F] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="ml-0.5 flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg bg-[#B98A3E] px-2.5 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-[#A6792F] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <Wand2 className="h-3.5 w-3.5" />
                   开始生成

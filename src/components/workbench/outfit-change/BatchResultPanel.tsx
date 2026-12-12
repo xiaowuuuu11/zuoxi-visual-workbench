@@ -205,6 +205,17 @@ export function BatchResultPanel({ p, filterToolKey }: Props) {
   const currentUrl = p.resultUrl ? proxiedImageUrl(p.resultUrl) : null
   const running = Boolean(p.isGenerating)
 
+  // 同一张成片不要显示两次：若当前结果图已经在历史卡里出现（生成完成会自动入历史，
+  // 或点「重新编辑」回看历史时被写回 resultUrl），就只保留历史卡，不再单独渲染「当前结果」卡。
+  const currentRaw = String(p.resultUrl || '')
+  const historyHasCurrent = Boolean(
+    currentRaw &&
+      history.some((h) =>
+        [...(h.imageDataUrls || []), ...(h.images || [])].some((u) => String(u) === currentRaw),
+      ),
+  )
+  const showCurrentCard = !running && Boolean(currentUrl) && p.previewMode !== 'history' && !historyHasCurrent
+
   return (
     <div className="space-y-3">
       {/* 生成中 / 当前结果 首卡 */}
@@ -247,7 +258,7 @@ export function BatchResultPanel({ p, filterToolKey }: Props) {
         </div>
       )}
 
-      {!running && currentUrl && (
+      {showCurrentCard && currentUrl && (
         <div className="rounded-xl border border-[#ECEBE4] bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
           <div className="mb-2 text-[12px] font-medium text-foreground/60">当前结果</div>
           <div

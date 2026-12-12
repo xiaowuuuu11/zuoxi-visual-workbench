@@ -183,7 +183,7 @@ export function OutfitChangeTool({ p }: Props) {
   }
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] flex-col bg-[#FAFAF7]">
+    <div className="!mt-0 flex h-[calc(100vh-108px)] flex-col overflow-hidden bg-[#FAFAF7] lg:h-[calc(100vh-116px)]">
       <div className="flex min-h-0 flex-1 items-stretch">
         {/* ============ 左：参数面板 ============ */}
         <div className="flex w-[340px] shrink-0 flex-col border-r border-[#ECEBE4] bg-white">
@@ -197,7 +197,7 @@ export function OutfitChangeTool({ p }: Props) {
             </span>
           </div>
 
-          <div className="flex-1 space-y-3 overflow-y-auto px-3 pb-4">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-4">
             {/* 选择服装 + 选择模特 */}
             <div className="grid grid-cols-2 gap-2">
               <div className="rounded-xl border border-[#EEEDE6] bg-[#F7F6F1] p-2.5">
@@ -293,8 +293,8 @@ export function OutfitChangeTool({ p }: Props) {
             </div>
           </div>
 
-          {/* 底部生成栏 */}
-          <div className="space-y-2 border-t border-[#ECEBE4] bg-white p-3">
+          {/* 底部生成栏：固定在参数面板最下方，不随上方内容滚动 */}
+          <div className="shrink-0 space-y-2 border-t border-[#ECEBE4] bg-white p-3">
             <PromptTemplateEditor
               value={String(scalars.prompt ?? "")}
               onChange={onPromptUserChange}

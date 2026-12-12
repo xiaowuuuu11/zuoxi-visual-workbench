@@ -1420,7 +1420,7 @@ export function PromptMentionInput({
           disabled={disabled}
           onClick={openPicker}
           className={cn(
-            "inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground shadow-sm",
+            "inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E4E8EF] bg-white px-2.5 text-xs font-medium text-[#3F4756]",
             "hover:border-primary/40 hover:bg-primary/5 hover:text-primary",
             "disabled:pointer-events-none disabled:opacity-50",
           )}

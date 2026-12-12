@@ -35,6 +35,8 @@ interface MultiImageUploaderProps {
   hint?: string
   /** 输入卡片式紧凑变体：小方块缩略图 + 末尾「+」上传块，保留预览/画板编辑/删除 */
   composer?: boolean
+  /** 紧凑变体配色：warm 米金（默认）/ cool 冷灰白（自由创作输入卡） */
+  tone?: "warm" | "cool"
 }
 
 const REORDER_MIME = "application/x-workbench-slot-index"
@@ -42,7 +44,7 @@ const REORDER_MIME = "application/x-workbench-slot-index"
 export function MultiImageUploader({
   label, items, maxCount = 10, onChange, onUpload, onPickLibrary,
   libraryLabel = "素材库",
-  uploading, onClearAll, examples, badgeStartIndex, badgeConstant, hint, composer,
+  uploading, onClearAll, examples, badgeStartIndex, badgeConstant, hint, composer, tone = "warm",
 }: MultiImageUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [fileDragOver, setFileDragOver] = useState(false)
@@ -157,7 +159,12 @@ export function MultiImageUploader({
           {items.map((it, idx) => (
             <div
               key={it.id}
-              className="group relative h-[68px] w-[68px] shrink-0 overflow-hidden rounded-xl border border-border/60 bg-muted/30 shadow-sm"
+              className={cn(
+                "group relative shrink-0 overflow-hidden bg-muted/30",
+                tone === "cool"
+                  ? "h-[60px] w-[60px] rounded-[14px] border border-[#E4E8EF]"
+                  : "h-[68px] w-[68px] rounded-xl border border-border/60 shadow-sm",
+              )}
             >
               <img
                 src={it.previewUrl}
@@ -201,9 +208,14 @@ export function MultiImageUploader({
               type="button"
               title="上传参考图"
               onClick={() => inputRef.current?.click()}
-              className="flex h-[68px] w-[68px] shrink-0 flex-col items-center justify-center rounded-xl border border-dashed border-[#DCD3BC] bg-[#FBF7EC] text-[#B98A3E] transition-colors hover:border-[#B98A3E] hover:bg-[#F6EFDD]"
+              className={cn(
+                "flex shrink-0 flex-col items-center justify-center transition-colors",
+                tone === "cool"
+                  ? "h-[60px] w-[60px] rounded-[14px] border border-dashed border-[#D9DEE7] bg-[#FAFBFC] text-[#9AA2B1] hover:border-[#3B76E8] hover:text-[#3B76E8]"
+                  : "h-[68px] w-[68px] rounded-xl border border-dashed border-[#DCD3BC] bg-[#FBF7EC] text-[#B98A3E] hover:border-[#B98A3E] hover:bg-[#F6EFDD]",
+              )}
             >
-              <Plus className="h-5 w-5" strokeWidth={1.8} />
+              <Plus className={tone === "cool" ? "h-4 w-4" : "h-5 w-5"} strokeWidth={1.8} />
               <span className="mt-0.5 text-[10px] font-medium">参考图</span>
             </button>
           )}

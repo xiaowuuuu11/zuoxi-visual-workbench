@@ -919,12 +919,12 @@ function applyScalarsToForm(
 }
 
 const COUNT_OPTIONS = [
-  { value: "1", label: "1 张" },
-  { value: "2", label: "2 张" },
-  { value: "3", label: "3 张" },
-  { value: "4", label: "4 张" },
-  { value: "6", label: "6 张" },
-  { value: "8", label: "8 张" },
+  { value: "1", label: "1张" },
+  { value: "2", label: "2张" },
+  { value: "3", label: "3张" },
+  { value: "4", label: "4张" },
+  { value: "6", label: "6张" },
+  { value: "8", label: "8张" },
 ]
 
 function formatUnitPrice(prev: {
@@ -3143,10 +3143,10 @@ export function FreeformGenTool({ p }: Props) {
   }))
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] bg-[#FAFAF7]">
+    <div className="flex h-[calc(100vh-4rem)] bg-[#F7F7F6]">
       {/* ============ 左：历史创作（卡片列表） ============ */}
       <aside className={cn(
-        "flex shrink-0 flex-col border-r border-[#ECEBE4] bg-white transition-[width] duration-200",
+        "flex shrink-0 flex-col border-r border-[#ECEDEF] bg-white transition-[width] duration-200",
         historyCollapsed ? "w-[44px]" : "w-[220px]",
       )}>
         <div className={cn(
@@ -3158,7 +3158,7 @@ export function FreeformGenTool({ p }: Props) {
               type="button"
               title="展开历史栏"
               onClick={() => setHistoryCollapsed(false)}
-              className="rounded-md p-1.5 text-muted-foreground hover:bg-[#F7F6F1] hover:text-[#B98A3E]"
+              className="rounded-md p-1.5 text-muted-foreground hover:bg-[#F5F6F8] hover:text-[#3B76E8]"
             >
               <ChevronsUpDown className="h-4 w-4" />
             </button>
@@ -3172,7 +3172,7 @@ export function FreeformGenTool({ p }: Props) {
                 type="button"
                 title="收起历史栏"
                 onClick={() => setHistoryCollapsed(true)}
-                className="flex items-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-1.5 py-1 text-[10px] text-muted-foreground transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
+                className="flex items-center gap-1 rounded-md border border-[#E3E7EE] bg-white px-1.5 py-1 text-[10px] text-muted-foreground transition-colors hover:border-[#3B76E8] hover:text-[#3B76E8]"
               >
                 <ChevronsUpDown className="h-3 w-3" /> 收起
               </button>
@@ -3183,13 +3183,13 @@ export function FreeformGenTool({ p }: Props) {
           <button
             type="button"
             onClick={handleNewConversation}
-            className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[#E5E4DC] bg-white text-[12px] font-medium text-foreground/80 transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
+            className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[#E3E7EE] bg-white text-[12px] font-medium text-foreground/80 transition-colors hover:border-[#3B76E8] hover:text-[#3B76E8]"
           >
             <Plus className="h-3.5 w-3.5" /> 新建对话
           </button>
         </div>
         }
-        <div className={cn("min-h-0 flex-1 space-y-2 overflow-y-auto border-t border-[#F0EFE8] px-3 py-3", historyCollapsed && "hidden")}>
+        <div className={cn("min-h-0 flex-1 space-y-2 overflow-y-auto border-t border-[#F2F3F4] px-3 py-3", historyCollapsed && "hidden")}>
           {historyCards.length === 0 && (
             <p className="px-1 pt-4 text-center text-[11px] leading-relaxed text-muted-foreground">
               还没有创作记录<br />生成后会显示在这里
@@ -3210,8 +3210,8 @@ export function FreeformGenTool({ p }: Props) {
                 className={cn(
                   "w-full rounded-xl border px-2.5 py-2 text-left transition-colors",
                   active
-                    ? "border-[#E3C893] bg-[#FFFBF0]"
-                    : "border-[#EEEDE6] bg-white hover:border-[#D9CDAE]",
+                    ? "border-[#C9D8F5] bg-[#F5F8FE]"
+                    : "border-[#EFF1F4] bg-white hover:border-[#D3DDEC]",
                 )}
               >
                 <div className="flex items-start justify-between gap-1">
@@ -3220,13 +3220,13 @@ export function FreeformGenTool({ p }: Props) {
                   </p>
                   <span className={cn(
                     "shrink-0 rounded px-1 py-0.5 text-[9px]",
-                    statusText === "生成中" ? "bg-[#FFF3D6] text-[#A6792F]" : "bg-[#F2F1EA] text-muted-foreground",
+                    statusText === "生成中" ? "bg-[#E8F0FE] text-[#2F63C9]" : "bg-[#F2F3F5] text-muted-foreground",
                   )}>{statusText}</span>
                 </div>
                 <div className="mt-1.5 flex items-end justify-between gap-2">
                   {cover ? (
-                    <img src={cover} alt="" className="h-11 w-11 rounded-md border border-[#EEEDE6] object-cover" />
-                  ) : <span className="h-11 w-11 rounded-md bg-[#F5F4EE]" />}
+                    <img src={cover} alt="" className="h-11 w-11 rounded-md border border-[#EFF1F4] object-cover" />
+                  ) : <span className="h-11 w-11 rounded-md bg-[#F5F6F8]" />}
                   <span className="text-[9px] tabular-nums text-muted-foreground">{formatTime(h.createdAt)}</span>
                 </div>
               </button>
@@ -3254,11 +3254,11 @@ export function FreeformGenTool({ p }: Props) {
                   <div key={t.id} className="space-y-3">
                     {/* 一行提示词：头像 + 参考图缩略 + 文案 + 参数标签 */}
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E5E4DC] bg-white text-[12px] font-semibold text-foreground/60">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E3E7EE] bg-white text-[12px] font-semibold text-foreground/60">
                         G
                       </span>
                       {(t.id === resultTaskId ? currentRefs : []).slice(0, 3).map((url, i) => (
-                        <img key={i} src={url} alt="" className="h-7 w-7 rounded border border-[#E5E4DC] object-cover" />
+                        <img key={i} src={url} alt="" className="h-7 w-7 rounded border border-[#E3E7EE] object-cover" />
                       ))}
                       <span className="max-w-[430px] truncate text-[12px] text-foreground/80">{t.prompt}</span>
                       <span className="text-[10px] text-muted-foreground">{t.tags}</span>
@@ -3272,7 +3272,7 @@ export function FreeformGenTool({ p }: Props) {
                           type="button"
                           title="点击查看大图"
                           onClick={() => setLightbox(url)}
-                          className="group overflow-hidden rounded-xl border border-[#ECEBE4] bg-white shadow-sm"
+                          className="group overflow-hidden rounded-xl border border-[#ECEDEF] bg-white shadow-sm"
                         >
                           <img
                             src={url}
@@ -3283,8 +3283,8 @@ export function FreeformGenTool({ p }: Props) {
                         </button>
                       ))}
                       {t.pending && imgsOf(t).length === 0 && (
-                        <div className="flex h-[300px] w-[220px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#DDD8C8] bg-white/60 text-[12px] text-muted-foreground">
-                          <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#D6C49A] border-t-[#B98A3E]" />
+                        <div className="flex h-[300px] w-[220px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#DDE2EA] bg-white/60 text-[12px] text-muted-foreground">
+                          <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#C9D7F0] border-t-[#3B76E8]" />
                           正在生成…
                         </div>
                       )}
@@ -3299,7 +3299,7 @@ export function FreeformGenTool({ p }: Props) {
                             type="button"
                             title="把这一轮提示词放回输入框"
                             onClick={() => setPromptText(t.prompt)}
-                            className="hover:text-[#B98A3E]"
+                            className="hover:text-[#3B76E8]"
                           >
                             <Pencil className="h-3 w-3" />
                           </button>
@@ -3310,7 +3310,7 @@ export function FreeformGenTool({ p }: Props) {
                           type="button"
                           title="编辑：把提示词放回输入框"
                           onClick={() => setPromptText(t.prompt)}
-                          className="hover:text-[#B98A3E]"
+                          className="hover:text-[#3B76E8]"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
@@ -3321,7 +3321,7 @@ export function FreeformGenTool({ p }: Props) {
                             const item = (p.genHistory || []).find((h) => h.id === t.id)
                             if (item) openHistoryCard(item)
                           }}
-                          className="hover:text-[#B98A3E]"
+                          className="hover:text-[#3B76E8]"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
                         </button>
@@ -3342,7 +3342,7 @@ export function FreeformGenTool({ p }: Props) {
                     {t.pending && (
                       <div className="flex items-center gap-3 pl-9 text-[11px] text-muted-foreground">
                         <span>{jobDisplayStatus || "生成中…"}{elapsedSec > 0 ? ` · ${elapsedSec}s` : ""}</span>
-                        <button type="button" onClick={cancelCurrentRun} className="text-[#B98A3E] hover:underline">取消</button>
+                        <button type="button" onClick={cancelCurrentRun} className="text-[#3B76E8] hover:underline">取消</button>
                       </div>
                     )}
                     {t.status === "failed" && (
@@ -3357,23 +3357,24 @@ export function FreeformGenTool({ p }: Props) {
 
         {/* ============ 下：固定输入卡片 ============ */}
         <div className="shrink-0 px-6 pb-5 pt-2">
-          <div className="mx-auto w-full max-w-[900px] rounded-[26px] border border-[#EBE3CE] bg-gradient-to-b from-[#FFFDF7] to-[#FBF7EC] p-4 shadow-[0_10px_36px_rgba(60,50,30,0.07)]">
+          <div className="mx-auto w-full max-w-[900px] rounded-[22px] border border-[#ECEDEF] bg-white p-4 shadow-[0_2px_18px_rgba(23,26,33,0.06)]">
             <div className="flex items-start justify-between gap-2">
               {!composerCollapsed && (
-                <div className="flex min-w-0 flex-1 items-start gap-3">
+                <div className="flex min-w-0 flex-1 items-start gap-4">
                   <div className="shrink-0">
                     <MultiImageUploader
                       label=""
                       items={items}
                       maxCount={maxImages}
                       composer
+                      tone="cool"
                       badgeStartIndex={1}
                       onChange={handleItemsChange}
                       onUpload={onUpload}
                       onClearAll={handleClearAll}
                     />
                   </div>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 rounded-[16px] bg-[#F7F8FA] px-3 pb-2 pt-2.5">
                     <PromptMentionInput
                       value={prompt}
                       onChange={setPromptText}
@@ -3385,14 +3386,15 @@ export function FreeformGenTool({ p }: Props) {
                       registerUndo={registerPromptUndo}
                       onCanUndoChange={setCanUndoPrompt}
                       placeholder="上传参考图片、输入文字或 @ 主体，描述你的图片创作要求。"
+                      className="min-h-[78px] rounded-none border-0 bg-transparent px-0 py-0 shadow-none focus:border-0 focus-visible:shadow-none"
                     />
-                    <div className="mt-1 flex items-center justify-end gap-3">
+                    <div className="mt-0.5 flex items-center justify-end gap-3">
                       <button
                         type="button"
                         disabled={!canUndoPrompt}
                         onClick={() => undoPromptRef.current?.()}
                         title="撤回上一步修改（Ctrl/Cmd+Z）"
-                        className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-primary disabled:pointer-events-none disabled:opacity-40"
+                        className="flex items-center gap-1 text-[11px] text-[#9AA2B1] hover:text-[#3B76E8] disabled:pointer-events-none disabled:opacity-40"
                       >
                         <Undo2 className="h-3 w-3" /> 撤回
                       </button>
@@ -3401,9 +3403,9 @@ export function FreeformGenTool({ p }: Props) {
                         disabled={!String(prompt || "").trim()}
                         onClick={() => void handleCopyPrompt()}
                         title="复制提示词（保留 @图片1、@图片2 引用）"
-                        className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-primary disabled:pointer-events-none disabled:opacity-40"
+                        className="flex items-center gap-1 text-[11px] text-[#9AA2B1] hover:text-[#3B76E8] disabled:pointer-events-none disabled:opacity-40"
                       >
-                        {promptCopied ? <Check className="h-3 w-3 text-primary" /> : <Copy className="h-3 w-3" />}
+                        {promptCopied ? <Check className="h-3 w-3 text-[#3B76E8]" /> : <Copy className="h-3 w-3" />}
                         {promptCopied ? "已复制" : "复制"}
                       </button>
                       <button
@@ -3411,7 +3413,7 @@ export function FreeformGenTool({ p }: Props) {
                         disabled={!String(prompt || "").trim()}
                         onClick={() => clearPromptRef.current?.()}
                         title="清空提示词"
-                        className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-destructive disabled:pointer-events-none disabled:opacity-40"
+                        className="flex items-center gap-1 text-[11px] text-[#9AA2B1] hover:text-[#E5533D] disabled:pointer-events-none disabled:opacity-40"
                       >
                         <Trash2 className="h-3 w-3" /> 清空
                       </button>
@@ -3439,14 +3441,14 @@ export function FreeformGenTool({ p }: Props) {
             </div>
 
             {/* 底部一排下拉 + 右下圆形发送 */}
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EFE8D6] pt-3">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 <Select value={channelId} onValueChange={setChannelId}>
                   <SelectTrigger
                     title={`当前渠道：${channelOptions.find((c) => c.id === channelId)?.label || ""}`}
-                    className="h-8 w-auto rounded-full border-[#E5E4DC] bg-[#FFFDF6] px-3 text-[11px]"
+                    className="h-8 w-auto gap-1 rounded-full border border-[#CFDCF5] bg-white px-2.5 text-[11px] [&>span]:font-medium [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:text-[#5B8DEF]"
                   >
-                    <span className="text-foreground/75">图片生成</span>
+                    <span className="text-[#3B76E8]">图片生成</span>
                   </SelectTrigger>
                   <SelectContent>
                     {channelOptions.map((c) => (
@@ -3457,9 +3459,10 @@ export function FreeformGenTool({ p }: Props) {
                   </SelectContent>
                 </Select>
 
-                <div className="w-[196px]">
+                <div className="w-auto min-w-[118px]">
                   {isExternalChannel ? (
                     <SearchableSelect
+                      className="h-8 w-auto rounded-full border-0 bg-[#F2F3F5] px-3 text-[11px] text-[#3F4756] hover:bg-[#ECEEF1] [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:opacity-60"
                       value={externalModelId || undefined}
                       onChange={setExternalModelId}
                       disabled={!externalModels.length}
@@ -3474,6 +3477,7 @@ export function FreeformGenTool({ p }: Props) {
                     />
                   ) : (
                     <SearchableSelect
+                      className="h-8 w-auto rounded-full border-0 bg-[#F2F3F5] px-3 text-[11px] text-[#3F4756] hover:bg-[#ECEEF1] [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:opacity-60"
                       value={modelFamily}
                       onChange={(v) => setModelFamily(v as ModelFamily)}
                       disabled={rhModelsLoading || !rhModels.length}
@@ -3494,7 +3498,7 @@ export function FreeformGenTool({ p }: Props) {
 
                 {(isExternalChannel || modelDef.supportsResolution) && (
                   <Select value={resolution} onValueChange={setRes}>
-                    <SelectTrigger className="h-8 w-auto rounded-full border-[#E5E4DC] bg-[#FFFDF6] px-3 text-[11px]">
+                    <SelectTrigger className="h-8 w-auto gap-1 rounded-full border border-[#DFE4EC] bg-white px-2.5 text-[11px] text-[#3F4756] [&>span]:text-[11px] [&>span]:font-normal [&>span]:text-[#3F4756] [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:text-[#9AA2B1]">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -3507,7 +3511,7 @@ export function FreeformGenTool({ p }: Props) {
 
                 {(isExternalChannel || modelDef.showRatio !== false) && (
                   <Select value={aspectRatio} onValueChange={setRatio}>
-                    <SelectTrigger className="h-8 w-auto rounded-full border-[#E5E4DC] bg-[#FFFDF6] px-3 text-[11px]">
+                    <SelectTrigger className="h-8 w-auto gap-1 rounded-full border border-[#DFE4EC] bg-white px-2.5 text-[11px] text-[#3F4756] [&>span]:text-[11px] [&>span]:font-normal [&>span]:text-[#3F4756] [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:text-[#9AA2B1]">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -3519,7 +3523,7 @@ export function FreeformGenTool({ p }: Props) {
                 )}
 
                 <Select value={imageCount} onValueChange={setImageCount}>
-                  <SelectTrigger className="h-8 w-auto rounded-full border-[#E5E4DC] bg-[#FFFDF6] px-3 text-[11px]">
+                  <SelectTrigger className="h-8 w-auto gap-1 rounded-full border border-[#DFE4EC] bg-white px-2.5 text-[11px] text-[#3F4756] [&>span]:text-[11px] [&>span]:font-normal [&>span]:text-[#3F4756] [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:text-[#9AA2B1]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -3536,7 +3540,7 @@ export function FreeformGenTool({ p }: Props) {
                   disabled={!canGen}
                   onClick={handleGenerate}
                   title="开始生成"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#B98A3E] text-white shadow-sm transition-colors hover:bg-[#A6792F] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E7D9BC] text-white shadow-[0_1px_3px_rgba(23,26,33,0.12)] transition-colors hover:bg-[#DFCEA9] disabled:cursor-not-allowed disabled:bg-[#F0F1F3] disabled:text-[#C4C9D2] disabled:opacity-100"
                 >
                   <ArrowUp className="h-4 w-4" />
                 </button>

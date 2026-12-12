@@ -208,7 +208,7 @@ export function OutfitChangeTool({ p }: Props) {
     <div className="!mt-0 flex h-[calc(100vh-108px)] flex-col overflow-hidden bg-[#FAFAF7] lg:h-[calc(100vh-116px)]">
       <div className="flex min-h-0 flex-1 items-stretch">
         {/* ============ 左：参数面板 ============ */}
-        <div className="flex w-[340px] shrink-0 flex-col border-r border-[#ECEBE4] bg-white">
+        <div className="flex w-[420px] shrink-0 flex-col border-r border-[#ECEBE4] bg-white xl:w-[480px]">
           {/* 顶部提示条 */}
           <div className="m-3 flex items-start gap-2 rounded-lg border border-[#F1E7C8] bg-[#FFFBF0] px-3 py-2 text-[12px] leading-relaxed text-[#8B7A3E]">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />

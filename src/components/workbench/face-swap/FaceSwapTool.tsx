@@ -1,6 +1,5 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Info, CalendarDays, ListChecks, Wand2 } from "lucide-react"
-import { Textarea } from "@/components/ui/textarea"
 import {
   Select,
   SelectContent,
@@ -9,6 +8,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { SEEDREAM_MODEL_DEFS, resolveCreativeSlug } from "@/config/creativeModels"
+import { buildFacePrompt, FACE_PROMPT_TEMPLATE } from "@/config/facePromptTemplate"
+import { PromptTemplateEditor } from "@/components/workbench/outfit-change/PromptTemplateEditor"
 import { BatchResultPanel } from "@/components/workbench/outfit-change/BatchResultPanel"
 import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTool"
 import { DropUploadBox, AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
@@ -59,6 +60,38 @@ export function FaceSwapTool({ p }: Props) {
   const onPoseBgChange = (items: SlotItem[]) => setMultiSlotItems("poseBgImages", items)
   const onPoseBgUpload = (files: File[]) => {
     void addMultiSlotFiles("poseBgImages", files)
+  }
+
+  // 提示词随上传状态生成：@图1 原图 / @图2 模特 / @图3 背景参考图。
+  // 用户手动编辑或清除后不再被自动覆盖，直到点「重新生成」。
+  const autoPrompt = buildFacePrompt({
+    hasReference: poseBgItems.length > 0,
+    hasModel: Boolean(person?.previewUrl),
+    hasBackground: Boolean(background?.previewUrl),
+  })
+  const availableRefs: number[] = []
+  if (poseBgItems.length > 0) availableRefs.push(1)
+  if (person?.previewUrl) availableRefs.push(2)
+  if (background?.previewUrl) availableRefs.push(3)
+
+  const promptLockedRef = useRef(false)
+  useEffect(() => {
+    if (promptLockedRef.current) return
+    if (String(scalars.prompt ?? "") === autoPrompt) return
+    setScalar("prompt", autoPrompt)
+  }, [autoPrompt, scalars.prompt, setScalar])
+
+  const onPromptUserChange = (v: string) => {
+    promptLockedRef.current = true
+    setScalar("prompt", v)
+  }
+  const onPromptClear = () => {
+    promptLockedRef.current = true
+    setScalar("prompt", "")
+  }
+  const onPromptRegenerate = () => {
+    promptLockedRef.current = false
+    setScalar("prompt", autoPrompt)
   }
 
   const isLocalRuntime = (p.effectiveRuntimeMode || p.runtimeMode) === "local"
@@ -156,11 +189,14 @@ export function FaceSwapTool({ p }: Props) {
 
           {/* 底部生成栏 */}
           <div className="space-y-2 border-t border-[#ECEBE4] bg-white p-3">
-            <Textarea
+            <PromptTemplateEditor
               value={String(scalars.prompt ?? "")}
-              onChange={(e) => setScalar("prompt", e.target.value)}
-              placeholder="可继续补充描述…"
-              className="min-h-[64px] resize-none rounded-lg border-[#E5E4DC] bg-[#FAFAF7] text-[12px] leading-relaxed"
+              onChange={onPromptUserChange}
+              onClear={onPromptClear}
+              onRegenerate={onPromptRegenerate}
+              availableRefs={availableRefs}
+              emptyHint="上传图片后自动生成对应提示词：@图1 原图 / @图2 模特 / @图3 背景参考图。也可点击手动输入。"
+              regenerateDefault={FACE_PROMPT_TEMPLATE}
             />
             <div className="flex items-center justify-between text-[11px] text-muted-foreground">
               <Select
@@ -183,6 +219,11 @@ export function FaceSwapTool({ p }: Props) {
                 ? "本机生成走本地 ComfyUI 工作流（模型选择仅云端生效），不计费"
                 : "云端按所选模型调用 RunningHub API，费用按实际调用结算"}
             </p>
+            {p.errorMsg && !p.isGenerating && (
+              <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-[11px] leading-snug text-destructive">
+                {p.errorMsg}
+              </div>
+            )}
             <button
               type="button"
               disabled={poseBgItems.length === 0 || !person?.previewUrl || p.isGenerating || !p.canGenerate}

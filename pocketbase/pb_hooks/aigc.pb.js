@@ -846,6 +846,21 @@ routerAdd("POST", "/api/aigc/fetch-result", function (e) {
 })
 
 routerAdd("POST", "/api/aigc/submit", function (e) {
+  function localExtraModels() {
+    var image = function (endpoint, multiple, maxNum) { return { endpoint: endpoint, output_type: "image", primary_input: { name: "prompt", required: true }, scalar_params: [{ name: "resolution", type: "string", required: false, default: "2k", enum: ["1k", "2k", "4k"] }, { name: "aspectRatio", type: "string", required: false, default: "1:1", enum: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"] }], media_params: [{ name: multiple ? "imageUrls" : "imageUrl", type: "image", required: true, multiple: multiple, max_num: maxNum || 1, accept: "[\"JPG\",\"JPEG\",\"PNG\",\"WEBP\"]", max_size: 30 }] } }
+    return {
+      "nano-banana-pro/edit/economy": image("rhart-image-n-pro/edit", true, 10),
+      "gpt-image-2.5/flare/image-to-image/stable-token": image("rhart-image-g-2.5-official-token/flare/edit", true, 10),
+      "gpt-image-2.5/flare/image-to-image/economy": image("rhart-image-g-2.5/flare/image-to-image", true, 10),
+      "nano-banana-2-lite/image-to-image/economy": image("rhart-image-n-g31-flash-lite/image-to-image", true, 10),
+      "xai/grok-imagine-image/edit/stable": image("rhart-image-x-official/edit", false, 1),
+      "seedream-v5-lite-图生图": image("seedream-v5-lite/image-to-image", true, 10),
+      "悠船文生图-v8.1": { endpoint: "youchuan/text-to-image-v81", output_type: "image", primary_input: { name: "prompt", required: true }, scalar_params: [], media_params: [] },
+      "xai/grok-imagine-image-quality/edit/stable": image("rhart-imagine-image-quality/edit", false, 1),
+      "z-image-turbo/image-to-image": { endpoint: "rhart-image/z-image-turbo/image-to-image", output_type: "image", primary_input: { name: "prompt", required: true }, scalar_params: [], media_params: [{ name: "imageUrls", type: "image", required: true, multiple: false, max_num: 1, accept: "[\"JPG\",\"JPEG\",\"PNG\",\"WEBP\"]", max_size: 30 }] },
+      "千问3.0Pro-图像编辑": image("alibaba/qwen-image-3.0-pro/image-edit", true, 3),
+    }
+  }
   function localReadKey(ev) {
     try { var h = ev.requestInfo().headers || {}; var k = h["x_rh_api_key"] || h["X-Rh-Api-Key"] || h["x-rh-api-key"] || ""; if (k) return String(k) } catch (_) {}
     return $os.getenv("RH_API_KEY") || ""
@@ -1020,7 +1035,7 @@ routerAdd("POST", "/api/aigc/submit", function (e) {
     var body = e.requestInfo().body || {}
     var modelName = String(body.model || "").trim()
     // 动态目录模型必须和静态 allowlist 使用同一解析链路；静态表仅作为兜底。
-    var cfg = modelName ? (allowedModels[modelName] || extraRunningHubModels()[modelName]) : null
+    var cfg = modelName ? (allowedModels[modelName] || localExtraModels()[modelName]) : null
     if (!cfg) return e.json(400, { error: "model_not_allowed", message: "AIGC 模型未在服务端 allowlist 中启用", model: modelName })
 
     var built = localBuildPayload(cfg, body)
@@ -1071,6 +1086,21 @@ routerAdd("POST", "/api/aigc/submit", function (e) {
 // (POST /openapi/v2/price-preview/<原端点>)。任何失败都返回 { ok: false }, 不抛错、不 412
 // 阻塞生成流程 —— 前端只应隐藏价格徽标, 不应因为预估失败拦住用户点击生成按钮。
 routerAdd("POST", "/api/aigc/price-preview", function (e) {
+  function localExtraModels() {
+    var image = function (endpoint, multiple, maxNum) { return { endpoint: endpoint, output_type: "image", primary_input: { name: "prompt", required: true }, scalar_params: [{ name: "resolution", type: "string", required: false, default: "2k", enum: ["1k", "2k", "4k"] }, { name: "aspectRatio", type: "string", required: false, default: "1:1", enum: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"] }], media_params: [{ name: multiple ? "imageUrls" : "imageUrl", type: "image", required: true, multiple: multiple, max_num: maxNum || 1, accept: "[\"JPG\",\"JPEG\",\"PNG\",\"WEBP\"]", max_size: 30 }] } }
+    return {
+      "nano-banana-pro/edit/economy": image("rhart-image-n-pro/edit", true, 10),
+      "gpt-image-2.5/flare/image-to-image/stable-token": image("rhart-image-g-2.5-official-token/flare/edit", true, 10),
+      "gpt-image-2.5/flare/image-to-image/economy": image("rhart-image-g-2.5/flare/image-to-image", true, 10),
+      "nano-banana-2-lite/image-to-image/economy": image("rhart-image-n-g31-flash-lite/image-to-image", true, 10),
+      "xai/grok-imagine-image/edit/stable": image("rhart-image-x-official/edit", false, 1),
+      "seedream-v5-lite-图生图": image("seedream-v5-lite/image-to-image", true, 10),
+      "悠船文生图-v8.1": { endpoint: "youchuan/text-to-image-v81", output_type: "image", primary_input: { name: "prompt", required: true }, scalar_params: [], media_params: [] },
+      "xai/grok-imagine-image-quality/edit/stable": image("rhart-imagine-image-quality/edit", false, 1),
+      "z-image-turbo/image-to-image": { endpoint: "rhart-image/z-image-turbo/image-to-image", output_type: "image", primary_input: { name: "prompt", required: true }, scalar_params: [], media_params: [{ name: "imageUrls", type: "image", required: true, multiple: false, max_num: 1, accept: "[\"JPG\",\"JPEG\",\"PNG\",\"WEBP\"]", max_size: 30 }] },
+      "千问3.0Pro-图像编辑": image("alibaba/qwen-image-3.0-pro/image-edit", true, 3),
+    }
+  }
   function localReadKey(ev) {
     try { var h = ev.requestInfo().headers || {}; var k = h["x_rh_api_key"] || h["X-Rh-Api-Key"] || h["x-rh-api-key"] || ""; if (k) return String(k) } catch (_) {}
     return $os.getenv("RH_API_KEY") || ""
@@ -1166,7 +1196,7 @@ routerAdd("POST", "/api/aigc/price-preview", function (e) {
       if (!body || typeof body !== "object") body = {}
     } catch (_) { body = {} }
     var modelName = String(body.model || "").trim()
-    var cfg = modelName ? (allowedModels[modelName] || extraRunningHubModels()[modelName]) : null
+    var cfg = modelName ? (allowedModels[modelName] || localExtraModels()[modelName]) : null
     if (!cfg) return e.json(200, { ok: false, reason: "model_not_allowed", message: "model_not_allowed" })
     var endpoint = String(cfg.endpoint || "")
     if (!endpoint) return e.json(200, { ok: false, message: "model_endpoint_missing" })
@@ -1213,6 +1243,21 @@ routerAdd("POST", "/api/aigc/price-preview", function (e) {
 })
 
 routerAdd("POST", "/api/aigc/jobs/{jobId}/poll", function (e) {
+  function localExtraModels() {
+    var image = function (endpoint, multiple, maxNum) { return { endpoint: endpoint, output_type: "image", primary_input: { name: "prompt", required: true }, scalar_params: [{ name: "resolution", type: "string", required: false, default: "2k", enum: ["1k", "2k", "4k"] }, { name: "aspectRatio", type: "string", required: false, default: "1:1", enum: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"] }], media_params: [{ name: multiple ? "imageUrls" : "imageUrl", type: "image", required: true, multiple: multiple, max_num: maxNum || 1, accept: "[\"JPG\",\"JPEG\",\"PNG\",\"WEBP\"]", max_size: 30 }] } }
+    return {
+      "nano-banana-pro/edit/economy": image("rhart-image-n-pro/edit", true, 10),
+      "gpt-image-2.5/flare/image-to-image/stable-token": image("rhart-image-g-2.5-official-token/flare/edit", true, 10),
+      "gpt-image-2.5/flare/image-to-image/economy": image("rhart-image-g-2.5/flare/image-to-image", true, 10),
+      "nano-banana-2-lite/image-to-image/economy": image("rhart-image-n-g31-flash-lite/image-to-image", true, 10),
+      "xai/grok-imagine-image/edit/stable": image("rhart-image-x-official/edit", false, 1),
+      "seedream-v5-lite-图生图": image("seedream-v5-lite/image-to-image", true, 10),
+      "悠船文生图-v8.1": { endpoint: "youchuan/text-to-image-v81", output_type: "image", primary_input: { name: "prompt", required: true }, scalar_params: [], media_params: [] },
+      "xai/grok-imagine-image-quality/edit/stable": image("rhart-imagine-image-quality/edit", false, 1),
+      "z-image-turbo/image-to-image": { endpoint: "rhart-image/z-image-turbo/image-to-image", output_type: "image", primary_input: { name: "prompt", required: true }, scalar_params: [], media_params: [{ name: "imageUrls", type: "image", required: true, multiple: false, max_num: 1, accept: "[\"JPG\",\"JPEG\",\"PNG\",\"WEBP\"]", max_size: 30 }] },
+      "千问3.0Pro-图像编辑": image("alibaba/qwen-image-3.0-pro/image-edit", true, 3),
+    }
+  }
   function localReadKey(ev) {
     try { var h = ev.requestInfo().headers || {}; var k = h["x_rh_api_key"] || h["X-Rh-Api-Key"] || h["x-rh-api-key"] || ""; if (k) return String(k) } catch (_) {}
     return $os.getenv("RH_API_KEY") || ""
@@ -1288,7 +1333,7 @@ routerAdd("POST", "/api/aigc/jobs/{jobId}/poll", function (e) {
     if (!data) return e.json(200, { ok: true, taskId: jobId, status: "RUNNING", outputs: [], model: rec.getString("model_name") })
 
     var modelName = rec.getString("model_name")
-    var cfg = allowedModels[modelName] || extraRunningHubModels()[modelName] || {}
+    var cfg = allowedModels[modelName] || localExtraModels()[modelName] || {}
     var outputType = String(cfg.output_type || "image")
     var taskStatus = String(data.status || "RUNNING").toUpperCase()
     var usage = localExtractUsage(data)

@@ -103,8 +103,8 @@ export async function buildCreativeAigcPlan(req: CreativeAigcRequest): Promise<C
     const person = await fileOf(slots.personImage, "personImage.png")
     if (!person) throw new Error("请先上传模特图")
     const background = await fileOf(slots.backgroundImage, "backgroundImage.png")
-    const extra = scalarText(prompt)
-    const text = extra ? `${DEFAULT_FACE_PROMPT} ${extra}` : DEFAULT_FACE_PROMPT
+    // 界面上自动生成 / 用户手输的提示词优先；为空时才用兜底句，避免两段提示词重复拼接
+    const text = scalarText(prompt) || DEFAULT_FACE_PROMPT
     for (const ref of refs) {
       const main = await fileOf(ref, "original.png")
       if (!main) continue

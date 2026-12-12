@@ -226,8 +226,24 @@ export function BatchResultPanel({ p, filterToolKey }: Props) {
           <TaskProgress
             jobStatus="running"
             progressText={String(p.jobDisplayStatus || "AI 生成中…")}
-            errorText=""
+            errorText={String(p.errorMsg || "")}
           />
+        </div>
+      )}
+
+      {!running && !currentUrl && p.errorMsg && (
+        <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+          <div className="mb-1 text-[12px] font-semibold text-destructive">生成失败</div>
+          <p className="whitespace-pre-wrap break-words text-[11px] leading-relaxed text-destructive/90">
+            {p.errorMsg}
+          </p>
+          <button
+            type="button"
+            onClick={() => p.handleGenerate?.()}
+            className="mt-2 inline-flex items-center gap-1 rounded-lg border border-destructive/30 bg-white px-2 py-1 text-[11px] text-destructive hover:bg-destructive/5"
+          >
+            <RotateCcw className="h-3 w-3" /> 重试
+          </button>
         </div>
       )}
 

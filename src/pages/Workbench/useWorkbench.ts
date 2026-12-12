@@ -434,9 +434,15 @@ function redactCloudError(raw: string): string {
     .slice(0, 500)
 }
 
+/** 云端 AIGC 模型接口专用：带此前缀的报错原样显示，不进通用错误泛化 */
+const AIGC_DIRECT_ERROR_PREFIX = '\u4e91\u7aef\u63a5\u53e3\uff1a'
+
 function friendlyBatchError(raw: string, toolKey?: string): string {
   const msg = redactCloudError(raw)
   if (!msg) return '生成失败，请稍后重试'
+  // 换衣/换脸走 AIGC 模型接口时，后端原始报错必须原样显示：
+  // 之前被下面的「图片读取失败，请重新上传」等规则吞掉，用户只看到点了生成没反应。
+  if (msg.startsWith(AIGC_DIRECT_ERROR_PREFIX)) return msg.slice(AIGC_DIRECT_ERROR_PREFIX.length)
   if (/^(?:多人模式|固定背景多人)?请上传|^缺少.+图片|至少上传\s*\d+/i.test(msg)) {
     return msg
   }
@@ -4324,7 +4330,7 @@ export function useWorkbench() {
       const creativeAigcTool = tool.toolKey === 'outfit-change' || tool.toolKey === 'face-swap'
       if (creativeAigcTool) {
         if (!getAiWalletKey(rhCfg).trim() && !getRhAccessToken()) {
-          failAndRequeue('AI 钱包 Key 缺失，请到「API 设置 → RunningHub」填写或重新登录')
+          failAndRequeue('国际站 AI 钱包 Key 缺失，请到「API 设置 → RunningHub」填写国际站钱包 Key 或重新登录')
           return
         }
       } else if (!rhApiKey.trim() && !getRhAccessToken()) {
@@ -4747,13 +4753,16 @@ export function useWorkbench() {
       // 上传的槽位图按顺序进 imageUrls，与提示词里的 @图1 / @图2 / @图3 对应。
       if (isRhTool && (runToolKey === 'outfit-change' || runToolKey === 'face-swap')) {
         runCtrl = new AbortController()
+        try {
         bindAbort(runCtrl)
         const plan = await buildCreativeAigcPlan({
           toolKey: runToolKey as 'outfit-change' | 'face-swap',
           slots: runSlots,
           multiSlots: runMulti,
           scalars: runScalars,
-          prompt: runPrompt,
+          // 两个工具的 toolRegistry.buildPrompt 恒返回 ""，界面提示词存在 scalars.prompt 里；
+          // 必须读快照里的这一项，否则自动生成的 @图N 模板不会进入 AIGC 请求。
+          prompt: String(runScalars.prompt ?? runPrompt ?? ''),
         })
         setRunStatus('上传参考图…')
         const uploaded = await uploadCreativeAigcFiles(plan.jobs, runCtrl.signal, (done, total) => {
@@ -4824,6 +4833,13 @@ export function useWorkbench() {
           name: tool.name,
         })
         return
+        } catch (e) {
+          const raw = e instanceof Error ? e.message : String(e || '生成失败')
+          const detail = /login_required|API Key\u4e0d\u5b58\u5728|\u767b\u5f55\u6001\u5df2\u8fc7\u671f|rh_login_required/i.test(raw)
+            ? '国际站 AI 钱包 Key 无效或已过期，请到「API 设置 → RunningHub」重新填写国际站钱包 Key'
+            : raw
+          throw new Error(AIGC_DIRECT_ERROR_PREFIX + detail)
+        }
       }
 
       // 生成前兜底：

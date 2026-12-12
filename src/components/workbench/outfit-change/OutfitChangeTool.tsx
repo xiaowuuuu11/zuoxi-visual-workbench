@@ -346,6 +346,11 @@ export function OutfitChangeTool({ p }: Props) {
               </Select>
             </div>
 
+            {p.errorMsg && !p.isGenerating && (
+              <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-[11px] leading-snug text-destructive">
+                {p.errorMsg}
+              </div>
+            )}
             {/* 费用：只显示后台实时报价，无报价源时不显示任何金额 */}
             <p className="text-[10px] leading-snug text-muted-foreground">
               {isLocalRuntime

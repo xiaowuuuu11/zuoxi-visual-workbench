@@ -77,10 +77,18 @@ interface Props {
   onRegenerate?: () => void
   /** 当前实际已上传的 @图N 编号 */
   availableRefs?: number[]
+  /** 空态引导文案（换衣 / 换脸的编号含义不同） */
+  emptyHint?: string
+  /** 点「重新生成」且外部未传 onRegenerate 时的兜底模板 */
+  regenerateDefault?: string
 }
 
 /** 带图片引用高亮的提示词编辑器：展示态 chip，点击进入纯文本编辑 */
-export function PromptTemplateEditor({ value, onChange, onClear, onRegenerate, availableRefs }: Props) {
+export function PromptTemplateEditor({
+  value, onChange, onClear, onRegenerate, availableRefs,
+  emptyHint = "上传图片后自动生成对应提示词：@图1 参考图 / @图2 服装图 / @图3 模特图。也可点击手动输入。",
+  regenerateDefault = OUTFIT_PROMPT_TEMPLATE,
+}: Props) {
   const [editing, setEditing] = useState(false)
 
   return (
@@ -107,7 +115,7 @@ export function PromptTemplateEditor({ value, onChange, onClear, onRegenerate, a
         >
           {value
             ? renderHighlighted(value, availableRefs)
-            : "上传图片后自动生成对应提示词：@图1 参考图 / @图2 服装图 / @图3 模特图。也可点击手动输入。"}
+            : emptyHint}
         </div>
       )}
       <div className="flex items-center justify-between gap-1 border-t border-border/70 px-2 py-1">
@@ -126,7 +134,7 @@ export function PromptTemplateEditor({ value, onChange, onClear, onRegenerate, a
           </button>
           <button
             type="button"
-            onClick={() => { (onRegenerate ?? (() => onChange(OUTFIT_PROMPT_TEMPLATE)))(); setEditing(false) }}
+            onClick={() => { (onRegenerate ?? (() => onChange(regenerateDefault)))(); setEditing(false) }}
             className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted/60 hover:text-foreground"
           >
             <RotateCcw className="h-3 w-3" /> 重新生成

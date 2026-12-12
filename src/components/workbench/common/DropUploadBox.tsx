@@ -271,11 +271,11 @@ export function DropUploadBox({
           {compact ? (
             <Plus
               className={cn(
-                "h-6 w-6 shrink-0 transition-transform",
+                "h-5 w-5 shrink-0 transition-transform",
                 UPLOAD_PLUS,
-                dragOver ? "scale-110" : "group-hover:scale-105",
+                dragOver && "scale-110",
               )}
-              strokeWidth={1.7}
+              strokeWidth={1.8}
             />
           ) : (
             <>

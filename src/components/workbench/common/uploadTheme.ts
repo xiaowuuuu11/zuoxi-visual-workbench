@@ -6,9 +6,9 @@
  * 导入入口用蓝色文字链接。所有上传组件共用这里的一组类名，保证全局一致。
  */
 
-/** 空态块：白底 + 极浅描边，hover 略加深并浮起 */
+/** 空态块：白底 + 极浅描边 + 极轻投影，hover 略加深并浮起 */
 export const UPLOAD_EMPTY_BLOCK =
-  "bg-white ring-1 ring-[#F0EDE4] hover:ring-[#DFDACC] hover:shadow-[0_2px_8px_rgba(60,52,34,0.06)]"
+  "bg-white ring-1 ring-[#F0EDE4] shadow-[0_1px_3px_rgba(60,52,34,0.05)] hover:ring-[#DFDACC] hover:shadow-[0_2px_8px_rgba(60,52,34,0.08)]"
 
 /** 拖拽悬停：蓝色描边 + 极浅蓝底 */
 export const UPLOAD_DRAG_ACTIVE = "ring-2 ring-[#5B8FF5] bg-[#F6F9FF]"

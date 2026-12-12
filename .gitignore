@@ -47,3 +47,6 @@ vibex-local/bin/
 *.sln
 *.sw?
 .vite-cache
+
+# 本地校验用的临时构建产物
+.tmp-*/

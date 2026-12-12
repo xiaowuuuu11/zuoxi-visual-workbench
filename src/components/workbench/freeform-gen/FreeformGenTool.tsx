@@ -3204,6 +3204,34 @@ export function FreeformGenTool({ p }: Props) {
   }
 
   const currentRefs = items.map((i) => i.previewUrl).filter(Boolean) as string[]
+
+  /** 每一轮实际用过的参考图缩略：历史轮从快照/缓存/IndexedDB 恢复，显示在提示词前 */
+  const [turnRefs, setTurnRefs] = useState<Record<string, string[]>>({})
+  const turnRefUrlsRef = useRef<Record<string, string[]>>({})
+  useEffect(() => {
+    let alive = true
+    const need = turns.filter(
+      (t) => t.id !== resultTaskId && !(t.id in turnRefUrlsRef.current),
+    )
+    if (!need.length) return
+    void (async () => {
+      const add: Record<string, string[]> = {}
+      for (const t of need.slice(0, 12)) {
+        const h = (p.genHistory || []).find((x) => x.id === t.id)
+        try {
+          const refs = await loadFreeformRefItems(t.id, h?.paramsSnapshot)
+          add[t.id] = refs.map((r) => r.previewUrl).filter(Boolean) as string[]
+        } catch {
+          add[t.id] = []
+        }
+      }
+      if (!alive) return
+      Object.assign(turnRefUrlsRef.current, add)
+      setTurnRefs((prev) => ({ ...prev, ...add }))
+    })()
+    return () => { alive = false }
+  }, [turns, resultTaskId, p.genHistory])
+
   const feedRef = useRef<HTMLDivElement>(null)
   const asideListRef = useRef<HTMLDivElement>(null)
   /** 是否自动跟随到底部：用户主动往上翻时暂停，翻回底部附近自动恢复 */
@@ -3442,8 +3470,14 @@ export function FreeformGenTool({ p }: Props) {
                       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E3E7EE] bg-white text-[12px] font-semibold text-foreground/60">
                         G
                       </span>
-                      {(t.id === resultTaskId ? currentRefs : []).slice(0, 3).map((url, i) => (
-                        <img key={i} src={url} alt="" className="h-7 w-7 rounded border border-[#E3E7EE] object-cover" />
+                      {(t.id === resultTaskId ? currentRefs : (turnRefs[t.id] || [])).slice(0, 3).map((url, i) => (
+                        <img
+                          key={i}
+                          src={url}
+                          alt={`参考图 ${i + 1}`}
+                          title={`本轮参考图 ${i + 1}`}
+                          className="h-7 w-7 rounded border border-[#E3E7EE] object-cover hover-lift"
+                        />
                       ))}
                       <span className="max-w-[430px] truncate text-[11px] text-foreground/70">{t.prompt}</span>
                       <span className="text-[10px] text-muted-foreground">{t.tags}</span>

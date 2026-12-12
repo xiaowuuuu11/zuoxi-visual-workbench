@@ -3139,10 +3139,81 @@ export function FreeformGenTool({ p }: Props) {
 
   const currentRefs = items.map((i) => i.previewUrl).filter(Boolean) as string[]
   const feedRef = useRef<HTMLDivElement>(null)
+  const asideListRef = useRef<HTMLDivElement>(null)
+  /** 是否自动跟随到底部：用户主动往上翻时暂停，翻回底部附近自动恢复 */
+  const feedFollowRef = useRef(true)
+  /** 上一次由我们设置的 scrollTop，用来区分「用户自己滚」和「内容变高」 */
+  const feedSetTopRef = useRef(-1)
+
+  const feedToBottom = useCallback(() => {
+    const el = feedRef.current
+    if (!el) return
+    el.scrollTop = el.scrollHeight
+    feedSetTopRef.current = el.scrollTop
+  }, [])
+
+  /** 用户自己往上滚（scrollTop 小于我们设置的位置）就暂停跟随；滚回底部附近恢复 */
   useEffect(() => {
     const el = feedRef.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [turns.length, activeOutputs.length])
+    if (!el) return
+    const onScroll = () => {
+      const gap = el.scrollHeight - el.scrollTop - el.clientHeight
+      if (gap <= 140) { feedFollowRef.current = true; return }
+      if (el.scrollTop < feedSetTopRef.current - 4) feedFollowRef.current = false
+    }
+    el.addEventListener("scroll", onScroll, { passive: true })
+    return () => el.removeEventListener("scroll", onScroll)
+  }, [])
+
+  /**
+   * 进入页面 / 任务数量变化时，自动定位到最新那条任务。
+   * 历史成片是异步加载的，图片解码后会把内容继续撑高，
+   * 所以这里用 ResizeObserver + img.onLoad 持续跟随，直到内容高度稳定。
+   */
+  useEffect(() => {
+    const el = feedRef.current
+    if (!el) return
+    feedFollowRef.current = true
+    feedSetTopRef.current = -1
+    const inner = el.firstElementChild as HTMLElement | null
+    const stick = () => {
+      if (feedFollowRef.current) feedToBottom()
+    }
+    stick()
+    const ro = new ResizeObserver(() => stick())
+    if (inner) ro.observe(inner)
+    let alive = true
+    const bindImgs = () => {
+      if (!alive) return
+      el.querySelectorAll("img").forEach((img) => {
+        if (img.complete) return
+        img.addEventListener("load", stick, { once: true })
+      })
+    }
+    bindImgs()
+    // 图片 / 本地回填分批到位，多补几次，直到高度稳定
+    const timers = [120, 400, 900, 1600, 2600].map((ms) =>
+      window.setTimeout(() => { bindImgs(); stick() }, ms),
+    )
+    return () => {
+      alive = false
+      ro.disconnect()
+      timers.forEach((t) => window.clearTimeout(t))
+    }
+  }, [turns.length, feedToBottom])
+
+  /** 本轮新出的图：强制回到底部，保证新结果可见 */
+  useEffect(() => {
+    if (!activeOutputs.length) return
+    feedFollowRef.current = true
+    feedToBottom()
+  }, [activeOutputs.length, feedToBottom])
+
+  /** 左侧历史列表默认停在最新一条（列表按时间倒序，最新在最上） */
+  useEffect(() => {
+    const el = asideListRef.current
+    if (el) el.scrollTop = 0
+  }, [historyCards.length])
 
   const [lightbox, setLightbox] = useState<string | null>(null)
   const [composerCollapsed, setComposerCollapsed] = useState(false)
@@ -3211,7 +3282,7 @@ export function FreeformGenTool({ p }: Props) {
           </button>
         </div>
         }
-        <div className={cn("min-h-0 flex-1 space-y-2 overflow-y-auto border-t border-[#F2F3F4] px-3 py-3", historyCollapsed && "hidden")}>
+        <div ref={asideListRef} className={cn("min-h-0 flex-1 space-y-2 overflow-y-auto border-t border-[#F2F3F4] px-3 py-3", historyCollapsed && "hidden")}>
           {historyCards.length === 0 && (
             <p className="px-1 pt-4 text-center text-[11px] leading-relaxed text-muted-foreground">
               还没有创作记录<br />生成后会显示在这里

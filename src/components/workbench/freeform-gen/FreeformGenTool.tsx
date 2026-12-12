@@ -3065,6 +3065,27 @@ export function FreeformGenTool({ p }: Props) {
     window.dispatchEvent(new CustomEvent("workbench-restore-history", { detail: item }))
   }
 
+  /** 编辑这一轮：把提示词 + 当时上传的参考图一起回填到输入框，便于在原图上继续改。
+   *  只回填输入（不动结果预览/参数），与「复用」的整卡恢复区分开。 */
+  const editTurn = (t: ChatTurn) => {
+    setPromptText(t.prompt)
+    const hist = (p.genHistory || []).find((h) => h.id === t.id)
+    if (!hist) return
+    void (async () => {
+      const nextItems = await loadFreeformRefItems(hist.id, hist.paramsSnapshot)
+      if (!nextItems.length) return
+      setItems((prev) => {
+        prev.forEach((it) => {
+          if (it.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(it.previewUrl)
+        })
+        return nextItems
+      })
+      updatePromptMentionIds(
+        mentionIdsFromPrompt(hist.prompt || hist.paramsSnapshot?.prompt || "", nextItems),
+      )
+    })()
+  }
+
   const formatTime = (ts?: number) => {
     if (!ts) return ""
     try {
@@ -3176,6 +3197,9 @@ export function FreeformGenTool({ p }: Props) {
   const imgsOf = (t: ChatTurn): string[] => {
     if (t.images.length) return t.images
     if (hydrated[t.id]?.length) return hydrated[t.id]
+    // 生成中的任务，cover 是提交瞬间挂上的「参考图缩略」；绝不能当结果图显示，
+    // 否则等待期会直接把参考图摆在结果区。留空让「正在生成…」转圈占位出现。
+    if (t.pending) return []
     return t.cover ? [t.cover] : []
   }
 
@@ -3458,8 +3482,8 @@ export function FreeformGenTool({ p }: Props) {
                           <span>备注：未命名</span>
                           <button
                             type="button"
-                            title="把这一轮提示词放回输入框"
-                            onClick={() => setPromptText(t.prompt)}
+                            title="编辑：回填提示词和参考图到输入框"
+                            onClick={() => editTurn(t)}
                             className="hover:text-[#3B76E8]"
                           >
                             <Pencil className="h-3 w-3" />
@@ -3469,8 +3493,8 @@ export function FreeformGenTool({ p }: Props) {
                       <div className="mt-2 flex items-center gap-4 text-muted-foreground">
                         <button
                           type="button"
-                          title="编辑：把提示词放回输入框"
-                          onClick={() => setPromptText(t.prompt)}
+                          title="编辑：回填提示词和参考图到输入框"
+                          onClick={() => editTurn(t)}
                           className="hover:text-[#3B76E8]"
                         >
                           <Pencil className="h-3.5 w-3.5" />

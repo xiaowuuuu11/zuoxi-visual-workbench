@@ -323,6 +323,7 @@ export function RunningHubPage({ embedded = false }: { embedded?: boolean } = {}
               <Label className="flex items-center gap-1.5 text-xs"><Wallet className="h-3.5 w-3.5 text-primary" /> 钱包 API Key</Label>
               <KeyInput id="intl-wallet" value={config.intlWalletKey} onChange={(v) => patch({ intlWalletKey: v })} placeholder="国际站钱包 Key" show={!!showKeys["intl-wallet"]} onToggleShow={(v) => toggleShow("intl-wallet", v)} />
               <p className="text-xs text-muted-foreground">国际站 LLM 模型及钱包计费节点</p>
+              <p className="text-xs text-muted-foreground">全能图片V3（Nano Banana 3）也读这一把 —— 该模型只在全球站开放，CN 节点提交会报 40310</p>
               <p className="font-mono text-[11px] text-primary/80">已保存：{maskKey(config.intlWalletKey)}</p>
             </div>
           </div>

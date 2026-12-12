@@ -39,15 +39,64 @@ export function creativeAigcKey(cfg: RhConfig = loadRhConfig()): string {
   return getCnSharedApiKey(cfg) || localDevSharedKey()
 }
 
+/** 本地开发时由 Vite 从 .env.local 注入；线上环境该变量不存在 */
+function localDevIntlKey(): string {
+  try {
+    const env = import.meta.env as Record<string, unknown>
+    return String(env.VITE_LOCAL_RH_INTL_KEY || "").trim()
+  } catch {
+    return ""
+  }
+}
+
 /**
- * 界面上合法的分辨率档位（换衣 / 换脸 / 自由创作共用）。
- * 其它值一律归到 2k，避免把无效值原样传给后端后被静默回退。
+ * 全能图片V3（Google Nano Banana 3）只在全球站开票，CN 节点提交会被
+ * 40310「因合规要求，该模型在当前 CN 节点已下线」直接拦掉。
+ * 所以“站点”必须按模型走，而不是全局常量：seedream 三个仍旧 cn。
  */
-export type CreativeResolution = "1k" | "1.5k" | "2k" | "4k"
+const INTL_ONLY_SLUG_RE = /nano-banana-3/i
+
+export function isIntlOnlyCreativeSlug(slug: string): boolean {
+  return INTL_ONLY_SLUG_RE.test(String(slug || ""))
+}
+
+/** 某模型该走哪个站点：全球站独有模型 → intl，其余沿用全局常量 */
+export function creativeAigcRegionFor(slug: string): "cn" | "intl" {
+  return isIntlOnlyCreativeSlug(slug) ? "intl" : CREATIVE_AIGC_REGION
+}
+
+/**
+ * 按模型取 Key：全球站模型只认「国际站 AI 钱包 Key」（设置页 intlWalletKey）
+ * 或本地 .env.local 注入值，**绝不回退到国内站 Key** —— 两站 Key 不通用，
+ * 混用只会拿到 40310 / 401。
+ */
+export function creativeAigcKeyFor(slug: string, cfg: RhConfig = loadRhConfig()): string {
+  return creativeAigcKeyByRegion(creativeAigcRegionFor(slug), cfg)
+}
+
+/** 显式按站点取 Key（参考图上传要跟模型同站，不能靠 slug 猜） */
+export function creativeAigcKeyByRegion(region: "cn" | "intl", cfg: RhConfig = loadRhConfig()): string {
+  if (region === "intl") return getAiWalletKey(cfg) || localDevIntlKey()
+  return creativeAigcKey(cfg)
+}
+
+/** 模型接口枚举：1K / 2K / 4K / 8K（上游大写，界面用小写档位） */
+export function nanoBanana3Resolution(value: string): "1K" | "2K" | "4K" | "8K" {
+  const r = String(value || "").trim().toLowerCase()
+  if (r === "1k") return "1K"
+  if (r === "4k") return "4K"
+  if (r === "8k") return "8K"
+  return "2K"
+}
+
+/** 界面上合法的分辨率档位（换衣 / 换脸 / 自由创作共用）。
+ *  其它值一律归到 2k，避免把无效值原样传给后端后被静默回退。
+ */
+export type CreativeResolution = "1k" | "1.5k" | "2k" | "4k" | "8k"
 
 export function normalizeCreativeResolution(value: string): CreativeResolution {
   const r = String(value || "").trim().toLowerCase()
-  if (r === "1k" || r === "1.5k" || r === "4k") return r
+  if (r === "1k" || r === "1.5k" || r === "4k" || r === "8k") return r
   return "2k"
 }
 
@@ -56,6 +105,7 @@ export const CREATIVE_RESOLUTION_LABELS: Record<CreativeResolution, string> = {
   "1.5k": "1.5K",
   "2k": "智能 2K",
   "4k": "超清 4K",
+  "8k": "超清 8K",
 }
 
 /**
@@ -65,6 +115,8 @@ export const CREATIVE_RESOLUTION_LABELS: Record<CreativeResolution, string> = {
  *   seedream-v5.5 / v5-pro：界面提供 1K / 2K / 4K（4K 走 width/height）。
  */
 export function creativeResolutionOptions(slug: string): CreativeResolution[] {
+  // 全能图片V3：1K/2K/4K/8K 同价（8K 是上游超分档，实测不额外加钱）
+  if (isIntlOnlyCreativeSlug(slug)) return ["1k", "2k", "4k", "8k"]
   return /seedream-v5-flash/.test(String(slug || ""))
     ? ["1k", "1.5k", "2k"]
     : ["1k", "2k", "4k"]
@@ -97,6 +149,11 @@ export function creativeResolutionParams(
   aspectRatio?: string,
   slug?: string,
 ): Record<string, string | number> {
+  // 全能图片V3 只有 resolution 一个尺寸入口（没有 width/height），
+  // 且上游枚举是大写的 1K/2K/4K/8K —— 走 Seedream 那套 4k→empty+宽高会直接报错。
+  if (isIntlOnlyCreativeSlug(String(slug || ""))) {
+    return { resolution: nanoBanana3Resolution(resolution) }
+  }
   let r = String(resolution || "2k").trim().toLowerCase()
   // v5-flash 官方只支持 1K/1.5K/2K；历史快照残留的 4k 归位到 2k，
   // 避免把 empty + width/height 传给一个不接受 4K 的模型。
@@ -135,3 +192,18 @@ export const CREATIVE_AIGC_KEY_INVALID_HINT =
   CREATIVE_AIGC_REGION === "cn"
     ? `${CREATIVE_AIGC_KEY_LABEL}无效或已过期，请到「API 设置 → RunningHub → 国内站密钥」重新填写（确认是 API Key 页面的企业级-共享 Key）`
     : `${CREATIVE_AIGC_KEY_LABEL}无效或已过期，请到「API 设置 → RunningHub」重新填写`
+
+/** 全球站独有模型（全能图片V3）缺 Key 时不能提示“国内站密钥”，那会把人带沟里 */
+export const CREATIVE_AIGC_INTL_KEY_HINT =
+  "全能图片V3 只在全球站（runninghub.ai）开放，请到「API 设置 → RunningHub → 国际站密钥」填入全球站 AI 钱包 Key"
+
+export const CREATIVE_AIGC_INTL_KEY_INVALID_HINT =
+  "全球站 Key 无效或余额不足：请检查「API 设置 → RunningHub → 国际站密钥」，并确认 runninghub.ai 账户已充值（余额不足会报 605）"
+
+export function creativeKeyHintFor(slug: string): string {
+  return isIntlOnlyCreativeSlug(slug) ? CREATIVE_AIGC_INTL_KEY_HINT : CREATIVE_AIGC_KEY_HINT
+}
+
+export function creativeKeyInvalidHintFor(slug: string): string {
+  return isIntlOnlyCreativeSlug(slug) ? CREATIVE_AIGC_INTL_KEY_INVALID_HINT : CREATIVE_AIGC_KEY_INVALID_HINT
+}

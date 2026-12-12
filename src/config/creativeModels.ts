@@ -1,6 +1,6 @@
 import type { AigcModelInfo } from "@/lib/aigc"
 import type { RunningHubAiImageModel } from "@/lib/runninghubAiModels"
-import { creativeResolutionOptions } from "@/config/creativeApi"
+import { creativeResolutionOptions, isIntlOnlyCreativeSlug } from "@/config/creativeApi"
 
 /**
  * 三个创作板块共用的模型目录。
@@ -27,6 +27,8 @@ export type CreativeModelDef = {
   /** 文生图（无参考图）使用的真实 RunningHub 模型 slug */
   textSlug: string
   edition: "stable" | "economy" | "preview" | "unknown"
+  /** 该模型必须走哪个站点；缺省跟随 CREATIVE_AIGC_REGION（国内站） */
+  region?: "cn" | "intl"
   /** 内部说明：当前映射到了哪个真实模型 */
   note?: string
 }
@@ -89,6 +91,24 @@ export const FREEFORM_MODEL_DEFS: CreativeModelDef[] = [
     ...SEEDREAM_MODEL_DEFS[2], // seedream5.0flash → seedream-v5-flash-*-to-image
     label: "seedream5.0flash",
   },
+  {
+    // 站内 runow 的「全能图片V3」= Google Nano Banana 3（2026-12-08 发布）。
+    // 只有全球站开放：CN 节点提交恒返回 40310「因合规要求，该模型在当前 CN 节点已下线」，
+    // 因此 region 固定 intl，Key 也只能用国际站那把。
+    id: "nanobanana3",
+    label: "全能图片V3",
+    imageSlug: "google/nano-banana-3/edit",
+    textSlug: "google/nano-banana-3/text-to-image",
+    edition: "stable",
+    region: "intl",
+    note: "Nano Banana 3（全球站）：$0.0336/张，1K/2K/4K/8K 同价，最多 14 张参考图，支持透明背景与分层",
+  },
+]
+
+/** 全能图片V3 支持的比例：**没有 auto / empty**（实测枚举就这 13 个） */
+export const NANO_BANANA_3_RATIOS = [
+  "1:1", "1:4", "4:1", "1:8", "8:1", "2:3", "3:2",
+  "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9",
 ]
 
 function overrides(): Record<string, CreativeModelSlugOverride> {
@@ -115,6 +135,27 @@ export function findCreativeModel(id: string, defs: CreativeModelDef[]): Creativ
 
 /** 与 aigc.pb.js 的 extraRunningHubModels().image() 契约保持一致 */
 export function creativeModelContract(slug: string): AigcModelInfo {
+  // 全能图片V3：枚举跟 Seedream 完全不同，不能套用下面的通用契约
+  if (isIntlOnlyCreativeSlug(slug)) {
+    return {
+      model: slug,
+      endpoint: "",
+      output_type: "image",
+      primary_input: { name: "prompt", required: true },
+      scalar_params: [
+        { name: "resolution", type: "string", default: "2K", enum: ["1K", "2K", "4K", "8K"] },
+        { name: "aspectRatio", type: "string", default: "3:4", enum: NANO_BANANA_3_RATIOS },
+        { name: "outputFormat", type: "string", default: "png", enum: ["png", "jpeg"] },
+      ],
+      // /edit 必须有参考图；/text-to-image 反而不能带（带了会被上游拒）
+      media_params: /edit/i.test(slug)
+        ? [{
+            name: "imageUrls", type: "image", required: true, multiple: true, max_num: 14,
+            accept: '["JPG","JPEG","PNG","WEBP"]', max_size: 30,
+          }]
+        : [],
+    }
+  }
   return {
     model: slug,
     endpoint: "",
@@ -139,6 +180,40 @@ export function freeformRhModels(): RunningHubAiImageModel[] {
   return FREEFORM_MODEL_DEFS.map((def) => {
     const imageSlug = resolveCreativeSlug(def.id, "image", FREEFORM_MODEL_DEFS)
     const contract = creativeModelContract(imageSlug)
+    // 全能图片V3：档位是大写 1K/2K/4K/8K，且没有 width/height 兜底参数
+    if (isIntlOnlyCreativeSlug(imageSlug)) {
+      return {
+        id: imageSlug,
+        fullId: imageSlug,
+        displayName: def.label,
+        capability: "image-to-image" as const,
+        edition: def.edition,
+        deprecated: false,
+        description: def.note,
+        maxImages: 14,
+        imageField: "imageUrls",
+        parameters: [
+          { key: "prompt", label: "提示词", type: "text" as const, required: true },
+          {
+            key: "resolution", label: "分辨率", type: "select" as const, required: false,
+            defaultValue: "2K",
+            options: (contract.scalar_params?.[0]?.enum || []).map((v) => ({ value: v, label: v })),
+          },
+          {
+            key: "aspectRatio", label: "比例", type: "select" as const, required: false,
+            defaultValue: "3:4",
+            options: (contract.scalar_params?.[1]?.enum || []).map((v) => ({ value: v, label: v })),
+          },
+          {
+            key: "outputFormat", label: "格式", type: "select" as const, required: false,
+            defaultValue: "png",
+            options: (contract.scalar_params?.[2]?.enum || []).map((v) => ({ value: v, label: v })),
+          },
+          { key: "imageUrls", label: "参考图", type: "images" as const, required: true },
+        ],
+        source: contract,
+      }
+    }
     return {
       id: imageSlug,
       fullId: imageSlug,

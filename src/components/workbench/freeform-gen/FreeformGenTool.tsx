@@ -41,7 +41,15 @@ import {
   type Provider,
 } from "@/lib/apiSettings"
 import { loadRhConfig } from "@/lib/rhStore"
-import { CREATIVE_AIGC_REGION, creativeAigcKey, creativeResolutionParams } from "@/config/creativeApi"
+import {
+  CREATIVE_AIGC_REGION,
+  creativeAigcKeyByRegion,
+  creativeAigcKeyFor,
+  creativeAigcRegionFor,
+  creativeKeyHintFor,
+  creativeResolutionParams,
+  nanoBanana3Resolution,
+} from "@/config/creativeApi"
 import {
   modelSupports,
   type RunningHubAiImageModel,
@@ -231,8 +239,9 @@ type ModelDef = {
    * seedreamV5: Seedream 5.0 Pro（宽高 + resolution 1k/2k）
    * midjourney: 比例写入提示词 --ar；resolution=hd 对应接口必填 hd（原生2K）
    * qwenSize: 千问 3.0 / 3.0 Pro — 分辨率标准/高清 + 比例 → size（不扩写）
+   * nanoV3: 全能图片V3（Nano Banana 3）— resolution 只要大写的 1K/2K/4K/8K，无宽高
    */
-  sizeMode: "aspectRatio" | "widthHeight" | "seedreamV5" | "midjourney" | "qwenSize"
+  sizeMode: "aspectRatio" | "widthHeight" | "seedreamV5" | "midjourney" | "qwenSize" | "nanoV3"
   /** 该模型可用的分辨率选项；缺省用全局 1k/2k/4k */
   resolutions?: Array<{ value: string; label: string }>
   ratios: string[]
@@ -596,7 +605,13 @@ function formatUploadError(err: unknown): string {
   return msg || "图片上传失败，请重试"
 }
 
-async function uploadWithRetry(file: File, tries = 5): Promise<string> {
+async function uploadWithRetry(
+  file: File,
+  // 参考图必须传到「模型所在站点」：全能图片V3 走全球站，CN 上传得到的
+  // www.runninghub.cn/view 链接全球站读不到，会直接报 media 无法访问。
+  uploadRegion: "cn" | "intl" = CREATIVE_AIGC_REGION,
+  tries = 5,
+): Promise<string> {
   return enqueueUpload(async () => {
     let lastErr: unknown
     // 第 1 次：仅把超限分辨率收敛到接口上限（长边 8192 / 总像素 4000 万），尽量保清晰
@@ -610,8 +625,8 @@ async function uploadWithRetry(file: File, tries = 5): Promise<string> {
           `image-${Date.now()}.jpg`,
         )
         const up = await uploadAigcMedia(prepared, "image", {
-          region: CREATIVE_AIGC_REGION,
-          apiKey: creativeAigcKey(),
+          region: uploadRegion,
+          apiKey: creativeAigcKeyByRegion(uploadRegion, loadRhConfig()),
         })
         const url =
           (up as { download_url?: string; downloadUrl?: string; url?: string }).download_url ||
@@ -985,7 +1000,8 @@ function dynamicModelDef(model: RunningHubAiImageModel | null): ModelDef {
     textSlug: model?.id || "",
     imageSlug: model?.id,
     supportsResolution: !!resolutions?.length,
-    sizeMode: "aspectRatio",
+    // 全能图片V3 的分辨率档位是大写 1K/2K/4K/8K，不能走通用的小写收口
+    sizeMode: /nano-banana-3/i.test(String(model?.id || "")) ? "nanoV3" : "aspectRatio",
     resolutions,
     ratios,
     maxRefImages: model?.maxImages || 1,
@@ -1288,7 +1304,8 @@ export function FreeformGenTool({ p }: Props) {
         allowedRes.includes("off") ? "off"
         : allowedRes.includes("standard") ? "standard"
         : allowedRes.includes("2k") ? "2k"
-        : allowedRes[0]
+        // 全能图片V3 的档位是大写 2K，别一路掉到 1K
+        : (allowedRes.find((v) => /^2k$/i.test(v)) || allowedRes[0])
       setRes(prefer)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1325,7 +1342,11 @@ export function FreeformGenTool({ p }: Props) {
         const model = String((h as any).aigcModel || h.scalars?.modelSlug || "").trim() || undefined
         const res = await resumeAigcJob(
           { jobId, model },
-          { signal: ctrl.signal, region: CREATIVE_AIGC_REGION, apiKey: creativeAigcKey() },
+          {
+            signal: ctrl.signal,
+            region: creativeAigcRegionFor(model || ""),
+            apiKey: creativeAigcKeyFor(model || "", loadRhConfig()),
+          },
         )
         if (ctrl.signal.aborted) return
         if (res.status !== "success") {
@@ -1971,7 +1992,7 @@ export function FreeformGenTool({ p }: Props) {
       const file = slot.file
       if (!file) continue
       const task = (async () => {
-        const url = await uploadWithRetry(file)
+        const url = await uploadWithRetry(file, creativeAigcRegionFor(modelSlug))
         setItems((prev) =>
           prev.map((it) =>
             it.id === slot.id
@@ -2119,6 +2140,13 @@ export function FreeformGenTool({ p }: Props) {
       body.promptExtendMode = "direct"
       body.aspectRatio = aspectRatio
       body.size = qwenSizeFromRatioAndRes(aspectRatio, resolution)
+    } else if (modelDef.sizeMode === "nanoV3") {
+      // 全能图片V3：只有 resolution（大写 1K/2K/4K/8K）+ 比例 + 输出格式，
+      // 传 width/height 或 resolution:"empty" 一律报错
+      body.prompt = text
+      body.aspectRatio = aspectRatio
+      body.resolution = nanoBanana3Resolution(resolution)
+      body.outputFormat = "jpeg"
     } else {
       body.prompt = text
       body.aspectRatio = aspectRatio
@@ -2174,8 +2202,8 @@ export function FreeformGenTool({ p }: Props) {
         ...placeholder,
       }
       const prev = await previewAigcPrice(modelSlug, body, priceAbort.signal, {
-        region: CREATIVE_AIGC_REGION,
-        apiKey: creativeAigcKey(),
+        region: creativeAigcRegionFor(modelSlug),
+        apiKey: creativeAigcKeyFor(modelSlug, loadRhConfig()),
       })
       if (priceAbort.signal.aborted) return
       setUnitPriceText(formatUnitPrice(prev) || "")
@@ -2256,6 +2284,10 @@ export function FreeformGenTool({ p }: Props) {
     const runModelLabel = runExternal
       ? prettyModelLabel(runModelSlug)
       : (runRhModel?.displayName || runModelDef.label)
+    // 站点与 Key 跟着模型走：全能图片V3 只能在全球站跑（CN 节点 40310），
+    // seedream 三个仍在国内站；参考图上传也必须跟模型同站。
+    const runUploadRegion = creativeAigcRegionFor(runModelSlug)
+    const runApiKey = creativeAigcKeyFor(runModelSlug, loadRhConfig())
 
     const text = runPrompt
     if (!text) {
@@ -2264,6 +2296,10 @@ export function FreeformGenTool({ p }: Props) {
     }
     if (!runExternal && (!runRhModel || !runModelSlug)) {
       setErrorMsg(rhModelsLoading ? "模型目录加载中，请稍候再试" : (rhModelsError || "无法获取 RunningHub AI 模型目录"))
+      return
+    }
+    if (!runExternal && !runApiKey.trim()) {
+      setErrorMsg(creativeKeyHintFor(runModelSlug))
       return
     }
     if (runExternal) {
@@ -2478,7 +2514,7 @@ export function FreeformGenTool({ p }: Props) {
                 file,
                 { signal: ctrl.signal },
               )
-            : await uploadWithRetry(file)
+            : await uploadWithRetry(file, runUploadRegion)
           if (url) {
             imageUrls.push(url)
             it.serverUrl = url
@@ -2562,6 +2598,12 @@ export function FreeformGenTool({ p }: Props) {
           body.promptExtendMode = "direct"
           body.aspectRatio = runRatio
           body.size = qwenSizeFromRatioAndRes(runRatio, runRes)
+        } else if (runModelDef.sizeMode === "nanoV3") {
+          // 全能图片V3：resolution 必须大写，且不能夹带 width/height
+          body.prompt = text
+          body.aspectRatio = runRatio
+          body.resolution = nanoBanana3Resolution(runRes)
+          body.outputFormat = "jpeg"
         } else {
           body.prompt = text
           body.aspectRatio = runRatio
@@ -2672,11 +2714,11 @@ export function FreeformGenTool({ p }: Props) {
           }
         } else {
           const rhConfig = loadRhConfig()
-          const modelApiKey = creativeAigcKey(rhConfig)
+          const modelApiKey = creativeAigcKeyFor(runModelSlug, rhConfig)
           let res = await callAigcAndPoll(runModelSlug, body, {
             signal: ctrl.signal,
             apiKey: modelApiKey,
-            region: CREATIVE_AIGC_REGION,
+            region: runUploadRegion,
           })
           if (res.status !== "success") {
             const formatted = formatAigcFailureMessage(res)

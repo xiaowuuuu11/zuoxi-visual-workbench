@@ -114,7 +114,28 @@ function listAllowedModels() {
 
 function extraRunningHubModels() {
   var image = function (endpoint, multiple, maxNum) { return { endpoint: endpoint, output_type: "image", primary_input: { name: "prompt", required: true }, scalar_params: [{ name: "resolution", type: "string", required: false, default: "2k", enum: ["1k", "2k", "4k"] }, { name: "aspectRatio", type: "string", required: false, default: "1:1", enum: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"] }], media_params: [{ name: multiple ? "imageUrls" : "imageUrl", type: "image", required: true, multiple: multiple, max_num: maxNum || 1, accept: "[\"JPG\",\"JPEG\",\"PNG\",\"WEBP\"]", max_size: 30 }] } }
+  // 全能图片V3 = Google Nano Banana 3（2026-12-08 发布）。**只有全球站能调**：
+  // CN 节点提交一律返回 40310「因合规要求，该模型在当前 CN 节点已下线」，
+  // 所以前端必须同时带 x-rh-region: intl 与国际站 Key，后端按 header 切基址。
+  // 枚举全部实测（price-preview 校验报错可反推）：resolution 1K/2K/4K/8K 同价；
+  // 比例 13 档、没有 auto/empty；参考图上限 14 张；单价恒为 $0.0336/张。
+  var nanoBanana3 = function (endpoint, withImage) {
+    return {
+      endpoint: endpoint, output_type: "image",
+      primary_input: { name: "prompt", required: true },
+      scalar_params: [
+        { name: "resolution", type: "string", required: false, default: "2K", enum: ["1K", "2K", "4K", "8K"] },
+        { name: "aspectRatio", type: "string", required: false, default: "3:4", enum: ["1:1", "1:4", "4:1", "1:8", "8:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"] },
+        { name: "outputFormat", type: "string", required: false, default: "png", enum: ["png", "jpeg"] }
+      ],
+      media_params: withImage
+        ? [{ name: "imageUrls", type: "image", required: true, multiple: true, max_num: 14, accept: "[\"JPG\",\"JPEG\",\"PNG\",\"WEBP\"]", max_size: 30 }]
+        : [],
+    }
+  }
   return {
+    "google/nano-banana-3/edit": nanoBanana3("google/nano-banana-3/edit", true),
+    "google/nano-banana-3/text-to-image": nanoBanana3("google/nano-banana-3/text-to-image", false),
     "nano-banana-pro/edit/economy": image("rhart-image-n-pro/edit", true, 10),
     "gpt-image-2.5/flare/image-to-image/stable-token": image("rhart-image-g-2.5-official-token/flare/edit", true, 10),
     "gpt-image-2.5/flare/image-to-image/economy": image("rhart-image-g-2.5/flare/image-to-image", true, 10),

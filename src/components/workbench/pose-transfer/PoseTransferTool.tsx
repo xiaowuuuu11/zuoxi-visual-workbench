@@ -71,9 +71,6 @@ function DropUploadBox({
               <Trash2 className="h-4 w-4" />
             </button>
           </div>
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-foreground/70 to-transparent p-2.5 text-center">
-            <span className="block truncate text-center text-xs text-background sm:text-sm">{label}</span>
-          </div>
         </div>
         {lightbox && <ImageLightbox images={[value]} index={0} open onClose={() => setLightbox(false)} />}
         {editing && (
@@ -179,9 +176,6 @@ function MultiDropUploadBox({
               alt=""
               className="absolute inset-0 h-full w-full object-contain p-1"
             />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-foreground/70 to-transparent p-2.5 text-center">
-              <span className="block truncate text-center text-xs text-background sm:text-sm">姿势参考图</span>
-            </div>
             <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
               <button type="button" onClick={() => setLightboxUrl(it.previewUrl)} title="预览大图"
                 className="flex h-7 w-7 items-center justify-center rounded-md bg-background/90 text-foreground hover:bg-background">

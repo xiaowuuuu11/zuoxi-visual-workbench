@@ -92,9 +92,6 @@ function HistoryCard({ item, p, onRestore }: {
         {thumbs.map((t) => (
           <div key={t.label} className="relative h-12 w-12 shrink-0 overflow-hidden rounded-md border border-[#E5E4DC] bg-[#F7F6F1]">
             <img src={t.url} alt={t.label} className="h-full w-full object-cover" />
-            <span className="absolute inset-x-0 bottom-0 bg-foreground/55 text-center text-[9px] leading-[13px] text-white">
-              {t.label}
-            </span>
           </div>
         ))}
         <span className="text-[12px] font-medium text-foreground/60">批次 ID {batchId}</span>

@@ -226,11 +226,6 @@ export function ImageUploader({
                 <Trash2 className="h-4 w-4" />
               </button>
             </div>
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-foreground/70 to-transparent p-2.5 text-center">
-              <span className="block truncate text-center text-xs text-background sm:text-sm">
-                {label || "已上传"}
-              </span>
-            </div>
             <input
               ref={inputRef}
               type="file"

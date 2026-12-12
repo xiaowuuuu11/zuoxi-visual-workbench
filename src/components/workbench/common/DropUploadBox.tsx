@@ -208,9 +208,6 @@ export function DropUploadBox({
                 <Trash2 className="h-4 w-4" />
               </button>
             </div>
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-foreground/70 to-transparent p-2.5 text-center">
-              <span className="block truncate text-center text-xs text-background sm:text-sm">{label}</span>
-            </div>
             <input
               ref={inputRef}
               type="file"
@@ -243,6 +240,7 @@ export function DropUploadBox({
       <div className={shellClass}>
         <div
           role="button"
+          aria-label={label}
           tabIndex={0}
           onClick={() => inputRef.current?.click()}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") inputRef.current?.click() }}
@@ -265,9 +263,7 @@ export function DropUploadBox({
           )}>
             {compact ? <Plus className="h-5 w-5" strokeWidth={1.8} /> : <ImageIcon className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.6} />}
           </div>
-          {compact ? (
-            <div className="truncate text-center text-[11px] font-medium text-foreground">{label}</div>
-          ) : (
+          {compact ? null : (
             <>
               <div className="text-center text-xs font-normal text-foreground">点击或拖拽上传图片</div>
               {hint && (

@@ -43,6 +43,7 @@ import { getRhAccessToken } from '@/lib/rhLogin'
 import { cancelRhTask, runRhBottomOutfitWorkflow, runRhFaceSwapWorkflow, runRhMultiOutfitWorkflow, runRhWorkflowFull, runRhTopOutfitWorkflow, pollWorkflow, fetchWorkflowSchema, type RhInput } from '@/lib/runninghub'
 import { callAiAppAndPoll, uploadAiAppMedia, formatAiAppFailureMessage, type AiAppRunResponse } from '@/lib/aigc'
 import { ensureImageWithinApiLimits } from '@/lib/imageCompress'
+import { buildCreativeAigcPlan, runCreativeAigcJob, uploadCreativeAigcFiles } from '@/lib/creativeAigc'
 import {
   loadRuntimeMode,
   saveRuntimeMode,
@@ -4319,7 +4320,14 @@ export function useWorkbench() {
       // VibeX 线上环境由登录态隐式提供 Key；本地运行的上传、提交、查询、取消
       // 始终只使用国内站 RH 币 Key。工作流内部节点的钱包 Key 单独注入，不能混用。
       rhApiKey = getActiveKey(rhCfg)
-      if (!rhApiKey.trim() && !getRhAccessToken()) {
+      // 换衣/换脸现在走 AIGC 模型接口（钱包 Key），不再依赖国内站 RH 币 Key
+      const creativeAigcTool = tool.toolKey === 'outfit-change' || tool.toolKey === 'face-swap'
+      if (creativeAigcTool) {
+        if (!getAiWalletKey(rhCfg).trim() && !getRhAccessToken()) {
+          failAndRequeue('AI 钱包 Key 缺失，请到「API 设置 → RunningHub」填写或重新登录')
+          return
+        }
+      } else if (!rhApiKey.trim() && !getRhAccessToken()) {
         failAndRequeue('国内站 RH 币 Key 缺失或无效，请到「API 设置 → RunningHub」填写')
         return
       }
@@ -4733,6 +4741,91 @@ export function useWorkbench() {
     }
 
     try {
+      // ===== 换衣 / 换脸（云端）：按所选 seedream 模型走已接好的 RunningHub AIGC 接口 =====
+      // 旧链路是国内站 ComfyUI 工作流（rhWorkflows），模型下拉不参与请求；
+      // 这里改走 /api/aigc/submit + poll，model 字段直接是所选模型的真实 slug，
+      // 上传的槽位图按顺序进 imageUrls，与提示词里的 @图1 / @图2 / @图3 对应。
+      if (isRhTool && (runToolKey === 'outfit-change' || runToolKey === 'face-swap')) {
+        runCtrl = new AbortController()
+        bindAbort(runCtrl)
+        const plan = await buildCreativeAigcPlan({
+          toolKey: runToolKey as 'outfit-change' | 'face-swap',
+          slots: runSlots,
+          multiSlots: runMulti,
+          scalars: runScalars,
+          prompt: runPrompt,
+        })
+        setRunStatus('上传参考图…')
+        const uploaded = await uploadCreativeAigcFiles(plan.jobs, runCtrl.signal, (done, total) => {
+          setRunStatus(`上传参考图 ${done}/${total}…`)
+        })
+        const walletKey = String(getAiWalletKey(loadRhConfig()) || '').trim()
+        const finalImages: string[] = []
+        setRunOutputs(plan.jobs.map(() => ({ url: '', status: 'pending' as const, elapsed: 0 })))
+        for (let i = 0; i < plan.jobs.length; i++) {
+          if (runCtrl.signal.aborted) throw new DOMException('aborted', 'AbortError')
+          const job = plan.jobs[i]
+          const imageUrls = job.files.map((f) => uploaded.get(f) || '').filter(Boolean)
+          if (!imageUrls.length) throw new Error('参考图上传失败，请重试')
+          setRunOutputs((prev) => prev.map((it, idx) =>
+            idx === i ? { url: '', status: 'processing' as const, elapsed: 0 } : it))
+          setRunStatus(plan.jobs.length > 1
+            ? `${plan.modelId} 生成中 ${i + 1}/${plan.jobs.length}…`
+            : `${plan.modelId} 生成中…`)
+          const urls = await runCreativeAigcJob({
+            slug: plan.slug,
+            prompt: job.prompt,
+            imageUrls,
+            resolution: plan.resolution,
+            aspectRatio: plan.aspectRatio,
+            page: runToolKey,
+            apiKey: walletKey,
+            signal: runCtrl.signal,
+          })
+          finalImages.push(...urls)
+          if (i === 0) setRunUrl(urls[0])
+          setRunOutputs((prev) => prev.map((it, idx) =>
+            idx === i ? { url: urls[0], status: 'done' as const, elapsed: 0 } : it))
+          setGenHistory((prev) => prev.map((h) => h.id === localTaskId
+            ? { ...h, statusMessage: `生成中 ${finalImages.length}/${plan.jobs.length}` }
+            : h))
+        }
+        if (!finalImages.length) throw new Error('未生成图片，请重试')
+        setRunOutputs(finalImages.map((url) => ({ url, status: 'done' as const })))
+        setRunUrl(finalImages[0])
+        setRunStatus('已完成')
+        const baseSnap: ParamsSnapshot = {
+          toolKey: runToolKey,
+          scalars: { ...runScalars },
+          uploadedFilenames: {},
+          multiUploadedFilenames: {},
+          prompt: runPrompt,
+        }
+        setGenHistory((prev) => prev.map((h) => h.id === localTaskId ? {
+          ...h,
+          images: finalImages,
+          paramsSnapshot: baseSnap,
+          coverUrl: finalImages[0] || null,
+          coverDataUrl: null,
+          title: `${plan.modelId} · ${finalImages.length} 张`,
+          status: 'succeeded' as const,
+          statusMessage: undefined,
+          hasResult: true,
+          resultCount: finalImages.length,
+        } : h))
+        void persistHistoryDataUrls(localTaskId, finalImages, setGenHistory)
+        void persistGeneratedBlobs({
+          jobId: localTaskId,
+          toolKey: runToolKey,
+          urls: finalImages,
+          paramsSnapshot: baseSnap,
+          prompt: runPrompt,
+          scalars: { ...runScalars },
+          name: tool.name,
+        })
+        return
+      }
+
       // 生成前兜底：
       // 1) 历史/素材库回填可能只有 previewUrl 没有 File → 先补成 File
       // 2) 本地已有预览但还没 serverUrl 的图，再补传到 Comfy

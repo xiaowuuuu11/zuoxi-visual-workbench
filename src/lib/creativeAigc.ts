@@ -1,0 +1,178 @@
+import {
+  callAigcAndPoll,
+  formatAigcFailureMessage,
+  uploadAigcMedia,
+  type AigcResult,
+} from "@/lib/aigc"
+import { ensureImageWithinApiLimits } from "@/lib/imageCompress"
+import { resolveCreativeSlug, SEEDREAM_MODEL_DEFS } from "@/config/creativeModels"
+import { parseOutfitPerImageCount } from "@/config/outfitBatch"
+
+/**
+ * 换衣 / 换脸的云端 AIGC 生成链路。
+ *
+ * 复用项目里已经写好的 RunningHub AIGC 接口（/api/aigc/submit + poll），
+ * 把左侧槽位的图片按顺序放进 imageUrls —— 正好对应提示词里的 @图1 / @图2 / @图3，
+ * 再按所选 seedream 模型提交。这样模型下拉不再只是 UI，而是真正决定请求里的 model。
+ */
+
+type SlotLike = { file?: File | null; previewUrl?: string | null; serverUrl?: string | null } | undefined
+type ItemLike = { file?: File | null; previewUrl?: string | null; serverUrl?: string | null; status?: string }
+
+export type CreativeAigcRequest = {
+  toolKey: "outfit-change" | "face-swap"
+  slots: Record<string, SlotLike>
+  multiSlots: Record<string, ItemLike[] | undefined>
+  scalars: Record<string, string | boolean | number | undefined | null>
+  prompt: string
+}
+
+export type CreativeAigcJob = {
+  /** 顺序即 @图N 的顺序 */
+  files: File[]
+  prompt: string
+}
+
+export type CreativeAigcPlan = {
+  modelId: string
+  slug: string
+  resolution: string
+  aspectRatio: string
+  jobs: CreativeAigcJob[]
+}
+
+function scalarText(v: unknown): string {
+  return String(v ?? "").trim()
+}
+
+async function fileOf(item: ItemLike | SlotLike, fallbackName: string): Promise<File | null> {
+  if (!item) return null
+  if (item.file) return item.file
+  const url = item.previewUrl || null
+  if (!url) return null
+  try {
+    const blob = await (await fetch(url)).blob()
+    return new File([blob], fallbackName, { type: blob.type || "image/png" })
+  } catch {
+    return null
+  }
+}
+
+const DEFAULT_FACE_PROMPT =
+  "保持@图1 的构图、姿势、光照与画面色调不变，将@图2 模特的面部、发型与肤色自然替换到@图1 上，" +
+  "面部融合真实无痕，整体画质与@图1 完整一致。"
+
+/** 把左侧槽位整理成 N 个「一次 AIGC 调用 = 一张成片」的任务 */
+export async function buildCreativeAigcPlan(req: CreativeAigcRequest): Promise<CreativeAigcPlan> {
+  const { toolKey, slots, multiSlots, scalars, prompt } = req
+  const modelId = scalarText(
+    toolKey === "outfit-change" ? (scalars.outfitModel || "seedream5.5") : (scalars.faceModel || "seedream5.5"),
+  )
+  const id = SEEDREAM_MODEL_DEFS.some((d) => d.id === modelId) ? modelId : "seedream5.5"
+  const slug = resolveCreativeSlug(id, "image", SEEDREAM_MODEL_DEFS)
+  const resolution = scalarText(scalars.outfitResolution || "2k").toLowerCase() === "4k" ? "4k" : "2k"
+  const aspectRatio = scalarText(scalars.outfitAspectRatio || "3:4") || "3:4"
+
+  const jobs: CreativeAigcJob[] = []
+  if (toolKey === "outfit-change") {
+    const refs = (multiSlots.personImages || []).filter((i) => i?.file || i?.previewUrl)
+    if (!refs.length) throw new Error("请先上传参考图")
+    // @图1 参考图 / @图2 服装图 / @图3 模特图（缺失的槽位不占位后面的编号会不会串？
+    // AIGC 只按顺序吃图，所以缺槽时仍按「参考图 → 服装 → 模特」的实际顺序传，
+    // 提示词由页面按已上传项生成，@图N 与这里一致。）
+    const garmentKeys = ["topImage", "detailImage", "bottomImage", "topDetailImage", "bottomDetailImage"]
+    const garment = await (async () => {
+      for (const key of garmentKeys) {
+        const f = await fileOf(slots[key], `${key}.png`)
+        if (f) return f
+      }
+      return null
+    })()
+    const model = await fileOf(slots.modelImage, "modelImage.png")
+    const perImage = parseOutfitPerImageCount(scalars.outfitCount)
+    const text = scalarText(prompt) || "保持参考图中人物的姿势、背景与光照，将服装自然替换到人物身上，细节清晰真实。"
+    for (const ref of refs) {
+      const main = await fileOf(ref, "reference.png")
+      if (!main) continue
+      const files = [main, garment, model].filter((f): f is File => !!f)
+      for (let i = 0; i < perImage; i++) jobs.push({ files, prompt: text })
+    }
+  } else {
+    const refs = (multiSlots.poseBgImages || []).filter((i) => i?.file || i?.previewUrl)
+    if (!refs.length) throw new Error("请先上传原图")
+    const person = await fileOf(slots.personImage, "personImage.png")
+    if (!person) throw new Error("请先上传模特图")
+    const background = await fileOf(slots.backgroundImage, "backgroundImage.png")
+    const extra = scalarText(prompt)
+    const text = extra ? `${DEFAULT_FACE_PROMPT} ${extra}` : DEFAULT_FACE_PROMPT
+    for (const ref of refs) {
+      const main = await fileOf(ref, "original.png")
+      if (!main) continue
+      jobs.push({ files: [main, person, background].filter((f): f is File => !!f), prompt: text })
+    }
+  }
+  if (!jobs.length) throw new Error("没有可用于生成的图片")
+  return { modelId: id, slug, resolution, aspectRatio, jobs }
+}
+
+/** 去重上传所有槽位图片，返回 File → 可访问 URL */
+export async function uploadCreativeAigcFiles(
+  jobs: CreativeAigcJob[],
+  signal: AbortSignal,
+  onProgress?: (done: number, total: number) => void,
+): Promise<Map<File, string>> {
+  const unique: File[] = []
+  for (const job of jobs) {
+    for (const file of job.files) {
+      if (!unique.includes(file)) unique.push(file)
+    }
+  }
+  const urls = new Map<File, string>()
+  for (let i = 0; i < unique.length; i++) {
+    if (signal.aborted) throw new DOMException("aborted", "AbortError")
+    const prepared = await ensureImageWithinApiLimits(unique[i], {
+      nameHint: unique[i].name || `creative-${i + 1}.png`,
+    })
+    const res = await uploadAigcMedia(prepared, "image")
+    const url = String(res?.downloadUrl || "").trim()
+    if (!url) throw new Error("参考图上传失败，请重试")
+    urls.set(unique[i], url)
+    onProgress?.(i + 1, unique.length)
+  }
+  return urls
+}
+
+/** 一次模型调用，返回成片 URL 列表（去重、优先 http 链接） */
+export async function runCreativeAigcJob(opts: {
+  slug: string
+  prompt: string
+  imageUrls: string[]
+  resolution: string
+  aspectRatio: string
+  page: string
+  apiKey: string
+  signal: AbortSignal
+}): Promise<string[]> {
+  const body: Record<string, unknown> = {
+    page: opts.page,
+    prompt: opts.prompt,
+    imageUrls: opts.imageUrls,
+    resolution: opts.resolution,
+    aspectRatio: opts.aspectRatio,
+  }
+  const res: AigcResult = await callAigcAndPoll(opts.slug, body, {
+    signal: opts.signal,
+    apiKey: opts.apiKey,
+    region: "intl",
+  })
+  if (res.status !== "success") {
+    throw new Error(formatAigcFailureMessage(res))
+  }
+  const raw = [res.url, ...(res.outputs || []).map((o) => o.url)]
+    .filter((u): u is string => typeof u === "string" && !!u)
+  const uniq = Array.from(new Set(raw))
+  const remote = uniq.filter((u) => /^https?:\/\//i.test(u))
+  const list = remote.length ? remote : uniq
+  if (!list.length) throw new Error("模型未返回图片，请重试")
+  return list.slice(0, 1)
+}

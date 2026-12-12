@@ -15,6 +15,7 @@ import {
   OUTFIT_PER_IMAGE_OPTIONS,
 } from "@/config/outfitBatch"
 import { formatPriceLabel, useDynamicPrice } from "@/lib/dynamicPrice"
+import { SEEDREAM_MODEL_DEFS, resolveCreativeSlug } from "@/config/creativeModels"
 import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTool"
 import { DropUploadBox, AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
 import { MultiImageUploader, type SlotItem } from "@/components/workbench/common/MultiImageUploader"
@@ -119,7 +120,7 @@ export function OutfitChangeTool({ p }: Props) {
       ? {
           toolKey: "outfit-change",
           imageCount: batchPlan.totalImages,
-          model: String(scalars.outfitModel ?? "seedream5.5"),
+          model: resolveCreativeSlug(String(scalars.outfitModel ?? "seedream5.5"), "image", SEEDREAM_MODEL_DEFS),
           runtimeMode: isLocalRuntime ? "local" : "cloud",
         }
       : null,
@@ -306,16 +307,16 @@ export function OutfitChangeTool({ p }: Props) {
                 免责声明 <Info className="h-3 w-3" />
               </span>
               <Select
-                value={["seedream5.5", "seedream5.0pro", "seedream5.0flash"].includes(String(scalars.outfitModel ?? "")) ? String(scalars.outfitModel) : "seedream5.5"}
+                value={SEEDREAM_MODEL_DEFS.some((m) => m.id === String(scalars.outfitModel ?? "")) ? String(scalars.outfitModel) : "seedream5.5"}
                 onValueChange={(v) => setScalar("outfitModel", v)}
               >
                 <SelectTrigger className="h-8 w-auto rounded-lg border-[#E5E4DC] bg-[#F7F6F1] px-2 text-[11px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="seedream5.5">seedream5.5</SelectItem>
-                  <SelectItem value="seedream5.0pro">seedream5.0pro</SelectItem>
-                  <SelectItem value="seedream5.0flash">seedream5.0flash</SelectItem>
+                  {SEEDREAM_MODEL_DEFS.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
               <Select
@@ -348,10 +349,8 @@ export function OutfitChangeTool({ p }: Props) {
             {/* 费用：只显示后台实时报价，无报价源时不显示任何金额 */}
             <p className="text-[10px] leading-snug text-muted-foreground">
               {isLocalRuntime
-                ? "本机生成不计费"
-                : priceLabel
-                  ? "价格由后台实时报价，以实际 API 调用结算"
-                  : "费用按实际 API 调用结算"}
+                ? "本机生成走本地 ComfyUI 工作流（模型选择仅云端生效），不计费"
+                : "云端按所选模型调用 RunningHub API，费用按实际调用结算"}
             </p>
             <button
               type="button"

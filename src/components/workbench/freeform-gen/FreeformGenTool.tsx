@@ -42,10 +42,10 @@ import {
 } from "@/lib/apiSettings"
 import { loadRhConfig, getAiWalletKey } from "@/lib/rhStore"
 import {
-  loadRunningHubAiImageModels,
   modelSupports,
   type RunningHubAiImageModel,
 } from "@/lib/runninghubAiModels"
+import { freeformRhModels, freeformTextSlug } from "@/config/creativeModels"
 import { runExternalImageGeneration, uploadSeedanceFile } from "@/lib/openaiMedia"
 import { makeThumbDataUrl as makeSharedThumbDataUrl } from "@/lib/imageThumb"
 import {
@@ -1105,7 +1105,9 @@ export function FreeformGenTool({ p }: Props) {
   }, [p])
 
   // 内置渠道默认：全能图片 G-2.0
-  const [modelFamily, setModelFamily] = useState<ModelFamily>("gpt-image-2")
+  const [modelFamily, setModelFamily] = useState<ModelFamily>(
+    freeformRhModels()[0]?.id || "nano-banana2-gemini31flash-image-to-image-channel-low-price",
+  )
   const [rhModels, setRhModels] = useState<RunningHubAiImageModel[]>([])
   const [rhModelsLoading, setRhModelsLoading] = useState(true)
   const [rhModelsError, setRhModelsError] = useState("")
@@ -1194,22 +1196,11 @@ export function FreeformGenTool({ p }: Props) {
   }, [isExternalChannel, externalModels, externalModelId])
 
   useEffect(() => {
-    let alive = true
-    setRhModelsLoading(true)
-    void loadRunningHubAiImageModels().then((result) => {
-      if (!alive) return
-      setRhModels(result.models)
-      setRhModelsError(result.error || "")
-      setRhModelsLoading(false)
-      if (result.fromCache) {
-        void loadRunningHubAiImageModels(true).then((fresh) => {
-          if (!alive || !fresh.models.length) return
-          setRhModels(fresh.models)
-          setRhModelsError(fresh.error || "")
-        })
-      }
-    })
-    return () => { alive = false }
+    // 内置 RunningHub 渠道的模型目录按要求固定为五个短名，
+    // 每个短名映射到后端 allowlist 里的真实 slug（见 config/creativeModels.ts）。
+    setRhModels(freeformRhModels())
+    setRhModelsError("")
+    setRhModelsLoading(false)
   }, [])
 
   useEffect(() => {
@@ -1901,7 +1892,7 @@ export function FreeformGenTool({ p }: Props) {
         return []
       })
       setPromptText("")
-      setModelFamily("gpt-image-2")
+      setModelFamily(freeformRhModels()[0]?.id || "")
       setRes("2k")
       setRatio("2:3")
       setImageCount("1")
@@ -2206,7 +2197,7 @@ export function FreeformGenTool({ p }: Props) {
       ? String(runExternalModel || "")
       : (runHasImages
         ? (runModelDef.imageSlug || runModelDef.textSlug)
-        : runModelDef.textSlug)
+        : freeformTextSlug(runModelDef.textSlug || ""))
     const runModelLabel = runExternal
       ? prettyModelLabel(runModelSlug)
       : (runRhModel?.displayName || runModelDef.label)
@@ -2472,7 +2463,7 @@ export function FreeformGenTool({ p }: Props) {
         )
 
         let body: Record<string, unknown> = { page: TOOL_KEY }
-        if (!runExternal && runRhModel) {
+        if (!runExternal && runRhModel && runHasImages) {
           const built = buildSchemaRequestBody(runRhModel, text, urlsForBody, runRatio, runRes, runCountNum)
           if (built.missing.length) {
             lastError = `当前模型暂不支持所需参数：${built.missing.join("、")}`

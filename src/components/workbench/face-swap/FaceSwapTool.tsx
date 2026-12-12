@@ -1,6 +1,14 @@
 import { useState } from "react"
 import { Info, CalendarDays, ListChecks, Wand2 } from "lucide-react"
 import { Textarea } from "@/components/ui/textarea"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { SEEDREAM_MODEL_DEFS, resolveCreativeSlug } from "@/config/creativeModels"
 import { BatchResultPanel } from "@/components/workbench/outfit-change/BatchResultPanel"
 import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTool"
 import { DropUploadBox, AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
@@ -60,6 +68,7 @@ export function FaceSwapTool({ p }: Props) {
       ? {
           toolKey: "face-swap",
           imageCount: poseBgItems.length,
+          model: resolveCreativeSlug(String(scalars.faceModel ?? "seedream5.5"), "image", SEEDREAM_MODEL_DEFS),
           runtimeMode: isLocalRuntime ? "local" : "cloud",
         }
       : null,
@@ -154,11 +163,25 @@ export function FaceSwapTool({ p }: Props) {
               className="min-h-[64px] resize-none rounded-lg border-[#E5E4DC] bg-[#FAFAF7] text-[12px] leading-relaxed"
             />
             <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-              <span className="flex items-center gap-0.5">免责声明 <Info className="h-3 w-3" /></span>
+              <Select
+                value={SEEDREAM_MODEL_DEFS.some((m) => m.id === String(scalars.faceModel ?? "")) ? String(scalars.faceModel) : "seedream5.5"}
+                onValueChange={(v) => setScalar("faceModel", v)}
+              >
+                <SelectTrigger className="h-8 w-auto rounded-lg border-[#E5E4DC] bg-[#F7F6F1] px-2 text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SEEDREAM_MODEL_DEFS.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <span className="tabular-nums">{poseBgItems.length} 张原图</span>
             </div>
             <p className="text-[10px] leading-snug text-muted-foreground">
-              {isLocalRuntime ? "本机生成不计费" : "费用按实际 API 调用结算"}
+              {isLocalRuntime
+                ? "本机生成走本地 ComfyUI 工作流（模型选择仅云端生效），不计费"
+                : "云端按所选模型调用 RunningHub API，费用按实际调用结算"}
             </p>
             <button
               type="button"

@@ -3098,7 +3098,7 @@ export function FreeformGenTool({ p }: Props) {
     try {
       const d = new Date(ts)
       const two = (n: number) => String(n).padStart(2, "0")
-      return `${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`
+      return `${d.getFullYear()}.${two(d.getMonth() + 1)}.${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`
     } catch { return "" }
   }
 
@@ -3394,10 +3394,10 @@ export function FreeformGenTool({ p }: Props) {
       {/* ============ 左：历史创作（卡片列表） ============ */}
       <aside className={cn(
         "flex shrink-0 flex-col border-r border-[#ECEDEF] bg-white transition-[width] duration-200",
-        historyCollapsed ? "w-[44px]" : "w-[220px]",
+        historyCollapsed ? "w-[44px]" : "w-[300px] xl:w-[320px]",
       )}>
         <div className={cn(
-          "flex items-start justify-between pb-2 pt-4",
+          "flex items-start justify-between pb-2.5 pt-4",
           historyCollapsed ? "flex-col items-center gap-3 px-1" : "px-4",
         )}>
           {historyCollapsed ? (
@@ -3412,25 +3412,25 @@ export function FreeformGenTool({ p }: Props) {
           ) : (
             <>
               <div>
-                <div className="text-[9px] font-semibold tracking-[0.18em] text-muted-foreground">CREATION HISTORY</div>
-                <div className="mt-1 text-[14px] font-semibold text-foreground">历史创作</div>
+                <div className="text-[9px] font-medium tracking-[0.16em] text-muted-foreground/70">CREATION HISTORY</div>
+                <div className="mt-1 text-[15px] font-semibold tracking-tight text-foreground">历史创作</div>
               </div>
               <button
                 type="button"
                 title="收起历史栏"
                 onClick={() => setHistoryCollapsed(true)}
-                className="flex items-center gap-1 rounded-md border border-[#E3E7EE] bg-white px-1.5 py-1 text-[10px] text-muted-foreground transition-colors hover:border-[#3B76E8] hover:text-[#3B76E8]"
+                className="flex items-center gap-1 rounded-lg border border-[#E3E7EE] bg-white px-2 py-1 text-[10px] text-muted-foreground transition-colors hover:border-[#C79A4B] hover:text-[#8A6B33]"
               >
                 <ChevronsUpDown className="h-3 w-3" /> 收起
               </button>
             </>
           )}
         </div>
-        {!historyCollapsed && <div className="px-3 pb-3">
+        {!historyCollapsed && <div className="px-4 pb-3">
           <button
             type="button"
             onClick={handleNewConversation}
-            className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[#E3E7EE] bg-white text-[12px] font-medium text-foreground/80 transition-colors hover:border-[#3B76E8] hover:text-[#3B76E8]"
+            className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[#E3E7EE] bg-white text-[12px] font-medium text-foreground/80 transition-colors hover:border-[#C79A4B] hover:text-[#8A6B33]"
           >
             <Plus className="h-3.5 w-3.5" /> 新建对话
           </button>
@@ -3455,27 +3455,43 @@ export function FreeformGenTool({ p }: Props) {
                 type="button"
                 onClick={() => openHistoryCard(h)}
                 className={cn(
-                  "w-full rounded-xl border px-2.5 py-2 text-left transition-colors",
+                  "w-full rounded-xl border px-3 py-2.5 text-left transition-colors",
                   active
-                    ? "border-[#C9D8F5] bg-[#F5F8FE]"
-                    : "border-[#EFF1F4] bg-white hover:border-[#D3DDEC]",
+                    ? "border-[#E8D9BC] bg-[#FBF6EC]"
+                    : "border-[#EFF1F4] bg-white hover:border-[#E0E6EF] hover:bg-[#FCFCFB]",
                 )}
               >
-                <div className="flex items-start justify-between gap-1">
-                  <p className="line-clamp-2 text-[11px] leading-snug text-foreground/80">
-                    {h.prompt || h.title || "图片创作"}
-                  </p>
-                  <span className={cn(
-                    "shrink-0 rounded px-1 py-0.5 text-[9px]",
-                    statusText === "生成中" ? "bg-[#E8F0FE] text-[#2F63C9]" : "bg-[#F2F3F5] text-muted-foreground",
-                  )}>{statusText}</span>
+                <p className={cn(
+                  "line-clamp-2 text-[12px] leading-[1.45]",
+                  active ? "text-[#4B3B1F]" : "text-foreground/85",
+                )}>
+                  {h.prompt || h.title || "图片创作"}
+                </p>
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <span className="truncate text-[10px] tabular-nums text-muted-foreground/80">{formatTime(h.createdAt)}</span>
+                  {active ? (
+                    <span className="flex shrink-0 items-center gap-1 rounded-full bg-[#F3E7CF] px-1.5 py-0.5 text-[9px] font-medium text-[#8A6B33]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#C79A4B]" aria-hidden />
+                      当前
+                    </span>
+                  ) : statusText !== "完成" ? (
+                    <span className={cn(
+                      "shrink-0 rounded px-1.5 py-0.5 text-[9px] font-medium",
+                      statusText === "生成中" ? "bg-[#E8F0FE] text-[#2F63C9]"
+                        : statusText === "失败" ? "bg-[#FDECEC] text-[#C0392B]"
+                        : "bg-[#F2F3F5] text-muted-foreground",
+                    )}>{statusText}</span>
+                  ) : null}
                 </div>
-                <div className="mt-1.5 flex items-end justify-between gap-2">
-                  {cover ? (
-                    <img src={cover} alt="" className="h-11 w-11 rounded-md border border-[#EFF1F4] object-cover" />
-                  ) : <span className="h-11 w-11 rounded-md bg-[#F5F6F8]" />}
-                  <span className="text-[9px] tabular-nums text-muted-foreground">{formatTime(h.createdAt)}</span>
-                </div>
+                {cover ? (
+                  <img
+                    src={cover}
+                    alt=""
+                    className="mt-2.5 h-16 w-16 rounded-lg border border-[#EFF1F4] object-cover"
+                  />
+                ) : (
+                  <span className="mt-2.5 block h-16 w-16 rounded-lg bg-[#F5F6F8]" />
+                )}
               </button>
             )
           })}

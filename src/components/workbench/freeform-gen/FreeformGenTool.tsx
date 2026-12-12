@@ -41,7 +41,7 @@ import {
   type Provider,
 } from "@/lib/apiSettings"
 import { loadRhConfig } from "@/lib/rhStore"
-import { CREATIVE_AIGC_REGION, creativeAigcKey } from "@/config/creativeApi"
+import { CREATIVE_AIGC_REGION, creativeAigcKey, creativeResolutionParams } from "@/config/creativeApi"
 import {
   modelSupports,
   type RunningHubAiImageModel,
@@ -990,12 +990,21 @@ function buildSchemaRequestBody(
   set("prompt", text)
   set("aspectRatio", ratio)
   set("aspect_ratio", ratio)
-  set("resolution", resolution)
+  // Seedream 的 4k 不在 resolution 枚举里（会被后端静默回退成 2k）。
+  // 统一用 creativeResolutionParams：4k → resolution:"empty" + width/height，
+  // 其余档位仍走 resolution。同一转换供询价与提交共用，保证所见即所扣。
+  const resParams = creativeResolutionParams(resolution, ratio)
+  set("resolution", resParams.resolution)
+  if (typeof resParams.width === "number") {
+    set("width", resParams.width)
+    set("height", resParams.height)
+  } else {
+    set("width", ratioToSeedreamSize(ratio, resolution).width)
+    set("height", ratioToSeedreamSize(ratio, resolution).height)
+  }
   set("n", count)
   set("count", count)
   set("imageNum", String(count))
-  set("width", ratioToSeedreamSize(ratio, resolution).width)
-  set("height", ratioToSeedreamSize(ratio, resolution).height)
   set("size", qwenSizeFromRatioAndRes(ratio, resolution))
   const media = model.source.media_params || []
   const image = media.find((item) => item.type === "image")
@@ -1108,9 +1117,9 @@ export function FreeformGenTool({ p }: Props) {
     } catch { /* ignore */ }
   }, [p])
 
-  // 内置渠道默认：全能图片 G-2.0
+  // 内置渠道默认：seedream5.5（CN 站标准模型，1K/1.5K ¥0.13、2K ¥0.23 + 输入图 ¥0.05）
   const [modelFamily, setModelFamily] = useState<ModelFamily>(
-    freeformRhModels()[0]?.id || "nano-banana2-gemini31flash-image-to-image-channel-low-price",
+    freeformRhModels()[0]?.id || "seedream-v5.5-image-to-image",
   )
   const [rhModels, setRhModels] = useState<RunningHubAiImageModel[]>([])
   const [rhModelsLoading, setRhModelsLoading] = useState(true)
@@ -1120,7 +1129,7 @@ export function FreeformGenTool({ p }: Props) {
 
   // RunningHub AI 模型由目录决定；目录未加载前不猜测默认模型。
   const [resolution, setRes] = useState("2k")
-  const [aspectRatio, setRatio] = useState("2:3")
+  const [aspectRatio, setRatio] = useState("3:4")
   const [imageCount, setImageCount] = useState("1")
   // 一句话改图走 API 渠道，与本地 Comfy 工作流排队完全隔离；平台侧可高并发
   const FF_MAX_CONCURRENT = 100
@@ -1164,6 +1173,8 @@ export function FreeformGenTool({ p }: Props) {
   const [resultTaskId, setResultTaskId] = useState<string | null>(null)
   const [jobDisplayStatus, setJobDisplayStatus] = useState("")
   const [unitPriceText, setUnitPriceText] = useState<string>("")
+  /** 真实询价的数值单价（CNY/张），用于按张数算本次总消耗；非 RunningHub 渠道为 null */
+  const [unitPriceValue, setUnitPriceValue] = useState<number | null>(null)
   const priceAbortRef = useRef<AbortController | null>(null)
   const [promptCopied, setPromptCopied] = useState(false)
   const promptCopiedTimerRef = useRef<number | null>(null)
@@ -2059,12 +2070,13 @@ export function FreeformGenTool({ p }: Props) {
       body.maxImages = 1
     } else if (modelDef.sizeMode === "seedreamV5") {
       body.prompt = text
-      // 5.0 Pro：resolution 仅 1k/2k；同时带宽高更稳
-      const res = resolution === "1k" ? "1k" : "2k"
-      const size = ratioToSeedreamSize(aspectRatio, res)
-      body.resolution = res
-      body.width = size.width
-      body.height = size.height
+      // 4k 必须走 width/height + resolution:"empty"，否则被回退成 2k 同价同尺寸
+      const rp = creativeResolutionParams(resolution, aspectRatio)
+      body.resolution = rp.resolution
+      if (typeof rp.width === "number") {
+        body.width = rp.width
+        body.height = rp.height
+      }
       body.outputFormat = "jpeg"
     } else if (modelDef.sizeMode === "midjourney") {
       // 对齐 RunningHub MJ 8.2：prompt(+可选 --ar)、hd 必填；其余用接口默认
@@ -2108,13 +2120,16 @@ export function FreeformGenTool({ p }: Props) {
     if (isExternalChannel) {
       if (!providerReady(activeChannelProvider)) {
         setUnitPriceText("请先在「API 设置」补全渠道信息")
+        setUnitPriceValue(null)
         return
       }
       if (!externalModelId) {
         setUnitPriceText("请选择图像模型")
+        setUnitPriceValue(null)
         return
       }
       setUnitPriceText(estimateExternalUnitPrice(externalModelId))
+      setUnitPriceValue(null)
       return
     }
     priceAbortRef.current?.abort()
@@ -2138,9 +2153,13 @@ export function FreeformGenTool({ p }: Props) {
       })
       if (priceAbort.signal.aborted) return
       setUnitPriceText(formatUnitPrice(prev) || "")
+      setUnitPriceValue(
+        Number.isFinite(prev.estimatedPrice) ? Number(prev.estimatedPrice) : null,
+      )
     } catch {
       if (priceAbort.signal.aborted) return
       setUnitPriceText("")
+      setUnitPriceValue(null)
     }
   }, [
     isExternalChannel,
@@ -2492,11 +2511,12 @@ export function FreeformGenTool({ p }: Props) {
           body.maxImages = 1
         } else if (runModelDef.sizeMode === "seedreamV5") {
           body.prompt = text
-          const res = runRes === "1k" ? "1k" : "2k"
-          const size = ratioToSeedreamSize(runRatio, res)
-          body.resolution = res
-          body.width = size.width
-          body.height = size.height
+          const rp = creativeResolutionParams(runRes, runRatio)
+          body.resolution = rp.resolution
+          if (typeof rp.width === "number") {
+            body.width = rp.width
+            body.height = rp.height
+          }
           body.outputFormat = "jpeg"
         } else if (runModelDef.sizeMode === "midjourney") {
           // 对齐 RunningHub MJ 8.2：prompt(+可选 --ar)、hd=开启原生2K
@@ -2922,7 +2942,9 @@ export function FreeformGenTool({ p }: Props) {
   ])
 
   const handleGenerate = () => {
-    const price = unitPriceText || "按实际用量扣费"
+    const price = unitPriceValue !== null
+      ? `本次预计 ¥${(unitPriceValue * countNum).toFixed(2)}（${countNum} 张）`
+      : (unitPriceText || "按实际用量扣费")
     cost.runWithCostConfirm(() => {
       // 云端并发：每次直接开跑，不进本地串行队列
       void runGenerate()
@@ -3098,6 +3120,7 @@ export function FreeformGenTool({ p }: Props) {
 
   const [lightbox, setLightbox] = useState<string | null>(null)
   const [composerCollapsed, setComposerCollapsed] = useState(false)
+  const [historyCollapsed, setHistoryCollapsed] = useState(false)
 
   // 按钮始终可点（有提示词且渠道就绪）；满 3 路时点下去再提示，不禁用
   const canGen = Boolean(
@@ -3118,14 +3141,41 @@ export function FreeformGenTool({ p }: Props) {
   return (
     <div className="flex h-[calc(100vh-4rem)] bg-[#FAFAF7]">
       {/* ============ 左：历史创作（卡片列表） ============ */}
-      <aside className="flex w-[220px] shrink-0 flex-col border-r border-[#ECEBE4] bg-white">
-        <div className="flex items-start justify-between px-4 pb-2 pt-4">
-          <div>
-            <div className="text-[9px] font-semibold tracking-[0.18em] text-muted-foreground">CREATION HISTORY</div>
-            <div className="mt-1 text-[14px] font-semibold text-foreground">历史创作</div>
-          </div>
+      <aside className={cn(
+        "flex shrink-0 flex-col border-r border-[#ECEBE4] bg-white transition-[width] duration-200",
+        historyCollapsed ? "w-[44px]" : "w-[220px]",
+      )}>
+        <div className={cn(
+          "flex items-start justify-between pb-2 pt-4",
+          historyCollapsed ? "flex-col items-center gap-3 px-1" : "px-4",
+        )}>
+          {historyCollapsed ? (
+            <button
+              type="button"
+              title="展开历史栏"
+              onClick={() => setHistoryCollapsed(false)}
+              className="rounded-md p-1.5 text-muted-foreground hover:bg-[#F7F6F1] hover:text-[#B98A3E]"
+            >
+              <ChevronsUpDown className="h-4 w-4" />
+            </button>
+          ) : (
+            <>
+              <div>
+                <div className="text-[9px] font-semibold tracking-[0.18em] text-muted-foreground">CREATION HISTORY</div>
+                <div className="mt-1 text-[14px] font-semibold text-foreground">历史创作</div>
+              </div>
+              <button
+                type="button"
+                title="收起历史栏"
+                onClick={() => setHistoryCollapsed(true)}
+                className="flex items-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-1.5 py-1 text-[10px] text-muted-foreground transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
+              >
+                <ChevronsUpDown className="h-3 w-3" /> 收起
+              </button>
+            </>
+          )}
         </div>
-        <div className="px-3 pb-3">
+        {!historyCollapsed && <div className="px-3 pb-3">
           <button
             type="button"
             onClick={handleNewConversation}
@@ -3134,7 +3184,8 @@ export function FreeformGenTool({ p }: Props) {
             <Plus className="h-3.5 w-3.5" /> 新建对话
           </button>
         </div>
-        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto border-t border-[#F0EFE8] px-3 py-3">
+        }
+        <div className={cn("min-h-0 flex-1 space-y-2 overflow-y-auto border-t border-[#F0EFE8] px-3 py-3", historyCollapsed && "hidden")}>
           {historyCards.length === 0 && (
             <p className="px-1 pt-4 text-center text-[11px] leading-relaxed text-muted-foreground">
               还没有创作记录<br />生成后会显示在这里
@@ -3488,10 +3539,12 @@ export function FreeformGenTool({ p }: Props) {
                 <span className="text-[9px] tabular-nums text-muted-foreground">{prompt.length}/800</span>
               </div>
             </div>
-            <p className="mt-1 text-right text-[10px] text-muted-foreground">
-              {unitPriceText
-                ? `${unitPriceText} · 以实际 API 调用结算`
-                : "费用按实际 API 调用结算"}
+            <p className="mt-1 text-right text-[10px] tabular-nums text-muted-foreground">
+              {unitPriceValue !== null
+                ? `本次预计消耗 ¥${unitPriceValue.toFixed(2)} × ${countNum} 张 = ¥${(unitPriceValue * countNum).toFixed(2)} · 以实际 API 调用结算`
+                : unitPriceText
+                  ? `${unitPriceText} · 以实际 API 调用结算`
+                  : "费用按实际 API 调用结算"}
             </p>
           </div>
         </div>

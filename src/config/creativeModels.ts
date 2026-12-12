@@ -66,47 +66,28 @@ export const SEEDREAM_MODEL_DEFS: CreativeModelDef[] = [
   },
 ]
 
-/** 自由创作：按需求固定的五个模型 */
+/**
+ * 自由创作：只用三款 Seedream，与 CN 站标准模型 API 一一对应。
+ * 短名直接沿用 SEEDREAM_MODEL_DEFS，slug 取真实的 v5.5 / v5-pro / v5-lite。
+ * 5.0flash（v5-lite）官方已停止服务：仍保留下拉，但标注停服，避免误用后失败。
+ */
 export const FREEFORM_MODEL_DEFS: CreativeModelDef[] = [
   {
-    id: "nanobanana2.1",
-    label: "nanobanana2.1",
-    imageSlug: "nano-banana2-gemini31flash-image-to-image-channel-low-price",
-    textSlug: "nano-banana2",
-    edition: "economy",
-    note: "Nano Banana 2（Gemini 3.1 Flash）低价图生图",
-  },
-  {
-    id: "nanobanana3.0",
-    label: "nanobanana3.0",
-    imageSlug: "nano-banana-pro-edit-channel-low-price",
-    textSlug: "nano-banana-pro",
-    edition: "stable",
-    note: "Nano Banana Pro 图像编辑",
-  },
-  {
-    id: "seedream5.5",
+    ...SEEDREAM_MODEL_DEFS[0], // seedream5.5 → seedream-v5.5-*-to-image
     label: "seedream5.5",
-    imageSlug: "seedream-v5-pro-image-to-image",
+  },
+  {
+    ...SEEDREAM_MODEL_DEFS[1], // seedream5.0pro → seedream-v5-pro-*-to-image
+    label: "seedream5.0pro",
+  },
+  {
+    id: "seedream5.0flash",
+    label: "seedream5.0flash（官方已停服）",
+    imageSlug: "seedream-v5-lite-图生图",
+    // 后端没有 v5-lite 的文生图 slug，无参考图时回退到 v5-pro 文生图
     textSlug: "seedream-v5-pro-text-to-image",
-    edition: "stable",
-    note: "当前服务端目录里代际最高的 Seedream",
-  },
-  {
-    id: "gpt2.5",
-    label: "gpt2.5",
-    imageSlug: "gpt-image-2.5/flare/image-to-image/economy",
-    textSlug: "gpt-image-2",
     edition: "economy",
-    note: "GPT Image 2.5 经济版图生图；无参考图时回退 GPT Image 2 文生图",
-  },
-  {
-    id: "gpt2.6",
-    label: "gpt2.6",
-    imageSlug: "gpt-image-2.5/flare/image-to-image/stable-token",
-    textSlug: "gpt-image-2",
-    edition: "stable",
-    note: "服务端目录尚无 gpt2.6，暂用 GPT Image 2.5 稳定版；可按上文覆盖为真实 slug",
+    note: "Seedream 5.0 Flash（v5-lite）；官方已停止服务，建议改用 seedream5.5",
   },
 ]
 
@@ -180,6 +161,10 @@ export function freeformRhModels(): RunningHubAiImageModel[] {
           defaultValue: "3:4",
           options: (contract.scalar_params?.[1]?.enum || []).map((v) => ({ value: v, label: v })),
         },
+        // 4K 走 width/height（Seedream 的 resolution 不接受 4k）。
+        // buildSchemaRequestBody 的 set("width") 依赖参数在此声明才会写入请求体。
+        { key: "width", label: "宽度", type: "number", required: false, defaultValue: 1024 },
+        { key: "height", label: "高度", type: "number", required: false, defaultValue: 1024 },
         { key: "imageUrls", label: "参考图", type: "images", required: true },
       ],
       source: contract,

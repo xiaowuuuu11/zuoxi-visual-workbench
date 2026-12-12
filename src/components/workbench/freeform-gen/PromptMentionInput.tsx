@@ -10,7 +10,6 @@ import {
   type ClipboardEvent as ReactClipboardEvent,
 } from "react"
 import { createPortal } from "react-dom"
-import { Check, Copy } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { SlotItem } from "@/components/workbench/common/MultiImageUploader"
 
@@ -26,16 +25,16 @@ function chipHtml(n: number, previewUrl: string, imageId?: string, invalid = fal
   const src = escapeHtml(previewUrl)
   const image = src
     ? `<img src="${src}" alt="" draggable="false" ` +
-      `style="width:22px;height:22px;border-radius:9999px;object-fit:cover;` +
+      `style="width:16px;height:16px;border-radius:9999px;object-fit:cover;` +
       `flex:0 0 auto;display:block;background:hsl(var(--muted));` +
       `box-shadow:0 0 0 1px hsl(var(--primary)/0.2);" />`
     : ""
   return (
     `<span contenteditable="false" data-mention="${n}" ${imageId ? `data-image-id="${escapeHtml(imageId)}" ` : ""}` +
-    `style="display:inline-flex;align-items:center;gap:6px;max-width:min(100%,14rem);` +
-    `margin:2px 2px;padding:2px 10px 2px 2px;border-radius:9999px;` +
+    `style="display:inline-flex;align-items:center;gap:4px;max-width:min(100%,12rem);` +
+    `margin:1px 2px;padding:1px 7px 1px 1px;border-radius:9999px;` +
     `border:1px solid hsl(var(--primary)/0.28);background:hsl(var(--primary)/0.12);` +
-    `vertical-align:middle;font-size:12px;font-weight:600;line-height:1;` +
+    `vertical-align:middle;font-size:10px;font-weight:600;line-height:1;` +
     `color:hsl(var(--primary));user-select:none;white-space:nowrap;">` +
       image +
       `<span style="overflow:hidden;text-overflow:ellipsis;${invalid ? "color:hsl(var(--destructive));" : ""}">${invalid ? `图片${n}已删除` : `图片${n}`}</span>` +
@@ -351,7 +350,6 @@ export function PromptMentionInput({
   const [menuIndex, setMenuIndex] = useState(0)
   const atPlainPosRef = useRef<number | null>(null)
   const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number } | null>(null)
-  const [copiedMentionId, setCopiedMentionId] = useState<string | null>(null)
   const caretRef = useRef(0)
   const selEndRef = useRef(0)
   const lastValueRef = useRef(normalizeAt(value))
@@ -1028,36 +1026,6 @@ export function PromptMentionInput({
     [onChange, onMentionIdsChange, readEditor, isOpenAtQuery, setOpenAtPos, rememberSelection, pushUndoSnapshot],
   )
 
-  const copyMention = useCallback(async (item: SlotItem, index: number) => {
-    const token = `@图片${index + 1}`
-    const html = `<span data-image-id="${escapeHtml(item.id)}">${token}</span>`
-    try {
-      if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
-        await navigator.clipboard.write([
-          new ClipboardItem({
-            "text/plain": new Blob([token], { type: "text/plain" }),
-            "text/html": new Blob([html], { type: "text/html" }),
-          }),
-        ])
-      } else if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(token)
-      } else {
-        const ta = document.createElement("textarea")
-        ta.value = token
-        ta.style.position = "fixed"
-        ta.style.left = "-9999px"
-        document.body.appendChild(ta)
-        ta.select()
-        document.execCommand("copy")
-        document.body.removeChild(ta)
-      }
-      setCopiedMentionId(item.id)
-      window.setTimeout(() => setCopiedMentionId((current) => current === item.id ? null : current), 1400)
-    } catch {
-      // 剪贴板权限不足时不打断编辑。
-    }
-  }, [])
-
   /** 工具栏按钮：强制打开引用菜单（列出全部参考图） */
   const clearAllContent = useCallback(() => {
     const el = editorRef.current
@@ -1348,42 +1316,6 @@ export function PromptMentionInput({
 
   return (
     <div ref={wrapRef} className="relative space-y-2 overflow-visible">
-      <div className="flex flex-wrap items-center gap-2">
-        {items.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {items.map((it, idx) => (
-              <div key={it.id} className="inline-flex items-center rounded-full border border-border/70 bg-muted/40 py-0.5 pl-0.5 text-[11px] font-medium text-foreground">
-                <button
-                  type="button"
-                  disabled={disabled}
-                  // mousedown 阻止默认，避免抢走编辑器焦点/选区；在当前光标后插入
-                  onMouseDown={(e) => {
-                    e.preventDefault()
-                    insertMention(idx + 1, { forceInsert: true })
-                  }}
-                  className="inline-flex items-center gap-1 rounded-l-full py-0.5 pr-1.5 hover:bg-primary/10"
-                  title={`在光标处插入 @图片${idx + 1}`}
-                >
-                  <img src={it.previewUrl} alt="" className="h-5 w-5 rounded-full object-cover" />
-                  图片{idx + 1}
-                </button>
-                <button
-                  type="button"
-                  disabled={disabled}
-                  aria-label={`复制 @图片${idx + 1}`}
-                  title={`复制 @图片${idx + 1}`}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => void copyMention(it, idx)}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-r-full text-muted-foreground hover:bg-primary/10 hover:text-primary"
-                >
-                  {copiedMentionId === it.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
       <div
         ref={editorRef}
         role="textbox"
@@ -1471,7 +1403,7 @@ export function PromptMentionInput({
           emitFromEditor({ fromInput: true })
         }}
         className={cn(
-          "min-h-[6.5rem] w-full whitespace-pre-wrap break-words rounded-xl border border-border bg-muted/30 px-3 py-2 text-sm outline-none",
+          "min-h-[6.5rem] w-full whitespace-pre-wrap break-words rounded-xl border border-border bg-muted/30 px-3 py-2 text-[11px] outline-none",
           "focus:border-primary focus-visible:shadow-[var(--focus-ring)]",
           "[&:empty]:before:pointer-events-none [&:empty]:before:text-muted-foreground [&:empty]:before:content-[attr(data-placeholder)]",
           "select-text",

@@ -188,7 +188,7 @@ function SearchableSelect({
                       onChange(opt.value)
                       setOpen(false)
                     }}
-                    className="cursor-pointer items-start py-2"
+                    className="cursor-pointer items-center py-1.5"
                     title={opt.fullId || opt.value}
                   >
                     <Check
@@ -3638,8 +3638,6 @@ export function FreeformGenTool({ p }: Props) {
                       options={rhModels.map((model) => ({
                         value: model.id,
                         label: model.displayName,
-                        secondary: model.fullId,
-                        fullId: model.fullId,
                         keywords: `${model.fullId} ${model.displayName} ${model.edition}`,
                       }))}
                     />

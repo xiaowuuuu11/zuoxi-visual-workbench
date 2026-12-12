@@ -152,6 +152,7 @@ export function FaceSwapTool({ p }: Props) {
                   items={poseBgItems}
                   maxCount={8}
                   composer
+                  large
                   badgeConstant={originalRefNumber || 1}
                   onChange={onPoseBgChange}
                   onUpload={onPoseBgUpload}
@@ -192,6 +193,7 @@ export function FaceSwapTool({ p }: Props) {
               <div className="mb-2 flex gap-4 border-b border-[#E8E7E0] text-[12px]">
                 <span className="border-b-2 border-[#C08A3E] pb-1.5 font-semibold text-[#8A6A32]">上传参考图</span>
                 <span className="pb-1.5 text-muted-foreground">系统生成参考图</span>
+                <span className="pb-1.5 text-muted-foreground">自动设计</span>
               </div>
               <div className="w-[104px]">
                 <DropUploadBox
@@ -205,27 +207,25 @@ export function FaceSwapTool({ p }: Props) {
             </div>
           </div>
 
-          {/* 底部生成栏：固定在参数面板最下方，不随上方内容滚动 */}
-          <div className="shrink-0 space-y-2 border-t border-[#ECEBE4] bg-white p-3">
-            <PromptTemplateEditor
-              value={String(scalars.prompt ?? "")}
-              onChange={onPromptUserChange}
-              onClear={onPromptClear}
-              onRegenerate={onPromptRegenerate}
-              availableRefs={availableRefs}
-              emptyHint={faceRefHint(promptState)}
-              regenerateDefault={autoPrompt || FACE_PROMPT_TEMPLATE}
-            />
-            {refLabel && (
-              <p className="text-[10px] leading-snug text-muted-foreground">{refLabel}</p>
-            )}
-            <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-muted-foreground">
-              <div className="flex items-center gap-1.5">
+          {/* 底部生成栏：提示词 + 模型/分辨率 + 生成按钮 合在一个框内（格调大师排版） */}
+          <div className="shrink-0 border-t border-[#ECEBE4] bg-white p-3">
+            <div className="rounded-xl border border-[#E5E4DC] bg-[#FAFAF7]">
+              <PromptTemplateEditor
+                embedded
+                value={String(scalars.prompt ?? "")}
+                onChange={onPromptUserChange}
+                onClear={onPromptClear}
+                onRegenerate={onPromptRegenerate}
+                availableRefs={availableRefs}
+                emptyHint={faceRefHint(promptState)}
+                regenerateDefault={autoPrompt || FACE_PROMPT_TEMPLATE}
+              />
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-[#E5E4DC] px-2 py-1.5">
                 <Select
                   value={SEEDREAM_MODEL_DEFS.some((m) => m.id === String(scalars.faceModel ?? "")) ? String(scalars.faceModel) : "seedream5.5"}
                   onValueChange={(v) => setScalar("faceModel", v)}
                 >
-                  <SelectTrigger className="h-8 w-auto rounded-lg border-[#E5E4DC] bg-[#F7F6F1] px-2 text-[11px]">
+                  <SelectTrigger className="h-7 w-auto rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -238,7 +238,7 @@ export function FaceSwapTool({ p }: Props) {
                   value={faceResolution}
                   onValueChange={(v) => setScalar("faceResolution", v)}
                 >
-                  <SelectTrigger className="h-8 w-auto rounded-lg border-[#E5E4DC] bg-[#F7F6F1] px-2 text-[11px]">
+                  <SelectTrigger className="h-7 w-auto rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -247,10 +247,28 @@ export function FaceSwapTool({ p }: Props) {
                     ))}
                   </SelectContent>
                 </Select>
+                <span className="text-[11px] tabular-nums text-muted-foreground">{poseBgItems.length} 张原图</span>
+                <button
+                  type="button"
+                  disabled={!canRun || p.isGenerating || !p.canGenerate}
+                  onClick={() => p.handleGenerate?.()}
+                  title={priceLabel ? `本次预计消耗 ${priceLabel}` : "开始生成"}
+                  className="ml-auto flex h-7 items-center justify-center gap-1 rounded-lg bg-[#B98A3E] px-2.5 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-[#A6792F] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Wand2 className="h-3.5 w-3.5" />
+                  开始生成
+                  {priceLabel && (
+                    <span className="ml-0.5 rounded bg-white/20 px-1 py-0.5 text-[10px] font-medium tabular-nums">
+                      {priceLabel}
+                    </span>
+                  )}
+                </button>
               </div>
-              <span className="tabular-nums">{poseBgItems.length} 张原图</span>
             </div>
-            <p className="text-[10px] leading-snug text-muted-foreground">
+            {refLabel && (
+              <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">{refLabel}</p>
+            )}
+            <p className="mt-1 text-[10px] leading-snug text-muted-foreground">
               {isLocalRuntime
                 ? "本机生成走本地 ComfyUI 工作流（模型选择仅云端生效），不计费；只换背景需切换云端"
                 : creativePrice.loading
@@ -264,24 +282,10 @@ export function FaceSwapTool({ p }: Props) {
                         : "云端只换脸（不生成换背景段落），按所选模型调用 RunningHub API"}
             </p>
             {p.errorMsg && !p.isGenerating && (
-              <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-[11px] leading-snug text-destructive">
+              <div className="mt-2 rounded-lg border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-[11px] leading-snug text-destructive">
                 {p.errorMsg}
               </div>
             )}
-            <button
-              type="button"
-              disabled={!canRun || p.isGenerating || !p.canGenerate}
-              onClick={() => p.handleGenerate?.()}
-              className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#B98A3E] text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-[#A6792F] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <Wand2 className="h-4 w-4" />
-              开始生成
-              {priceLabel && (
-                <span className="ml-1 rounded bg-white/20 px-1.5 py-0.5 text-[11px] font-medium tabular-nums">
-                  {priceLabel}
-                </span>
-              )}
-            </button>
           </div>
         </div>
 

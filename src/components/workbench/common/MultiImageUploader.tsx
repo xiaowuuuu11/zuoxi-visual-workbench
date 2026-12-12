@@ -37,6 +37,8 @@ interface MultiImageUploaderProps {
   composer?: boolean
   /** 紧凑变体配色：warm 米金（默认）/ cool 冷灰白（自由创作输入卡） */
   tone?: "warm" | "cool"
+  /** 大图模式：缩略图放大到与服装/模特上传框接近的尺寸（换脸/换装参数栏用） */
+  large?: boolean
 }
 
 const REORDER_MIME = "application/x-workbench-slot-index"
@@ -44,7 +46,7 @@ const REORDER_MIME = "application/x-workbench-slot-index"
 export function MultiImageUploader({
   label, items, maxCount = 10, onChange, onUpload, onPickLibrary,
   libraryLabel = "素材库",
-  uploading, onClearAll, examples, badgeStartIndex, badgeConstant, hint, composer, tone = "warm",
+  uploading, onClearAll, examples, badgeStartIndex, badgeConstant, hint, composer, tone = "warm", large = false,
 }: MultiImageUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [fileDragOver, setFileDragOver] = useState(false)
@@ -219,9 +221,11 @@ export function MultiImageUploader({
                 title="拖动可调整顺序"
                 className={cn(
                   "group relative shrink-0 cursor-grab overflow-hidden bg-muted/30 active:cursor-grabbing",
-                  tone === "cool"
-                    ? "h-[60px] w-[60px] rounded-[14px] border border-[#E4E8EF]"
-                    : "h-[68px] w-[68px] rounded-xl border border-border/60 shadow-sm",
+                  large
+                    ? "h-[112px] w-[112px] rounded-xl border border-border/60 shadow-sm"
+                    : tone === "cool"
+                      ? "h-[60px] w-[60px] rounded-[14px] border border-[#E4E8EF]"
+                      : "h-[68px] w-[68px] rounded-xl border border-border/60 shadow-sm",
                   isDragging && "opacity-40",
                   isOver && "ring-2 ring-[#3B76E8] ring-offset-1",
                 )}
@@ -272,9 +276,11 @@ export function MultiImageUploader({
               onClick={() => inputRef.current?.click()}
               className={cn(
                 "flex shrink-0 flex-col items-center justify-center transition-colors",
-                tone === "cool"
-                  ? "h-[60px] w-[60px] rounded-[14px] border border-dashed border-[#D9DEE7] bg-[#FAFBFC] text-[#9AA2B1] hover:border-[#3B76E8] hover:text-[#3B76E8]"
-                  : "h-[68px] w-[68px] rounded-xl border border-dashed border-[#DCD3BC] bg-[#FBF7EC] text-[#B98A3E] hover:border-[#B98A3E] hover:bg-[#F6EFDD]",
+                large
+                  ? "h-[112px] w-[112px] rounded-xl border border-dashed border-[#DCD3BC] bg-[#FBF7EC] text-[#B98A3E] hover:border-[#B98A3E] hover:bg-[#F6EFDD]"
+                  : tone === "cool"
+                    ? "h-[60px] w-[60px] rounded-[14px] border border-dashed border-[#D9DEE7] bg-[#FAFBFC] text-[#9AA2B1] hover:border-[#3B76E8] hover:text-[#3B76E8]"
+                    : "h-[68px] w-[68px] rounded-xl border border-dashed border-[#DCD3BC] bg-[#FBF7EC] text-[#B98A3E] hover:border-[#B98A3E] hover:bg-[#F6EFDD]",
               )}
             >
               <Plus className={tone === "cool" ? "h-4 w-4" : "h-5 w-5"} strokeWidth={1.8} />
@@ -418,7 +424,10 @@ export function MultiImageUploader({
           </button>
         ) : (
           <div className="p-3">
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
+            <div className={cn(
+              "grid gap-2",
+              large ? "grid-cols-2" : "grid-cols-3 sm:grid-cols-4 md:grid-cols-5",
+            )}>
               {items.map((it, idx) => {
                 const isDragging = dragFromIdx === idx
                 const isOver = dragOverIdx === idx && dragFromIdx != null && dragFromIdx !== idx

@@ -81,18 +81,24 @@ interface Props {
   emptyHint?: string
   /** 点「重新生成」且外部未传 onRegenerate 时的兜底模板 */
   regenerateDefault?: string
+  /** 嵌入到统一的「提示词 + 模型/分辨率 + 生成」输入框时，去掉自身边框 */
+  embedded?: boolean
 }
 
-/** 带图片引用高亮的提示词编辑器：展示态 chip，点击进入纯文本编辑 */
+/** 带图片引用高亮的提示词编辑器：展示态 chip，点击进入纯文本编辑。
+ *  提示词区固定高度、超长内部滚动，避免长模板把参数栏撑得很高。 */
 export function PromptTemplateEditor({
   value, onChange, onClear, onRegenerate, availableRefs,
   emptyHint = "上传图片后自动生成对应提示词：@图1 参考图 / @图2 服装图 / @图3 模特图。也可点击手动输入。",
   regenerateDefault = OUTFIT_PROMPT_TEMPLATE,
+  embedded = false,
 }: Props) {
   const [editing, setEditing] = useState(false)
 
   return (
-    <div className="rounded-lg border border-border bg-[#FAFAF7]">
+    <div className={cn(
+      embedded ? "bg-transparent" : "rounded-lg border border-border bg-[#FAFAF7]",
+    )}>
       {editing ? (
         <textarea
           autoFocus
@@ -100,7 +106,7 @@ export function PromptTemplateEditor({
           onChange={(e) => onChange(e.target.value)}
           onBlur={() => setEditing(false)}
           placeholder="输入提示词；用 @图1 @图2 @图3 引用已上传的图片…"
-          className="min-h-[80px] w-full resize-none rounded-lg bg-transparent p-2.5 text-[12px] leading-relaxed text-foreground outline-none"
+          className="h-[52px] w-full resize-none overflow-y-auto rounded-lg bg-transparent p-2.5 text-[12px] leading-relaxed text-foreground outline-none"
         />
       ) : (
         <div
@@ -108,8 +114,9 @@ export function PromptTemplateEditor({
           tabIndex={0}
           onClick={() => setEditing(true)}
           onKeyDown={(e) => { if (e.key === "Enter") setEditing(true) }}
+          title={value || emptyHint}
           className={cn(
-            "min-h-[80px] cursor-text p-2.5 text-[12px] leading-relaxed text-foreground/80",
+            "h-[52px] cursor-text overflow-y-auto p-2.5 text-[12px] leading-relaxed text-foreground/80",
             !value && "text-muted-foreground",
           )}
         >
@@ -118,7 +125,10 @@ export function PromptTemplateEditor({
             : emptyHint}
         </div>
       )}
-      <div className="flex items-center justify-between gap-1 border-t border-border/70 px-2 py-1">
+      <div className={cn(
+        "flex items-center justify-between gap-1 px-2 py-1",
+        !embedded && "border-t border-border/70",
+      )}>
         <span className="truncate text-[10px] text-muted-foreground">
           {availableRefs && availableRefs.length > 0
             ? `已引用 ${availableRefs.map((n) => `@图${n}`).join(" / ")}`

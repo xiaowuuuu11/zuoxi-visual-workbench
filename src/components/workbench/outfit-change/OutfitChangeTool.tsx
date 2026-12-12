@@ -291,6 +291,7 @@ export function OutfitChangeTool({ p }: Props) {
                 items={personItems}
                 maxCount={OUTFIT_MAX_REFERENCE_IMAGES}
                 badgeConstant={1}
+                large
                 hint="多张参考图会分别创建批量任务；每张都作为 @图1 使用。"
                 onChange={onPersonChange}
                 onUpload={onPersonUpload}
@@ -315,67 +316,85 @@ export function OutfitChangeTool({ p }: Props) {
             </div>
           </div>
 
-          {/* 底部生成栏：固定在参数面板最下方，不随上方内容滚动 */}
-          <div className="shrink-0 space-y-2 border-t border-[#ECEBE4] bg-white p-3">
-            <PromptTemplateEditor
-              value={String(scalars.prompt ?? "")}
-              onChange={onPromptUserChange}
-              onClear={onPromptClear}
-              onRegenerate={onPromptRegenerate}
-              availableRefs={availableRefs}
-            />
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="flex items-center gap-0.5 text-[11px] text-muted-foreground">
-                免责声明 <Info className="h-3 w-3" />
-              </span>
-              <Select
-                value={SEEDREAM_MODEL_DEFS.some((m) => m.id === String(scalars.outfitModel ?? "")) ? String(scalars.outfitModel) : "seedream5.5"}
-                onValueChange={(v) => setScalar("outfitModel", v)}
-              >
-                <SelectTrigger className="h-8 w-auto rounded-lg border-[#E5E4DC] bg-[#F7F6F1] px-2 text-[11px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SEEDREAM_MODEL_DEFS.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Select
-                value={String(scalars.outfitResolution ?? "2k")}
-                onValueChange={(v) => setScalar("outfitResolution", v)}
-              >
-                <SelectTrigger className="h-8 w-auto rounded-lg border-[#E5E4DC] bg-[#F7F6F1] px-2 text-[11px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {creativeResolutionOptions(outfitModelSlug).map((r) => (
-                    <SelectItem key={r} value={r}>{CREATIVE_RESOLUTION_LABELS[r]}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Select
-                value={String(scalars.outfitCount ?? "1")}
-                onValueChange={(v) => setScalar("outfitCount", v)}
-              >
-                <SelectTrigger className="h-8 w-auto rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {OUTFIT_PER_IMAGE_OPTIONS.map((n) => (
-                    <SelectItem key={n} value={String(n)}>{n}张</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+          {/* 底部生成栏：提示词 + 模型/分辨率/张数 + 生成按钮 合在一个框内（格调大师排版） */}
+          <div className="shrink-0 border-t border-[#ECEBE4] bg-white p-3">
+            <div className="rounded-xl border border-[#E5E4DC] bg-[#FAFAF7]">
+              <PromptTemplateEditor
+                embedded
+                value={String(scalars.prompt ?? "")}
+                onChange={onPromptUserChange}
+                onClear={onPromptClear}
+                onRegenerate={onPromptRegenerate}
+                availableRefs={availableRefs}
+              />
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-[#E5E4DC] px-2 py-1.5">
+                <span className="flex items-center gap-0.5 text-[11px] text-muted-foreground">
+                  免责声明 <Info className="h-3 w-3" />
+                </span>
+                <Select
+                  value={SEEDREAM_MODEL_DEFS.some((m) => m.id === String(scalars.outfitModel ?? "")) ? String(scalars.outfitModel) : "seedream5.5"}
+                  onValueChange={(v) => setScalar("outfitModel", v)}
+                >
+                  <SelectTrigger className="h-7 w-auto rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SEEDREAM_MODEL_DEFS.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={String(scalars.outfitResolution ?? "2k")}
+                  onValueChange={(v) => setScalar("outfitResolution", v)}
+                >
+                  <SelectTrigger className="h-7 w-auto rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {creativeResolutionOptions(outfitModelSlug).map((r) => (
+                      <SelectItem key={r} value={r}>{CREATIVE_RESOLUTION_LABELS[r]}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={String(scalars.outfitCount ?? "1")}
+                  onValueChange={(v) => setScalar("outfitCount", v)}
+                >
+                  <SelectTrigger className="h-7 w-auto rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {OUTFIT_PER_IMAGE_OPTIONS.map((n) => (
+                      <SelectItem key={n} value={String(n)}>{n}张</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <button
+                  type="button"
+                  disabled={batchPlan.refCount === 0 || p.isGenerating || !p.canGenerate}
+                  onClick={() => p.handleGenerate?.()}
+                  title={priceLabel ? `本次预计消耗 ${priceLabel}` : "开始生成"}
+                  className="ml-auto flex h-7 items-center justify-center gap-1 rounded-lg bg-[#B98A3E] px-2.5 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-[#A6792F] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Wand2 className="h-3.5 w-3.5" />
+                  开始生成
+                  {priceLabel && (
+                    <span className="ml-0.5 rounded bg-white/20 px-1 py-0.5 text-[10px] font-medium tabular-nums">
+                      {priceLabel}
+                    </span>
+                  )}
+                </button>
+              </div>
             </div>
 
             {p.errorMsg && !p.isGenerating && (
-              <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-[11px] leading-snug text-destructive">
+              <div className="mt-2 rounded-lg border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-[11px] leading-snug text-destructive">
                 {p.errorMsg}
               </div>
             )}
             {/* 费用：真实报价，随分辨率 / 模型 / 张数实时变化 */}
-            <p className="text-[10px] leading-snug text-muted-foreground">
+            <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
               {isLocalRuntime
                 ? "本机生成走本地 ComfyUI 工作流（模型选择仅云端生效），不计费"
                 : creativePrice.loading
@@ -384,20 +403,6 @@ export function OutfitChangeTool({ p }: Props) {
                     ? `本次预计消耗 ${creativePrice.totalText}（按分辨率与参考图数实时计价，最终以实际调用为准）`
                     : "云端按所选模型调用 RunningHub API，费用按实际调用结算"}
             </p>
-            <button
-              type="button"
-              disabled={batchPlan.refCount === 0 || p.isGenerating || !p.canGenerate}
-              onClick={() => p.handleGenerate?.()}
-              className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#B98A3E] text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-[#A6792F] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <Wand2 className="h-4 w-4" />
-              开始生成
-              {priceLabel && (
-                <span className="ml-1 rounded bg-white/20 px-1.5 py-0.5 text-[11px] font-medium tabular-nums">
-                  {priceLabel}
-                </span>
-              )}
-            </button>
           </div>
         </div>
 

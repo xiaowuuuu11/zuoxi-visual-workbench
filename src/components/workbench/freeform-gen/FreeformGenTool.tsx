@@ -1031,7 +1031,7 @@ function buildSchemaRequestBody(
   // Seedream 的 4k 不在 resolution 枚举里（会被后端静默回退成 2k）。
   // 统一用 creativeResolutionParams：4k → resolution:"empty" + width/height，
   // 其余档位仍走 resolution。同一转换供询价与提交共用，保证所见即所扣。
-  const resParams = creativeResolutionParams(resolution, ratio, model.id)
+  const resParams = creativeResolutionParams(resolution, ratio, model.id, true)
   set("resolution", resParams.resolution)
   if (typeof resParams.width === "number") {
     set("width", resParams.width)
@@ -2114,7 +2114,7 @@ export function FreeformGenTool({ p }: Props) {
     } else if (modelDef.sizeMode === "seedreamV5") {
       body.prompt = text
       // 4k 必须走 width/height + resolution:"empty"，否则被回退成 2k 同价同尺寸
-      const rp = creativeResolutionParams(resolution, aspectRatio, modelSlug)
+      const rp = creativeResolutionParams(resolution, aspectRatio, modelSlug, true)
       body.resolution = rp.resolution
       if (typeof rp.width === "number") {
         body.width = rp.width
@@ -2573,7 +2573,7 @@ export function FreeformGenTool({ p }: Props) {
           body.maxImages = 1
         } else if (runModelDef.sizeMode === "seedreamV5") {
           body.prompt = text
-          const rp = creativeResolutionParams(runRes, runRatio, runModelSlug)
+          const rp = creativeResolutionParams(runRes, runRatio, runModelSlug, true)
           body.resolution = rp.resolution
           if (typeof rp.width === "number") {
             body.width = rp.width
@@ -3285,6 +3285,16 @@ export function FreeformGenTool({ p }: Props) {
         : !rhModelsLoading && !!rhModel && hasImages),
   )
 
+  // 和换脸一致：价格只标在生成按钮旁，不再在下方写计算公式。
+  const generatePrice = isExternalChannel
+    ? ""
+    : unitPriceValue !== null
+      ? `¥${(unitPriceValue * countNum).toFixed(2)}`
+      : ""
+  const generateTitle = generatePrice
+    ? `开始生成 · 预计 ${generatePrice}（${countNum} 张）`
+    : "开始生成"
+
   const ratioOptions = (isExternalChannel ? EXTERNAL_RATIOS : modelDef.ratios).map((r) => ({
     value: r,
     label:
@@ -3729,21 +3739,18 @@ export function FreeformGenTool({ p }: Props) {
                   type="button"
                   disabled={!canGen}
                   onClick={handleGenerate}
-                  title="开始生成"
+                  title={generateTitle}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E7D9BC] text-white shadow-[0_1px_3px_rgba(23,26,33,0.12)] transition-colors hover:bg-[#DFCEA9] disabled:cursor-not-allowed disabled:bg-[#F0F1F3] disabled:text-[#C4C9D2] disabled:opacity-100"
                 >
                   <ArrowUp className="h-4 w-4" />
                 </button>
-                <span className="text-[9px] tabular-nums text-muted-foreground">{prompt.length}/800</span>
+                {generatePrice && (
+                  <span className="whitespace-nowrap text-[9px] tabular-nums text-[#9AA2B1]">
+                    {generatePrice}
+                  </span>
+                )}
               </div>
             </div>
-            <p className="mt-1 text-right text-[10px] tabular-nums text-muted-foreground">
-              {unitPriceValue !== null
-                ? `本次预计消耗 ¥${unitPriceValue.toFixed(2)} × ${countNum} 张 = ¥${(unitPriceValue * countNum).toFixed(2)} · 以实际 API 调用结算`
-                : unitPriceText
-                  ? `${unitPriceText} · 以实际 API 调用结算`
-                  : "费用按实际 API 调用结算"}
-            </p>
           </div>
         </div>
       </div>

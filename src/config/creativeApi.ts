@@ -144,10 +144,47 @@ export function creativeResolutionOptions(slug: string): CreativeResolution[] {
  */
 const CREATIVE_MAX_PIXELS = 8294400
 
+/**
+ * 各档位的目标像素量。RunningHub 按输出像素分档计价，用 width/height 显式传比例时
+ * 必须落在对应 resolution 预设的同一价格区间：
+ *   1k / 1.5k → ¥0.18，2k → ¥0.28，4k → ¥0.57（均为含 1 张参考图实测价）。
+ */
+const CREATIVE_TIER_PIXELS: Record<string, number> = {
+  "1k": 1024 * 1024,
+  "1.5k": 1152 * 1536,
+  "2k": 2048 * 2048,
+  "4k": CREATIVE_MAX_PIXELS,
+}
+
+/** 在给定像素预算内按 W:H 算出宽高，非法比例回退方形；乘积不越上游上限。 */
+function creativeAspectSize(
+  aspectRatio: string | undefined,
+  pixels: number,
+): { width: number; height: number } {
+  const parts = String(aspectRatio || "").split(":").map((n) => Number(n))
+  const w = parts[0]
+  const h = parts[1]
+  const valid = Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0
+  if (!valid) return { width: 2880, height: 2880 }
+  let width: number
+  let height: number
+  if (w >= h) {
+    width = Math.floor(Math.sqrt((pixels * w) / h))
+    height = Math.floor((width * h) / w)
+  } else {
+    height = Math.floor(Math.sqrt((pixels * h) / w))
+    width = Math.floor((height * w) / h)
+  }
+  // 浮点取整可能让乘积略超预算，回退一个像素保证不越界。
+  if (width * height > pixels) height -= 1
+  return { width, height }
+}
+
 export function creativeResolutionParams(
   resolution: string,
   aspectRatio?: string,
   slug?: string,
+  forceAspectRatio = false,
 ): Record<string, string | number> {
   // 全能图片V3 只有 resolution 一个尺寸入口（没有 width/height），
   // 且上游枚举是大写的 1K/2K/4K/8K —— 走 Seedream 那套 4k→empty+宽高会直接报错。
@@ -158,27 +195,23 @@ export function creativeResolutionParams(
   // v5-flash 官方只支持 1K/1.5K/2K；历史快照残留的 4k 归位到 2k，
   // 避免把 empty + width/height 传给一个不接受 4K 的模型。
   if (r === "4k" && /seedream-v5-flash/.test(String(slug || ""))) r = "2k"
+
+  // 自由创作等需要严格按所选比例出图的场景走 forceAspectRatio：
+  // 上游规定「传了 resolution 时不用宽高」，resolution 会覆盖 width/height，
+  // 于是 3:4 + 横图会出横图。改成 resolution:"empty" + 按比例的宽高才真正生效。
+  // 换脸 / 换装沿用原行为（resolution 预设），保持跟随原图比例，不受影响。
+  if (forceAspectRatio && /image-to-image/i.test(String(slug || ""))) {
+    const { width, height } = creativeAspectSize(
+      aspectRatio,
+      CREATIVE_TIER_PIXELS[r] || CREATIVE_TIER_PIXELS["2k"],
+    )
+    return { resolution: "empty", width, height }
+  }
+
   if (r !== "4k") return { resolution: r === "1k" || r === "1.5k" ? r : "2k" }
 
   // 4K：在像素上限内按所选比例取最大尺寸；比例非法时用方形 2880×2880。
-  const parts = String(aspectRatio || "").split(":").map((n) => Number(n))
-  const w = parts[0]
-  const h = parts[1]
-  const valid = Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0
-  let width = 2880
-  let height = 2880
-  if (valid) {
-    if (w >= h) {
-      width = Math.floor(Math.sqrt((CREATIVE_MAX_PIXELS * w) / h))
-      height = Math.floor((width * h) / w)
-    } else {
-      height = Math.floor(Math.sqrt((CREATIVE_MAX_PIXELS * h) / w))
-      width = Math.floor((height * w) / h)
-    }
-    // 浮点取整可能让乘积略超上限，回退一个像素保证不越界。
-    if (width * height > CREATIVE_MAX_PIXELS) height -= 1
-  }
-  return { resolution: "empty", width, height }
+  return { resolution: "empty", ...creativeAspectSize(aspectRatio, CREATIVE_MAX_PIXELS) }
 }
 
 /** 缺 Key 时的引导文案（生成前置校验与错误条共用） */

@@ -3476,7 +3476,7 @@ export function FreeformGenTool({ p }: Props) {
                           className="h-7 w-7 rounded border border-[#E3E7EE] object-cover"
                         />
                       ))}
-                      <span className="max-w-[430px] truncate text-[11px] text-foreground/70">{t.prompt}</span>
+                      <span className="max-w-[430px] truncate text-[10px] text-foreground/70">{t.prompt}</span>
                       <span className="text-[10px] text-muted-foreground">{t.tags}</span>
                     </div>
 

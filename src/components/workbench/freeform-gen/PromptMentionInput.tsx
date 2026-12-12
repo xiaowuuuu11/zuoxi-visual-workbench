@@ -10,7 +10,7 @@ import {
   type ClipboardEvent as ReactClipboardEvent,
 } from "react"
 import { createPortal } from "react-dom"
-import { AtSign, Check, Copy } from "lucide-react"
+import { Check, Copy } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { SlotItem } from "@/components/workbench/common/MultiImageUploader"
 
@@ -1059,72 +1059,6 @@ export function PromptMentionInput({
   }, [])
 
   /** 工具栏按钮：强制打开引用菜单（列出全部参考图） */
-  const openPicker = useCallback(() => {
-    const el = editorRef.current
-    if (!el) return
-
-    // 先记住光标，再 focus，避免 focus 把 caret 拉到末尾
-    let plain: string
-    let caret: number
-    if (document.activeElement === el) {
-      const cur = readEditor()
-      plain = normalizeAt(cur.plain)
-      caret = cur.caret
-    } else {
-      plain = normalizeAt(lastValueRef.current || htmlRootToPlain(el))
-      caret = Math.max(0, Math.min(caretRef.current, plain.length))
-    }
-    const before = plain.slice(0, caret)
-
-    // 已有未完成 @query → 直接打开，query 清空以展示全部图
-    let openAt = -1
-    let at = before.lastIndexOf("@")
-    while (at >= 0) {
-      if (isOpenAtQuery(plain, at, caret)) {
-        openAt = at
-        break
-      }
-      const frag = before.slice(at + 1)
-      const completed = frag.match(/^图片\d+/)
-      if (completed && at + 1 + completed[0].length <= caret) {
-        // at===0 时 lastIndexOf("@", -1) 仍会命中 0 → 死循环卡死页面
-        if (at <= 0) break
-        at = before.lastIndexOf("@", at - 1)
-        continue
-      }
-      break
-    }
-
-    if (openAt >= 0) {
-      el.focus()
-      openMenuAt(openAt, "")
-      requestAnimationFrame(() => setPlainCaretOffset(el, caret))
-      return
-    }
-
-    // 否则在光标处插入 @ 并弹出全部图片
-    const next = `${before}@${plain.slice(caret)}`
-    const nextCaret = before.length + 1
-    pushUndoSnapshot(plain, caret)
-    rememberSelection(nextCaret, nextCaret)
-    lastValueRef.current = next
-    selfEditRef.current = true
-    onChange(next)
-    paintEditor(
-      el,
-      next,
-      itemsRef.current,
-      mentionIdsRef.current,
-      { start: nextCaret, end: nextCaret },
-      { force: true, restoreSelection: true },
-    )
-    openMenuAt(before.length, "")
-    requestAnimationFrame(() => {
-      el.focus()
-      setPlainCaretOffset(el, nextCaret)
-    })
-  }, [onChange, openMenuAt, readEditor, isOpenAtQuery, rememberSelection, pushUndoSnapshot])
-
   const clearAllContent = useCallback(() => {
     const el = editorRef.current
     if (!el) return
@@ -1415,19 +1349,6 @@ export function PromptMentionInput({
   return (
     <div ref={wrapRef} className="relative space-y-2 overflow-visible">
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={openPicker}
-          className={cn(
-            "inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E4E8EF] bg-white px-2.5 text-xs font-medium text-[#3F4756]",
-            "hover:border-primary/40 hover:bg-primary/5 hover:text-primary",
-            "disabled:pointer-events-none disabled:opacity-50",
-          )}
-        >
-          <AtSign className="h-3.5 w-3.5" />
-          引用图片
-        </button>
         {items.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {items.map((it, idx) => (

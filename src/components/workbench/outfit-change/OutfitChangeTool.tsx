@@ -148,6 +148,8 @@ export function OutfitChangeTool({ p }: Props) {
       : null,
   )
   const priceLabel = isLocalRuntime ? null : creativePrice.totalText
+  // 按钮上只显示金额（¥0.38），不显示「/ 1 张」，避免按钮过长排不进一行
+  const priceAmount = priceLabel ? priceLabel.split("/")[0].trim() : null
   const onPersonChange = (items: SlotItem[]) => setMultiSlotItems("personImages", items)
   const onPersonUpload = (files: File[]) => {
     void addMultiSlotFiles("personImages", files)
@@ -382,9 +384,9 @@ export function OutfitChangeTool({ p }: Props) {
                 >
                   <Wand2 className="h-3.5 w-3.5" />
                   开始生成
-                  {priceLabel && (
+                  {priceAmount && (
                     <span className="ml-0.5 rounded bg-white/20 px-1 py-0.5 text-[10px] font-medium tabular-nums">
-                      {priceLabel}
+                      {priceAmount}
                     </span>
                   )}
                 </button>

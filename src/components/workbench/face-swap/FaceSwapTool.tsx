@@ -125,6 +125,8 @@ export function FaceSwapTool({ p }: Props) {
       : null,
   )
   const priceLabel = isLocalRuntime ? null : creativePrice.totalText
+  // 按钮上只显示金额（¥0.33），不显示「/ 1 张」，避免按钮过长排不进一行
+  const priceAmount = priceLabel ? priceLabel.split("/")[0].trim() : null
 
   return (
     <div className="!mt-0 flex h-[calc(100vh-108px)] flex-col overflow-hidden bg-[#FAFAF7] lg:h-[calc(100vh-116px)]">
@@ -248,7 +250,6 @@ export function FaceSwapTool({ p }: Props) {
                     ))}
                   </SelectContent>
                 </Select>
-                <span className="text-[11px] tabular-nums text-muted-foreground">{poseBgItems.length} 张原图</span>
                 <button
                   type="button"
                   disabled={!canRun || p.isGenerating || !p.canGenerate}
@@ -258,9 +259,9 @@ export function FaceSwapTool({ p }: Props) {
                 >
                   <Wand2 className="h-3.5 w-3.5" />
                   开始生成
-                  {priceLabel && (
+                  {priceAmount && (
                     <span className="ml-0.5 rounded bg-white/20 px-1 py-0.5 text-[10px] font-medium tabular-nums">
-                      {priceLabel}
+                      {priceAmount}
                     </span>
                   )}
                 </button>

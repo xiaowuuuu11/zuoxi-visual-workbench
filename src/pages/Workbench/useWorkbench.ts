@@ -3856,6 +3856,13 @@ export function useWorkbench() {
       if (f.mode && f.mode !== currentMode) continue
       if (f.type === 'image') {
         if (dingzhenBuiltinPerson && f.key === 'personImage') continue
+        // 换脸换背景（云端 AIGC）：只换背景时可以不传模特图，提示词也只生成换背景段落
+        if (
+          tool.toolKey === 'face-swap' &&
+          effectiveRuntimeMode === 'cloud' &&
+          f.key === 'personImage' &&
+          hasSlotImage('backgroundImage')
+        ) continue
         const need = f.required || (ACCESSORY_FIELD_SWITCH[f.key] ? isImageFieldNeeded(f.key, scalarMap) : false)
         if (!need) continue
         if (!hasSlotImage(f.key)) return f.label

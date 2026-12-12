@@ -7,6 +7,7 @@ import {
 import { ensureImageWithinApiLimits } from "@/lib/imageCompress"
 import { resolveCreativeSlug, SEEDREAM_MODEL_DEFS } from "@/config/creativeModels"
 import { parseOutfitPerImageCount } from "@/config/outfitBatch"
+import { buildFacePrompt, faceImageRoles, type FaceImageRole } from "@/config/facePromptTemplate"
 
 /**
  * 换衣 / 换脸的云端 AIGC 生成链路。
@@ -58,10 +59,6 @@ async function fileOf(item: ItemLike | SlotLike, fallbackName: string): Promise<
   }
 }
 
-const DEFAULT_FACE_PROMPT =
-  "保持@图1 的构图、姿势、光照与画面色调不变，将@图2 模特的面部、发型与肤色自然替换到@图1 上，" +
-  "面部融合真实无痕，整体画质与@图1 完整一致。"
-
 /** 把左侧槽位整理成 N 个「一次 AIGC 调用 = 一张成片」的任务 */
 export async function buildCreativeAigcPlan(req: CreativeAigcRequest): Promise<CreativeAigcPlan> {
   const { toolKey, slots, multiSlots, scalars, prompt } = req
@@ -101,14 +98,24 @@ export async function buildCreativeAigcPlan(req: CreativeAigcRequest): Promise<C
     const refs = (multiSlots.poseBgImages || []).filter((i) => i?.file || i?.previewUrl)
     if (!refs.length) throw new Error("请先上传原图")
     const person = await fileOf(slots.personImage, "personImage.png")
-    if (!person) throw new Error("请先上传模特图")
     const background = await fileOf(slots.backgroundImage, "backgroundImage.png")
-    // 界面上自动生成 / 用户手输的提示词优先；为空时才用兜底句，避免两段提示词重复拼接
-    const text = scalarText(prompt) || DEFAULT_FACE_PROMPT
+    // 只换脸 / 只换背景 / 都换：只要有原图 + 模特或背景其一即可生成
+    if (!person && !background) throw new Error("请上传模特图或背景参考图")
+    const state = { hasReference: true, hasModel: Boolean(person), hasBackground: Boolean(background) }
+    // 图片顺序必须与提示词里的 @图N 完全一致：背景参考图 → 原图 → 模特图
+    const roles = faceImageRoles(state)
+    // 界面上自动生成 / 用户手输的提示词优先；为空时才按当前上传状态兜底生成
+    const text = scalarText(prompt) || buildFacePrompt(state)
     for (const ref of refs) {
       const main = await fileOf(ref, "original.png")
       if (!main) continue
-      jobs.push({ files: [main, person, background].filter((f): f is File => !!f), prompt: text })
+      const byRole: Record<FaceImageRole, File | null> = {
+        background,
+        original: main,
+        model: person,
+      }
+      const files = roles.map((role) => byRole[role]).filter((f): f is File => !!f)
+      jobs.push({ files, prompt: text })
     }
   }
   if (!jobs.length) throw new Error("没有可用于生成的图片")

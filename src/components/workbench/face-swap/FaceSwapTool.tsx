@@ -8,7 +8,10 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { SEEDREAM_MODEL_DEFS, resolveCreativeSlug } from "@/config/creativeModels"
-import { buildFacePrompt, FACE_PROMPT_TEMPLATE } from "@/config/facePromptTemplate"
+import {
+  buildFacePrompt, faceAvailableRefs, faceRefHint, faceRefLabel, faceRefNumbers,
+  FACE_PROMPT_TEMPLATE,
+} from "@/config/facePromptTemplate"
 import { PromptTemplateEditor } from "@/components/workbench/outfit-change/PromptTemplateEditor"
 import { BatchResultPanel } from "@/components/workbench/outfit-change/BatchResultPanel"
 import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTool"
@@ -62,17 +65,20 @@ export function FaceSwapTool({ p }: Props) {
     void addMultiSlotFiles("poseBgImages", files)
   }
 
-  // 提示词随上传状态生成：@图1 原图 / @图2 模特 / @图3 背景参考图。
+  // 提示词随上传状态生成，编号 = 实际送进模型的图片顺序（背景 → 原图 → 模特）：
+  // 三图齐全 @图1 背景 / @图2 原图 / @图3 模特；缺背景则 @图1 原图 / @图2 模特，
+  // 且只输出换脸那一段；缺模特则只输出换背景那三段。
   // 用户手动编辑或清除后不再被自动覆盖，直到点「重新生成」。
-  const autoPrompt = buildFacePrompt({
+  const promptState = {
     hasReference: poseBgItems.length > 0,
     hasModel: Boolean(person?.previewUrl),
     hasBackground: Boolean(background?.previewUrl),
-  })
-  const availableRefs: number[] = []
-  if (poseBgItems.length > 0) availableRefs.push(1)
-  if (person?.previewUrl) availableRefs.push(2)
-  if (background?.previewUrl) availableRefs.push(3)
+  }
+  const autoPrompt = buildFacePrompt(promptState)
+  const availableRefs = faceAvailableRefs(promptState)
+  const originalRefNumber = faceRefNumbers(promptState).original
+  const refLabel = faceRefLabel(promptState)
+  const canRun = promptState.hasReference && (promptState.hasModel || promptState.hasBackground)
 
   const promptLockedRef = useRef(false)
   useEffect(() => {
@@ -134,7 +140,7 @@ export function FaceSwapTool({ p }: Props) {
                   items={poseBgItems}
                   maxCount={8}
                   composer
-                  badgeStartIndex={1}
+                  badgeConstant={originalRefNumber || 1}
                   onChange={onPoseBgChange}
                   onUpload={onPoseBgUpload}
                   onClearAll={() => onPoseBgChange([])}
@@ -195,9 +201,12 @@ export function FaceSwapTool({ p }: Props) {
               onClear={onPromptClear}
               onRegenerate={onPromptRegenerate}
               availableRefs={availableRefs}
-              emptyHint="上传图片后自动生成对应提示词：@图1 原图 / @图2 模特 / @图3 背景参考图。也可点击手动输入。"
-              regenerateDefault={FACE_PROMPT_TEMPLATE}
+              emptyHint={faceRefHint(promptState)}
+              regenerateDefault={autoPrompt || FACE_PROMPT_TEMPLATE}
             />
+            {refLabel && (
+              <p className="text-[10px] leading-snug text-muted-foreground">{refLabel}</p>
+            )}
             <div className="flex items-center justify-between text-[11px] text-muted-foreground">
               <Select
                 value={SEEDREAM_MODEL_DEFS.some((m) => m.id === String(scalars.faceModel ?? "")) ? String(scalars.faceModel) : "seedream5.5"}
@@ -216,8 +225,12 @@ export function FaceSwapTool({ p }: Props) {
             </div>
             <p className="text-[10px] leading-snug text-muted-foreground">
               {isLocalRuntime
-                ? "本机生成走本地 ComfyUI 工作流（模型选择仅云端生效），不计费"
-                : "云端按所选模型调用 RunningHub API，费用按实际调用结算"}
+                ? "本机生成走本地 ComfyUI 工作流（模型选择仅云端生效），不计费；只换背景需切换云端"
+                : promptState.hasModel && promptState.hasBackground
+                  ? "云端同时换脸 + 换背景，按所选模型调用 RunningHub API"
+                  : promptState.hasBackground
+                    ? "云端只换背景（不生成换脸段落），按所选模型调用 RunningHub API"
+                    : "云端只换脸（不生成换背景段落），按所选模型调用 RunningHub API"}
             </p>
             {p.errorMsg && !p.isGenerating && (
               <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-[11px] leading-snug text-destructive">
@@ -226,7 +239,7 @@ export function FaceSwapTool({ p }: Props) {
             )}
             <button
               type="button"
-              disabled={poseBgItems.length === 0 || !person?.previewUrl || p.isGenerating || !p.canGenerate}
+              disabled={!canRun || p.isGenerating || !p.canGenerate}
               onClick={() => p.handleGenerate?.()}
               className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#B98A3E] text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-[#A6792F] disabled:cursor-not-allowed disabled:opacity-60"
             >

@@ -3501,79 +3501,33 @@ export function FreeformGenTool({ p }: Props) {
                 松开即可上传参考图
               </div>
             )}
+            {/* 参考图行：整宽铺开，收起按钮在右上 */}
             <div className="flex items-start justify-between gap-2">
               {!composerCollapsed && (
-                <div className="flex min-w-0 flex-1 items-start gap-4">
-                  <div className="shrink-0">
-                    <MultiImageUploader
-                      label=""
-                      items={items}
-                      maxCount={maxImages}
-                      composer
-                      tone="cool"
-                      badgeStartIndex={1}
-                      onChange={handleItemsChange}
-                      onUpload={onUpload}
-                      onClearAll={handleClearAll}
-                    />
-                    {items.length > 1 && (
-                      <p className="mt-1 max-w-[132px] text-[9px] leading-tight text-muted-foreground/70">
-                        拖动缩略图可调顺序
-                      </p>
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1 rounded-[16px] bg-[#F7F8FA] px-3 pb-2 pt-2.5">
-                    <PromptMentionInput
-                      value={prompt}
-                      onChange={setPromptText}
-                      items={items}
-                      mentionIds={promptMentionIds}
-                      onMentionIdsChange={updatePromptMentionIds}
-                      disabled={false}
-                      registerClear={registerPromptClear}
-                      registerUndo={registerPromptUndo}
-                      onCanUndoChange={setCanUndoPrompt}
-                      placeholder="上传参考图片、输入文字或 @ 主体，描述你的图片创作要求。"
-                      className="min-h-[78px] rounded-none border-0 bg-transparent px-0 py-0 shadow-none focus:border-0 focus-visible:shadow-none"
-                    />
-                    <div className="mt-0.5 flex items-center justify-end gap-3">
-                      <button
-                        type="button"
-                        disabled={!canUndoPrompt}
-                        onClick={() => undoPromptRef.current?.()}
-                        title="撤回上一步修改（Ctrl/Cmd+Z）"
-                        className="flex items-center gap-1 text-[11px] text-[#9AA2B1] hover:text-[#3B76E8] disabled:pointer-events-none disabled:opacity-40"
-                      >
-                        <Undo2 className="h-3 w-3" /> 撤回
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!String(prompt || "").trim()}
-                        onClick={() => void handleCopyPrompt()}
-                        title="复制提示词（保留 @图片1、@图片2 引用）"
-                        className="flex items-center gap-1 text-[11px] text-[#9AA2B1] hover:text-[#3B76E8] disabled:pointer-events-none disabled:opacity-40"
-                      >
-                        {promptCopied ? <Check className="h-3 w-3 text-[#3B76E8]" /> : <Copy className="h-3 w-3" />}
-                        {promptCopied ? "已复制" : "复制"}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!String(prompt || "").trim()}
-                        onClick={() => clearPromptRef.current?.()}
-                        title="清空提示词"
-                        className="flex items-center gap-1 text-[11px] text-[#9AA2B1] hover:text-[#E5533D] disabled:pointer-events-none disabled:opacity-40"
-                      >
-                        <Trash2 className="h-3 w-3" /> 清空
-                      </button>
-                    </div>
-                  </div>
+                <div className="min-w-0 flex-1">
+                  <MultiImageUploader
+                    label=""
+                    items={items}
+                    maxCount={maxImages}
+                    composer
+                    tone="cool"
+                    badgeStartIndex={1}
+                    onChange={handleItemsChange}
+                    onUpload={onUpload}
+                    onClearAll={handleClearAll}
+                  />
+                  {items.length > 1 && (
+                    <p className="mt-1 text-[9px] leading-tight text-muted-foreground/70">
+                      拖动缩略图可调顺序
+                    </p>
+                  )}
                 </div>
               )}
               {composerCollapsed && (
                 <button
                   type="button"
                   onClick={() => setComposerCollapsed(false)}
-                  className="flex-1 text-left text-[12px] text-muted-foreground"
+                  className="min-w-0 flex-1 truncate text-left text-[12px] text-muted-foreground"
                 >
                   {prompt || "上传参考图片、输入文字或 @ 主体，描述你的图片创作要求。"}
                 </button>
@@ -3587,6 +3541,55 @@ export function FreeformGenTool({ p }: Props) {
                 {composerCollapsed ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
               </button>
             </div>
+
+            {/* 提示词：独占整宽，不被参考图挤窄 */}
+            {!composerCollapsed && (
+              <div className="mt-2 rounded-[16px] bg-[#F7F8FA] px-3 pb-2 pt-2.5">
+                <PromptMentionInput
+                  value={prompt}
+                  onChange={setPromptText}
+                  items={items}
+                  mentionIds={promptMentionIds}
+                  onMentionIdsChange={updatePromptMentionIds}
+                  disabled={false}
+                  registerClear={registerPromptClear}
+                  registerUndo={registerPromptUndo}
+                  onCanUndoChange={setCanUndoPrompt}
+                  placeholder="上传参考图片、输入文字或 @ 主体，描述你的图片创作要求。"
+                  className="min-h-[86px] rounded-none border-0 bg-transparent px-0 py-0 shadow-none focus:border-0 focus-visible:shadow-none"
+                />
+                <div className="mt-0.5 flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    disabled={!canUndoPrompt}
+                    onClick={() => undoPromptRef.current?.()}
+                    title="撤回上一步修改（Ctrl/Cmd+Z）"
+                    className="flex items-center gap-1 text-[11px] text-[#9AA2B1] hover:text-[#3B76E8] disabled:pointer-events-none disabled:opacity-40"
+                  >
+                    <Undo2 className="h-3 w-3" /> 撤回
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!String(prompt || "").trim()}
+                    onClick={() => void handleCopyPrompt()}
+                    title="复制提示词（保留 @图片1、@图片2 引用）"
+                    className="flex items-center gap-1 text-[11px] text-[#9AA2B1] hover:text-[#3B76E8] disabled:pointer-events-none disabled:opacity-40"
+                  >
+                    {promptCopied ? <Check className="h-3 w-3 text-[#3B76E8]" /> : <Copy className="h-3 w-3" />}
+                    {promptCopied ? "已复制" : "复制"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!String(prompt || "").trim()}
+                    onClick={() => clearPromptRef.current?.()}
+                    title="清空提示词"
+                    className="flex items-center gap-1 text-[11px] text-[#9AA2B1] hover:text-[#E5533D] disabled:pointer-events-none disabled:opacity-40"
+                  >
+                    <Trash2 className="h-3 w-3" /> 清空
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* 底部一排下拉 + 右下圆形发送 */}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">

@@ -129,8 +129,8 @@ export function useImageLimitGate() {
             图片超出接口限制
           </DialogTitle>
           <DialogDescription className="text-sm leading-relaxed text-muted-foreground">
-            模型要求参考图：长边不超过 8192 像素、总像素不超过 4000 万、单张不超过约 20MB。
-            下面这些图超了，点「自动压缩」即可，会尽量保清晰度。
+            模型要求参考图：长边不超过 8192 像素、总像素不超过 3600 万、单张不超过约 20MB。
+            下面这些图超了，点「自动压缩」即可——会等比缩到上限内最大的分辨率，再按需压体积，尽量保清晰。
           </DialogDescription>
         </DialogHeader>
 

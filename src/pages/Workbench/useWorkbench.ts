@@ -5022,7 +5022,7 @@ export function useWorkbench() {
             if (!file) continue
             setRunStatus(`上传${f.label}…`)
             try {
-              // 超大分辨率（长边>8192 / 总像素>4000万）先收敛，避免上游直接拒图
+              // 超大分辨率（长边>8192 / 总像素>3600万）先收敛到上限内最大分辨率，避免上游直接拒图
               const prepared = await ensureImageWithinApiLimits(file, {
                 nameHint: file.name || `${f.key}.jpg`,
               })
@@ -5988,7 +5988,7 @@ export function useWorkbench() {
             let file = fieldFiles[key]
             if (extra && extra.key === key) file = extra.file
             if (!file) continue
-            // 超大分辨率先收敛到接口上限（长边≤8192、总像素≤4000万），尽量保清晰
+            // 超大分辨率先收敛到接口上限（长边≤8192、总像素≤3600万），尽量保清晰
             try {
               const prepared = await ensureImageWithinApiLimits(file, {
                 nameHint: (file as File).name || `${key}.jpg`,

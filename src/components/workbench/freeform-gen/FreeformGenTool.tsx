@@ -625,7 +625,7 @@ async function uploadWithRetry(
 ): Promise<string> {
   return enqueueUpload(async () => {
     let lastErr: unknown
-    // 第 1 次：仅把超限分辨率收敛到接口上限（长边 8192 / 总像素 4000 万），尽量保清晰
+    // 第 1 次：仅把超限分辨率收敛到接口上限（长边 8192 / 总像素 3600 万），尽量保清晰
     // 后续网关失败才逐步压边长
     for (let i = 0; i < tries; i++) {
       try {
@@ -2492,7 +2492,7 @@ export function FreeformGenTool({ p }: Props) {
       const imageUrls: string[] = []
       setPreviewStatus("上传参考图…")
       // 有本地原图时一律走「限像素后上传」：
-      // 上游限制长边≤8192、总像素≤4000万；旧预上传可能是超大分辨率直传，复用会在生成阶段被拒
+      // 上游限制长边≤8192、总像素≤3600万；旧预上传可能是超大分辨率直传，复用会在生成阶段被拒
       for (let idx = 0; idx < runItems.length; idx++) {
         const it = runItems[idx]
         const hasLocalFile = Boolean(it.file && it.file.size >= 32)

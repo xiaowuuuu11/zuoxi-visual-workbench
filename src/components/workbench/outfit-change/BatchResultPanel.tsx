@@ -132,13 +132,15 @@ function HistoryCard({ item, p, onRestore, highlighted, running, toolLabel, elap
         <span className="text-[12px] font-medium text-foreground/60">批次 ID {batchId}</span>
       </div>
 
-      {/* 成片：一单多张时按网格铺开 —— 之前只显示第一张，用户会以为只出了一张 */}
+      {/* 成片：多张时一行固定四张横排（撑满卡片宽度）；单张保持原尺寸，
+          之前只渲染第一张，用户会以为一单只出了一张 */}
       {images.length > 0 ? (
         <div
-          className={cn(
-            "grid gap-1.5",
-            images.length === 1 ? "w-full max-w-[300px] grid-cols-1" : "w-full max-w-[460px] grid-cols-2",
-          )}
+          className={
+            images.length > 1
+              ? "grid w-full grid-cols-4 gap-2"
+              : "grid w-full max-w-[300px] grid-cols-1 gap-2"
+          }
         >
           {images.map((src, i) => (
             <div

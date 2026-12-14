@@ -364,7 +364,7 @@ export function AssetView({ defaultCategory = "all", favOnly: initFav = false }:
         )}
       </div>
 
-      {loading ? (
+{loading ? (
         <div className="p-12 text-center text-sm text-muted-foreground">加载中…</div>
       ) : filtered.length === 0 ? (
         <div className="flex min-h-[320px] flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card/40 p-10 text-center">
@@ -788,6 +788,8 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
   const [videoPage, setVideoPage] = useState(1)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [batchMode, setBatchMode] = useState(false)
+  /** 点开某条历史后进入三栏详情；null 时保持原来的卡片列表 */
+  const [activeGroupKey, setActiveGroupKey] = useState<string | null>(null)
   const [keyword, setKeyword] = useState("")
   const [pageSize, setPageSize] = useState(10)
   const [jumpDraft, setJumpDraft] = useState("")
@@ -890,6 +892,7 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
     setImagePage(1)
     setVideoPage(1)
     setSelected(new Set())
+    setActiveGroupKey(null)
   }, [filterTool, dateFilter, keyword, pageSize])
 
   useEffect(() => {
@@ -901,6 +904,7 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
   }, [videoPage, videoPageCount])
 
   const allSelected = groups.length > 0 && groups.every((g) => selected.has(g.key))
+  const activeGroup = activeGroupKey ? (groups.find((g) => g.key === activeGroupKey) || null) : null
 
   const openLB = (assets: AssetRecord[], startId?: string) => {
     const imgs = assets.map((a) => urls[a.id]).filter(Boolean)
@@ -986,6 +990,105 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
   const pickFilter = (key: string) => {
     setFilterTool(key)
     setSelected(new Set())
+  }
+
+  /** 三栏详情右栏的信息行 */
+  const historyInfoRows = (group: HistoryJobGroup) => {
+    const it = group.cover
+    const scalars = { ...(it.scalars || {}), ...(it.paramsSnapshot?.scalars || {}) }
+    const jobShort = String(group.jobId || it.id).replace(/[^0-9a-zA-Z]/g, "").slice(-8) || it.id.slice(0, 8)
+    return [
+      { label: "创作模块", value: TOOL_LABEL[group.toolKey] || group.toolKey || "未知功能" },
+      { label: "任务 ID", value: jobShort },
+      { label: "备注名", value: (it.name || "").trim() || "未命名" },
+      { label: "分辨率", value: pickScalar(scalars, ["outfitResolution", "faceResolution", "resolution", "imageResolution", "upscaleResolution"]) },
+      { label: "模型", value: pickScalar(scalars, ["modelFamily", "model", "modelSlug", "outfitModel", "faceModel", "aiModel"]) },
+      { label: "比例", value: pickScalar(scalars, ["outfitAspectRatio", "faceAspectRatio", "aspectRatio", "imageAspectRatio"]) },
+      { label: "张数", value: `${group.assets.length} 张` },
+      { label: "创建时间", value: formatHistoryTime(group.createdAt) },
+      { label: "账户", value: accountName },
+    ]
+  }
+
+  /** 三栏详情右栏的操作区 */
+  const historyActions = (group: HistoryJobGroup) => {
+    const it = group.cover
+    return (
+      <div className="grid grid-cols-2 gap-2">
+        {onReuseParams && (
+          <button
+            type="button"
+            onClick={() => onReuseParams(it)}
+            className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-2 text-[11px] text-foreground/75 transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" /> 复用参数
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            void (async () => {
+              try {
+                const { downloadImage } = await import("@/lib/download")
+                for (const a of group.assets) {
+                  const u = urls[a.id]
+                  if (!u) continue
+                  await downloadImage(u, `generated-${a.id.slice(0, 10)}.png`)
+                  recordDownload(a.id || u)
+                }
+              } catch { /* 单张失败跳过 */ }
+            })()
+          }}
+          className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-2 text-[11px] text-foreground/75 transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
+        >
+          <Download className="h-3.5 w-3.5" /> 下载成片
+        </button>
+        {onSwitchTool && urls[it.id] && (
+          <button
+            type="button"
+            onClick={() => {
+              void (async () => {
+                try {
+                  const resp = await fetch(urls[it.id])
+                  const blob = await resp.blob()
+                  const file = new File([blob], `generated-${it.id.slice(0, 8)}.png`, { type: blob.type || "image/png" })
+                  const onlyUpscale = { mode: "upscale-only", personKey: "generic", redrawStrength: "0.34" }
+                  ;(window as any).__faceupscale_import_file = file
+                  ;(window as any).__faceupscale_import_files = [file]
+                  ;(window as any).__faceupscale_pending_file = file
+                  ;(window as any).__faceupscale_pending_files = [file]
+                  ;(window as any).__faceupscale_import_replace = true
+                  ;(window as any).__faceupscale_import_scalars = onlyUpscale
+                  ;(window as any).__faceupscale_import_ts = Date.now()
+                  try {
+                    sessionStorage.setItem("faceupscale_import", "1")
+                    sessionStorage.setItem("faceupscale_import_count", "1")
+                    sessionStorage.setItem("faceupscale_import_scalars", JSON.stringify(onlyUpscale))
+                  } catch { /* ignore */ }
+                  window.dispatchEvent(new Event("faceupscale_import_request"))
+                  onSwitchTool("face-upscale")
+                } catch { onSwitchTool("face-upscale") }
+              })()
+            }}
+            className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-2 text-[11px] text-foreground/75 transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
+          >
+            <Images className="h-3.5 w-3.5" /> 高清放大
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={async () => {
+            if (!confirm("确认删除该历史记录？")) return
+            await deleteAssets(group.assets.map((a) => a.id))
+            setActiveGroupKey(null)
+            refresh()
+          }}
+          className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-destructive/30 bg-white px-2 text-[11px] text-destructive transition-colors hover:bg-destructive/5"
+        >
+          <Trash2 className="h-3.5 w-3.5" /> 删除
+        </button>
+      </div>
+    )
   }
 
   const commitJump = () => {
@@ -1116,7 +1219,7 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
         )}
       </div>
 
-      {filteredVideoHistory.length > 0 && (
+      {!activeGroup && filteredVideoHistory.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <div className="text-sm font-semibold">视频任务</div>
@@ -1144,7 +1247,51 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
         </div>
       )}
 
-      {loading ? (
+      {activeGroup ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-[13px]">
+              <button
+                type="button"
+                onClick={() => setActiveGroupKey(null)}
+                className="inline-flex items-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-2 py-1 text-[12px] text-foreground/75 transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" /> 返回列表
+              </button>
+              <span className="text-muted-foreground/50">·</span>
+              <span className="font-semibold text-foreground">历史记录详情</span>
+              <span className="text-muted-foreground">
+                {TOOL_LABEL[activeGroup.toolKey] || activeGroup.toolKey || "未知功能"}
+              </span>
+            </div>
+            <span className="text-[11px] tabular-nums text-muted-foreground">
+              {formatHistoryTime(activeGroup.createdAt)}
+            </span>
+          </div>
+          <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px]">
+            <HistoryImagePane
+              title="输入图"
+              assets={inputByJob.get(activeGroup.key) || []}
+              urls={urls}
+              onOpen={(id) => openLB(inputByJob.get(activeGroup.key) || [], id)}
+            />
+            <HistoryImagePane
+              title="生成结果"
+              assets={activeGroup.assets}
+              urls={urls}
+              onOpen={(id) => openLB(activeGroup.assets, id)}
+            />
+            <div className="min-w-0 lg:col-span-2 xl:col-span-1">
+              <HistoryInfoPane
+                title="信息"
+                rows={historyInfoRows(activeGroup)}
+                prompt={String(activeGroup.cover.prompt || activeGroup.cover.paramsSnapshot?.prompt || "")}
+                actions={historyActions(activeGroup)}
+              />
+            </div>
+          </div>
+        </div>
+      ) : loading ? (
         <div className="p-12 text-center text-sm text-muted-foreground">加载中…</div>
       ) : items.length === 0 ? (
         <div className="flex min-h-[320px] flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card/40 p-10 text-center">
@@ -1160,42 +1307,32 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
         </div>
       ) : (
         <>
-          <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {pagedGroups.map((group) => {
               const it = group.cover
-              const scalars = { ...(it.scalars || {}), ...(it.paramsSnapshot?.scalars || {}) }
+              const url = urls[it.id]
+              const isSel = selected.has(group.key)
               const toolName = TOOL_LABEL[group.toolKey] || group.toolKey || "未知功能"
               const count = group.assets.length
               const jobShort = String(group.jobId || it.id).replace(/[^0-9a-zA-Z]/g, "").slice(-8) || it.id.slice(0, 8)
               const remark = (it.name || "").trim() || "未命名"
               const timeText = formatHistoryTime(group.createdAt)
-              const prompt = String(it.prompt || it.paramsSnapshot?.prompt || "")
-              const inputList = inputByJob.get(group.key) || []
-              const isSel = selected.has(group.key)
-              const infoRows = [
-                { label: "创作模块", value: toolName },
-                { label: "任务 ID", value: jobShort },
-                { label: "备注名", value: remark },
-                { label: "分辨率", value: pickScalar(scalars, ["outfitResolution", "faceResolution", "resolution", "imageResolution", "upscaleResolution"]) },
-                { label: "模型", value: pickScalar(scalars, ["modelFamily", "model", "modelSlug", "outfitModel", "faceModel", "aiModel"]) },
-                { label: "比例", value: pickScalar(scalars, ["outfitAspectRatio", "faceAspectRatio", "aspectRatio", "imageAspectRatio"]) },
-                { label: "张数", value: `${count} 张` },
-                { label: "创建时间", value: timeText },
-                { label: "账户", value: accountName },
-              ]
               return (
                 <div
                   key={group.key}
                   className={cn(
-                    "relative grid gap-3 rounded-2xl border bg-card p-3 transition-all",
+                    "group relative overflow-hidden rounded-xl border bg-card transition-all",
                     batchMode && "cursor-pointer",
+                    !batchMode && "cursor-pointer",
                     isSel
-                      ? "border-primary ring-[3px] ring-primary/40"
+                      ? "border-primary ring-[3px] ring-primary/40 shadow-[0_0_0_1px_hsl(var(--primary))]"
                       : "border-border hover:border-primary/40",
-                    "lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px]",
                   )}
                   onClick={() => {
-                    if (!batchMode) return
+                    if (!batchMode) {
+                      setActiveGroupKey(group.key)
+                      return
+                    }
                     setSelected((prev) => {
                       const next = new Set(prev)
                       if (next.has(group.key)) next.delete(group.key)
@@ -1211,106 +1348,113 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
                         isSel ? "text-primary" : "text-muted-foreground",
                       )}
                     >
-                      {isSel ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}
+                      {isSel
+                        ? <CheckSquare className="h-4 w-4" />
+                        : <Square className="h-4 w-4" />}
                     </div>
                   )}
 
-                  <HistoryImagePane
-                    title="输入图"
-                    assets={inputList}
-                    urls={urls}
-                    onOpen={(id) => openLB(inputList, id)}
-                  />
-                  <HistoryImagePane
-                    title="生成结果"
-                    assets={group.assets}
-                    urls={urls}
-                    onOpen={(id) => openLB(group.assets, id)}
-                  />
-                  <div className="min-w-0 lg:col-span-2 xl:col-span-1">
-                  <HistoryInfoPane
-                    title="信息"
-                    rows={infoRows}
-                    prompt={prompt}
-                    actions={
-                      <div className="grid grid-cols-2 gap-2">
-                        {onReuseParams && (
-                          <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); onReuseParams(it) }}
-                            className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-2 text-[11px] text-foreground/75 transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
-                          >
-                            <RotateCcw className="h-3.5 w-3.5" /> 复用参数
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            void (async () => {
-                              try {
-                                const { downloadImage } = await import("@/lib/download")
-                                for (const a of group.assets) {
-                                  const u = urls[a.id]
-                                  if (!u) continue
-                                  await downloadImage(u, `generated-${a.id.slice(0, 10)}.png`)
-                                  recordDownload(a.id || u)
-                                }
-                              } catch { /* 单张失败跳过 */ }
-                            })()
-                          }}
-                          className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-2 text-[11px] text-foreground/75 transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
-                        >
-                          <Download className="h-3.5 w-3.5" /> 下载成片
+                  <div className={cn("relative aspect-[3/4] w-full overflow-hidden bg-muted/30", isSel && batchMode && "brightness-[0.96]")}>
+                    {url && (
+                      <img
+                        src={url}
+                        alt=""
+                        className={cn("h-full w-full object-cover", !batchMode && "cursor-pointer")}
+                        onClick={(e) => { if (!batchMode) { e.stopPropagation(); setActiveGroupKey(group.key) } }}
+                      />
+                    )}
+                    <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded bg-foreground/65 px-1.5 py-0.5 text-[10px] font-medium leading-none text-background backdrop-blur-sm">
+                      共{count}张
+                    </span>
+                    {!batchMode && (
+                    <div className="absolute right-1.5 top-1.5 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                      {onReuseParams && (
+                        <button type="button" title="复用参数"
+                          onClick={(e) => { e.stopPropagation(); onReuseParams(it) }}
+                          className="flex h-6 w-6 items-center justify-center rounded-md bg-foreground/60 text-background backdrop-blur-sm transition-colors hover:bg-foreground/80">
+                          <RotateCcw className="h-3.5 w-3.5" />
                         </button>
-                        {onSwitchTool && urls[it.id] && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              void (async () => {
-                                try {
-                                  const resp = await fetch(urls[it.id])
-                                  const blob = await resp.blob()
-                                  const file = new File([blob], `generated-${it.id.slice(0, 8)}.png`, { type: blob.type || "image/png" })
-                                  const onlyUpscale = { mode: "upscale-only", personKey: "generic", redrawStrength: "0.34" }
-                                  ;(window as any).__faceupscale_import_file = file
-                                  ;(window as any).__faceupscale_import_files = [file]
-                                  ;(window as any).__faceupscale_pending_file = file
-                                  ;(window as any).__faceupscale_pending_files = [file]
-                                  ;(window as any).__faceupscale_import_replace = true
-                                  ;(window as any).__faceupscale_import_scalars = onlyUpscale
-                                  ;(window as any).__faceupscale_import_ts = Date.now()
-                                  try {
-                                    sessionStorage.setItem("faceupscale_import", "1")
-                                    sessionStorage.setItem("faceupscale_import_count", "1")
-                                    sessionStorage.setItem("faceupscale_import_scalars", JSON.stringify(onlyUpscale))
-                                  } catch { /* ignore */ }
-                                  window.dispatchEvent(new Event("faceupscale_import_request"))
-                                  onSwitchTool("face-upscale")
-                                } catch { onSwitchTool("face-upscale") }
-                              })()
-                            }}
-                            className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-2 text-[11px] text-foreground/75 transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
-                          >
-                            <Images className="h-3.5 w-3.5" /> 高清放大
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={async (e) => {
-                            e.stopPropagation()
-                            if (!confirm("确认删除该历史记录？")) return
-                            await deleteAssets(group.assets.map((a) => a.id))
-                            refresh()
-                          }}
-                          className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-destructive/30 bg-white px-2 text-[11px] text-destructive transition-colors hover:bg-destructive/5"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" /> 删除
+                      )}
+                      {onSwitchTool && url && (
+                        <button type="button" onClick={async () => {
+                          try {
+                            const resp = await fetch(url)
+                            const blob = await resp.blob()
+                            const file = new File([blob], `generated-${it.id.slice(0, 8)}.png`, { type: blob.type || "image/png" })
+                            const onlyUpscale = {
+                              mode: "upscale-only",
+                              personKey: "generic",
+                              redrawStrength: "0.34",
+                            }
+                            ;(window as any).__faceupscale_import_file = file
+                            ;(window as any).__faceupscale_import_files = [file]
+                            ;(window as any).__faceupscale_pending_file = file
+                            ;(window as any).__faceupscale_pending_files = [file]
+                            ;(window as any).__faceupscale_import_replace = true
+                            ;(window as any).__faceupscale_import_scalars = onlyUpscale
+                            ;(window as any).__faceupscale_import_ts = Date.now()
+                            try {
+                              sessionStorage.setItem("faceupscale_import", "1")
+                              sessionStorage.setItem("faceupscale_import_count", "1")
+                              sessionStorage.setItem("faceupscale_import_scalars", JSON.stringify(onlyUpscale))
+                            } catch { /* ignore */ }
+                            window.dispatchEvent(new Event("faceupscale_import_request"))
+                            onSwitchTool("face-upscale")
+                          } catch { onSwitchTool("face-upscale") }
+                        }} title="高清放大"
+                          className="flex h-6 w-6 items-center justify-center rounded-md bg-foreground/60 text-background backdrop-blur-sm transition-colors hover:bg-foreground/80">
+                          <Images className="h-3.5 w-3.5" />
                         </button>
-                      </div>
-                    }
-                  />
+                      )}
+                      {url && (
+                        <button type="button" onClick={() => {
+                          void (async () => {
+                            try {
+                              const { downloadImage } = await import("@/lib/download")
+                              for (const a of group.assets) {
+                                const u = urls[a.id]
+                                if (!u) continue
+                                await downloadImage(u, `generated-${a.id.slice(0, 10)}.png`)
+                                recordDownload(a.id || u)
+                              }
+                            } catch {
+                              /* 失败不计下载 */
+                            }
+                          })()
+                        }} title="下载"
+                          className="flex h-6 w-6 items-center justify-center rounded-md bg-foreground/60 text-background backdrop-blur-sm transition-colors hover:bg-foreground/80">
+                          <Download className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      <button type="button" onClick={async () => {
+                        if (!confirm("确认删除该历史记录？")) return
+                        await deleteAssets(group.assets.map((a) => a.id))
+                        refresh()
+                      }} title="删除"
+                        className="flex h-6 w-6 items-center justify-center rounded-md bg-foreground/60 text-background backdrop-blur-sm transition-colors hover:bg-destructive">
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-[3px] border-t border-border/60 px-2.5 py-2 text-[11px] leading-[16px] text-muted-foreground">
+                    <div className="truncate">
+                      <span className="text-muted-foreground/80">功能：</span>
+                      <span className="text-foreground/85">{toolName}（{jobShort}）</span>
+                    </div>
+                    <div className="truncate">
+                      <span className="text-muted-foreground/80">备注名：</span>
+                      <span className="text-foreground/85">{remark}</span>
+                    </div>
+                    <div className="truncate">
+                      <span className="text-muted-foreground/80">时间：</span>
+                      <span className="tabular-nums text-foreground/85">{timeText}</span>
+                    </div>
+                    <div className="truncate">
+                      <span className="text-muted-foreground/80">账户：</span>
+                      <span className="text-foreground/85">{accountName}</span>
+                    </div>
                   </div>
                 </div>
               )

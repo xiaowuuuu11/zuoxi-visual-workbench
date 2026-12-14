@@ -20,6 +20,7 @@ import {
   MODEL_SET_BG_MODES,
   MODEL_SET_COUNT_OPTIONS,
   MODEL_SET_MAX_GARMENTS,
+  buildModelSetPrompt,
   calcModelSetPlan,
 } from "@/config/modelSet"
 import { cn } from "@/lib/utils"
@@ -140,7 +141,7 @@ export function ModelSetTool({ p }: Props) {
                   label=""
                   items={garmentItems}
                   maxCount={MODEL_SET_MAX_GARMENTS}
-                  badgeConstant={1}
+                  badgeConstant={2}
                   hint="请上传同一套服装的多张图（正面 / 背面 / 细节）。"
                   onChange={(items) => setMultiSlotItems("garmentImages", items)}
                   onUpload={(files) => void addMultiSlotFiles("garmentImages", files)}
@@ -158,12 +159,15 @@ export function ModelSetTool({ p }: Props) {
                   <DropUploadBox
                     label="模特图"
                     compact
-                    badge={2}
+                    badge={1}
                     value={modelSlot?.previewUrl ?? null}
                     onChange={(f) => handleSlotChange("modelImage", f)}
                     onPickLibrary={() => setPicker({ open: true, target: "model" })}
                   />
                 </div>
+                <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
+                  构图、姿势、背景以这张图为准
+                </p>
               </div>
             </div>
 
@@ -226,7 +230,7 @@ export function ModelSetTool({ p }: Props) {
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="text-[13px] font-semibold text-foreground">选择生成图角度</div>
                 <span className="text-[10px] leading-snug text-muted-foreground">
-                  生成图角度需与上传模特图的角度一致
+                  以模特图机位为准，别的角度请换对应机位图
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-1.5">
@@ -257,6 +261,19 @@ export function ModelSetTool({ p }: Props) {
                 })}
               </div>
             </div>
+
+            {/* 提示词透明化：把「到底给模型发了什么」直接摊给用户看 */}
+            <details className="rounded-xl border border-[#EEEDE6] bg-[#F7F6F1] px-2.5 py-2">
+              <summary className="cursor-pointer select-none text-[12px] font-medium text-foreground/70">
+                查看本次提示词（以正面为例）
+              </summary>
+              <pre className="mt-2 max-h-44 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-[#E7E6DF] bg-white p-2 text-[10px] leading-[1.6] text-foreground/75">
+{buildModelSetPrompt(scalars, MODEL_SET_ANGLES[0], hasSetRef)}
+              </pre>
+              <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
+                图序固定：@图1 模特图（底图，锁定构图/姿势）→ @图2 服装 → @图3 套图参考（若上传）。
+              </p>
+            </details>
           </div>
 
           {/* 底部生成栏 */}
@@ -280,7 +297,10 @@ export function ModelSetTool({ p }: Props) {
                   value={SEEDREAM_MODEL_DEFS.some((m) => m.id === String(scalars.msModel ?? "")) ? String(scalars.msModel) : "seedream5.5"}
                   onValueChange={(v) => setScalar("msModel", v)}
                 >
-                  <SelectTrigger className="h-7 w-auto rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
+                  <SelectTrigger
+                    title="套图对参考图保真要求高：优先 seedream5.5 / 5.0pro；5.0flash 出图快，但容易忽略模特图的姿势与构图"
+                    className="h-7 w-auto rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

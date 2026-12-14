@@ -88,7 +88,9 @@ export async function buildCreativeAigcPlan(req: CreativeAigcRequest): Promise<C
   const jobs: CreativeAigcJob[] = []
   if (toolKey === "model-set") {
     // 每张服装图 = 一套套图；每套按「正面 / 侧面 / 背面」分别出图，张数为 0 的角度跳过。
-    // 图片顺序即 @图N：服装(图1) → 模特(图2) → 套图参考(图3)。
+    // 图片顺序即 @图N：**模特图(图1) → 服装(图2) → 套图参考(图3)**。
+    // 模特图必须排第一：这类图生图模型默认以首图为底图编辑，模特图在前才能
+    // 锁住姿势 / 机位 / 构图 / 背景，只换衣服；服装排第一会被当成「素材」重新生成一个人。
     const garmentsItems = (multiSlots.garmentImages || []).filter((i) => i?.file || i?.previewUrl)
     if (!garmentsItems.length) throw new Error("请先上传服装图")
     const model = await fileOf(slots.modelImage, "model.png")
@@ -99,7 +101,7 @@ export async function buildCreativeAigcPlan(req: CreativeAigcRequest): Promise<C
     for (const item of garmentsItems) {
       const garment = await fileOf(item, "garment.png")
       if (!garment) continue
-      const files = [garment, model, ...(setRef ? [setRef] : [])]
+      const files = [model, garment, ...(setRef ? [setRef] : [])]
       for (const angle of MODEL_SET_ANGLES) {
         const n = plan.counts[angle.key]
         for (let i = 0; i < n; i++) {

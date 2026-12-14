@@ -434,10 +434,13 @@ export function ModelSetTool({ p }: Props) {
                 {p.errorMsg}
               </div>
             )}
-            <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
+            <p
+              className="mt-1.5 text-[10px] leading-snug text-muted-foreground"
+              title={creativePrice.error ? `实时报价未取到：${creativePrice.error}` : undefined}
+            >
               {isLocalRuntime
                 ? "模特套图只支持云端生成，请在顶部切换到「云端」"
-                : creativePrice.loading
+                : creativePrice.loading && creativePrice.totalText == null
                   ? "正在查询本次消耗…"
                   : creativePrice.totalText
                     ? creativePrice.estimated

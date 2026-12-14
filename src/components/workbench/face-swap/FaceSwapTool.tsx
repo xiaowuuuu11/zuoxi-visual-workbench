@@ -308,7 +308,7 @@ export function FaceSwapTool({ p }: Props) {
             <p className="mt-1 text-[10px] leading-snug text-muted-foreground">
               {isLocalRuntime
                 ? "本机生成走本地 ComfyUI 工作流（模型选择仅云端生效），不计费；只换背景需切换云端"
-                : creativePrice.loading
+                : creativePrice.loading && creativePrice.totalText == null
                   ? "正在查询本次消耗…"
                   : creativePrice.totalText
                     ? creativePrice.estimated

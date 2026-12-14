@@ -25,11 +25,11 @@ import {
   backfillUsageFromHistory,
   readUsageLog,
   summarizeUsage,
-  formatMoney,
   dateKeyOf,
   timeOf,
   type UsageRecord,
 } from "@/lib/usageLog"
+import { formatCredits, toCredits } from "@/lib/credits"
 
 const PAGE_SIZE = 20
 
@@ -219,7 +219,7 @@ export function UsageRecords() {
       }))
   }, [baseFiltered])
 
-  /** 图表用：日期从旧到新，柱=消耗金额，线=任务数 */
+  /** 图表用：日期从旧到新，柱=消耗积分，线=任务数 */
   const chartData = useMemo(
     () =>
       dayRows
@@ -227,7 +227,7 @@ export function UsageRecords() {
         .reverse()
         .map((d) => ({
           date: d.date.slice(5),
-          amount: d.amount,
+          amount: toCredits(d.amount),
           taskCount: d.taskCount,
         })),
     [dayRows],
@@ -258,7 +258,7 @@ export function UsageRecords() {
   }
 
   const exportCsv = () => {
-    const header = ["任务ID", "日期", "时间", "功能", "模型", "结果", "成片数", "使用账号", "消耗金额", "备注"]
+    const header = ["任务ID", "日期", "时间", "功能", "模型", "结果", "成片数", "使用账号", "消耗积分", "备注"]
     const lines = detailRows.map((r) =>
       [
         r.id,
@@ -269,7 +269,7 @@ export function UsageRecords() {
         statusLabel(r.status),
         r.count,
         account?.id || "",
-        r.amount == null ? "" : r.amount.toFixed(2),
+        r.amount == null ? "" : String(toCredits(r.amount)),
         r.note || "",
       ]
         .map(csvCell)
@@ -302,7 +302,7 @@ export function UsageRecords() {
               <div className="text-[11px] text-muted-foreground">累计总消耗</div>
               <div className="flex items-center justify-end gap-1 text-lg font-bold tabular-nums text-[#8A662E]">
                 <Coins className="h-4 w-4 text-[#D79B2E]" />
-                {formatMoney(summary.totalAmount)}
+                {formatCredits(summary.totalAmount)}
               </div>
             </div>
             <Button
@@ -415,7 +415,7 @@ export function UsageRecords() {
             <thead className="sticky top-0 z-10 bg-[#F7F6F1] text-[11px] text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 text-left font-medium">日期</th>
-                <th className="px-3 py-2 text-right font-medium">消耗金额</th>
+                <th className="px-3 py-2 text-right font-medium">消耗积分</th>
                 <th className="px-3 py-2 text-right font-medium">任务数</th>
                 <th className="px-3 py-2 text-right font-medium">成功</th>
                 <th className="px-3 py-2 text-right font-medium">失败 / 取消</th>
@@ -446,7 +446,7 @@ export function UsageRecords() {
                   <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums text-[#8A662E]">
                     <span className="inline-flex items-center justify-end gap-1">
                       <Coins className="h-3.5 w-3.5 text-[#D79B2E]" />
-                      {formatMoney(d.amount)}
+                      {formatCredits(d.amount)}
                     </span>
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums text-foreground/80">{d.taskCount}</td>
@@ -483,11 +483,11 @@ export function UsageRecords() {
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-[14px] font-semibold text-foreground">消耗趋势</h2>
-            <p className="text-[11px] text-muted-foreground">柱形为消耗金额，折线为任务数</p>
+            <p className="text-[11px] text-muted-foreground">柱形为消耗积分，折线为任务数</p>
           </div>
           <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
             <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#D79B2E]" /> 消耗金额
+              <span className="h-2.5 w-2.5 rounded-sm bg-[#D79B2E]" /> 消耗积分
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="h-0.5 w-4 bg-[#8A662E]" /> 任务数
@@ -532,7 +532,7 @@ export function UsageRecords() {
                 <Bar
                   yAxisId="amount"
                   dataKey="amount"
-                  name="消耗金额"
+                  name="消耗积分"
                   fill="#D79B2E"
                   radius={[4, 4, 0, 0]}
                   maxBarSize={22}
@@ -643,7 +643,7 @@ export function UsageRecords() {
                         <td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums text-[#8A662E]">
                           <span className="inline-flex items-center justify-end gap-1">
                             <Coins className="h-3.5 w-3.5 text-[#D79B2E]" />
-                            {formatMoney(r.amount)}
+                            {formatCredits(r.amount)}
                           </span>
                         </td>
                         <td className="px-3 py-2 text-right">
@@ -709,7 +709,7 @@ export function UsageRecords() {
       )}
 
       <p className="text-[11px] text-muted-foreground">
-        说明：优先取云端任务返回的真实扣费；取不到时按「实时单价（外部渠道为模型参考价）× 成片张数」估算，本机任务记 ¥0.00。
+        说明：优先取云端任务返回的真实扣费；取不到时按「实时单价（外部渠道为模型参考价）× 成片张数」估算，本机任务记 0 积分。消耗统一以积分展示（1 元 = 100 积分）。
       </p>
     </div>
   )

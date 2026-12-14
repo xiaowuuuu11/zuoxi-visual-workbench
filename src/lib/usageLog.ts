@@ -401,11 +401,6 @@ export function summarizeUsage(list: UsageRecord[]): UsageSummary {
   }
 }
 
-export function formatMoney(amount: number | null | undefined): string {
-  if (amount == null) return "—"
-  return `¥${amount.toFixed(2)}`
-}
-
 export function dateKeyOf(ts: number): string {
   const d = new Date(ts)
   const p = (n: number) => String(n).padStart(2, "0")

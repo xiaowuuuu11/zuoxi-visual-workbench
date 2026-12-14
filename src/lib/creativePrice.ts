@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { previewAigcPrice } from "@/lib/aigc"
 import { CREATIVE_AIGC_REGION, creativeAigcKey, creativeResolutionParams } from "@/config/creativeApi"
+import { toCredits } from "@/lib/credits"
 
 /**
  * 换衣 / 换脸的云端真实报价。
@@ -24,19 +25,17 @@ export interface CreativePriceQuery {
 }
 
 export interface CreativePrice {
-  /** 单次调用的真实单价（元） */
+  /** 单次调用的真实单价（元，内部记账用，不直接展示） */
   unitPrice: number | null
-  /** 本次预计总消耗（元） */
+  /** 本次预计总消耗（积分，整数） */
+  totalCredits: number | null
+  /** 展示文案：「33 积分 / 1 张」 */
   totalText: string | null
   loading: boolean
 }
 
-function formatMoney(n: number): string {
-  return `¥${n.toFixed(2)}`
-}
-
 export function useCreativePrice(query: CreativePriceQuery | null): CreativePrice {
-  const [state, setState] = useState<CreativePrice>({ unitPrice: null, totalText: null, loading: false })
+  const [state, setState] = useState<CreativePrice>({ unitPrice: null, totalCredits: null, totalText: null, loading: false })
   const key = query
     ? `${query.model}|${query.resolution}|${query.aspectRatio || "3:4"}|${query.imageCount}|${query.inputImageCount || 1}|${query.toolKey || ""}`
     : ""
@@ -44,11 +43,11 @@ export function useCreativePrice(query: CreativePriceQuery | null): CreativePric
   useEffect(() => {
     let alive = true
     if (!query || query.imageCount <= 0 || !query.model) {
-      setState({ unitPrice: null, totalText: null, loading: false })
+      setState({ unitPrice: null, totalCredits: null, totalText: null, loading: false })
       return
     }
     const ctrl = new AbortController()
-    setState((s) => ({ ...s, unitPrice: null, totalText: null, loading: true }))
+    setState((s) => ({ ...s, unitPrice: null, totalCredits: null, totalText: null, loading: true }))
     const timer = window.setTimeout(async () => {
       try {
         // 价格与图片内容无关，但按「输入图张数」计费，所以占位图要按真实数量重复。
@@ -70,18 +69,20 @@ export function useCreativePrice(query: CreativePriceQuery | null): CreativePric
         )
         if (!alive) return
         if (!res?.ok || typeof res.estimatedPrice !== "number" || !Number.isFinite(res.estimatedPrice)) {
-          setState({ unitPrice: null, totalText: null, loading: false })
+          setState({ unitPrice: null, totalCredits: null, totalText: null, loading: false })
           return
         }
         const unitPrice = res.estimatedPrice
+        const totalCredits = toCredits(unitPrice * query.imageCount)
         setState({
           unitPrice,
-          totalText: `${formatMoney(unitPrice * query.imageCount)} / ${query.imageCount} 张`,
+          totalCredits,
+          totalText: `${totalCredits} 积分 / ${query.imageCount} 张`,
           loading: false,
         })
       } catch {
         if (alive && !ctrl.signal.aborted) {
-          setState({ unitPrice: null, totalText: null, loading: false })
+          setState({ unitPrice: null, totalCredits: null, totalText: null, loading: false })
         }
       }
     }, 350)

@@ -153,7 +153,7 @@ export function FaceSwapTool({ p }: Props) {
       : null,
   )
   const priceLabel = isLocalRuntime ? null : creativePrice.totalText
-  // 按钮上只显示金额（¥0.33），不显示「/ 1 张」，避免按钮过长排不进一行
+  // 按钮上只显示积分（33 积分），不显示「/ 1 张」，避免按钮过长排不进一行
   const priceAmount = priceLabel ? priceLabel.split("/")[0].trim() : null
 
   // 记住当前实时报价（元/张）：任务结束时按成片张数折算本次消耗

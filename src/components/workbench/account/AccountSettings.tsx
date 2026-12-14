@@ -11,7 +11,8 @@ import {
   surnameOf,
   updateAccount,
 } from "@/lib/account"
-import { readUsageLog, summarizeUsage, formatMoney } from "@/lib/usageLog"
+import { readUsageLog, summarizeUsage } from "@/lib/usageLog"
+import { formatCredits } from "@/lib/credits"
 import {
   Dialog,
   DialogContent,
@@ -102,7 +103,7 @@ export function AccountSettings() {
             </div>
             <div className="text-right">
               <div className="text-[10px] text-muted-foreground">累计消耗</div>
-              <div className="text-[15px] font-semibold tabular-nums text-foreground">{formatMoney(summary.totalAmount)}</div>
+              <div className="text-[15px] font-semibold tabular-nums text-foreground">{formatCredits(summary.totalAmount)}</div>
             </div>
             <div className="flex items-center gap-2">
               <button

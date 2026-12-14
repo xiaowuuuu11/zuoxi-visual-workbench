@@ -65,6 +65,7 @@ import {
 } from "@/lib/imageCompress"
 import { useImageLimitGate } from "@/components/workbench/common/ImageCompressDialog"
 import { rememberToolQuote } from "@/lib/usageLog"
+import { toCredits } from "@/lib/credits"
 import { cn } from "@/lib/utils"
 import type { WorkbenchProps, LocalHistoryItem } from "@/pages/Workbench/useWorkbench"
 
@@ -449,20 +450,20 @@ function prettyModelLabel(id: string): string {
 /** 自定义渠道粗略参考价（仅展示，实际以平台账单为准） */
 function estimateExternalUnitPrice(modelId: string): string {
   const m = String(modelId || "").toLowerCase()
-  if (m.includes("gpt-image") || m.includes("gpt_image")) return "约 ¥0.20/张 · 按渠道账单"
-  if (m.includes("seedream") || m.includes("doubao")) return "约 ¥0.15/张 · 按渠道账单"
-  if (m.includes("nano") || m.includes("banana") || m.includes("gemini")) return "约 ¥0.12/张 · 按渠道账单"
-  if (m.includes("wan") || m.includes("wanx")) return "约 ¥0.10/张 · 按渠道账单"
-  if (m.includes("mj") || m.includes("niji") || m.includes("midjourney")) return "约 ¥0.30/张 · 按渠道账单"
+  if (m.includes("gpt-image") || m.includes("gpt_image")) return "约 20 积分/张 · 按渠道账单"
+  if (m.includes("seedream") || m.includes("doubao")) return "约 15 积分/张 · 按渠道账单"
+  if (m.includes("nano") || m.includes("banana") || m.includes("gemini")) return "约 12 积分/张 · 按渠道账单"
+  if (m.includes("wan") || m.includes("wanx")) return "约 10 积分/张 · 按渠道账单"
+  if (m.includes("mj") || m.includes("niji") || m.includes("midjourney")) return "约 30 积分/张 · 按渠道账单"
   return "按渠道实际扣费"
 }
 
-/** 从「约 ¥0.15/张 · 按渠道账单」里取数值，供消耗记录按张数估算 */
+/** 从「约 15 积分/张 · 按渠道账单」里取积分值，供消耗记录按张数估算 */
 function parseUnitPriceText(text: string): number | null {
   const matched = text.replace(/,/g, "").match(/\d+(?:\.\d+)?/)
   if (!matched) return null
   const n = Number(matched[0])
-  return Number.isFinite(n) ? n : null
+  return Number.isFinite(n) ? n / 100 : null
 }
 
 /** 渠道已固定为内置 RunningHub，旧的自定义渠道选择逻辑不再使用 */
@@ -971,15 +972,15 @@ function formatUnitPrice(prev: {
   currency?: string
 }): string {
   if (!prev.ok) return ""
-  const cur = (prev.currency || "CNY").toUpperCase()
-  const symbol = cur === "CNY" || cur === "RMB" ? "¥" : `${cur} `
+  // 统一按积分展示：接口给的是金额（元），1 元 = 100 积分，不再显示 ¥
   if (typeof prev.estimatedPrice === "number" && Number.isFinite(prev.estimatedPrice)) {
-    return `${symbol}${prev.estimatedPrice.toFixed(2)} / 张`
+    return `${toCredits(prev.estimatedPrice)} 积分 / 张`
   }
   if (prev.priceText) {
     let t = prev.priceText.trim()
     // 部分接口文案带 {price} 占位，没有数字时不算有效单价
     if (!t || t.includes("{price}")) return ""
+    t = t.replace(/[¥￥]\s*/g, "")
     if (/\/\s*张/.test(t)) return t
     return `${t} / 张`
   }
@@ -2978,7 +2979,7 @@ export function FreeformGenTool({ p }: Props) {
 
   const handleGenerate = () => {
     const price = unitPriceValue !== null
-      ? `本次预计 ¥${(unitPriceValue * countNum).toFixed(2)}（${countNum} 张）`
+      ? `本次预计 ${toCredits(unitPriceValue * countNum)} 积分（${countNum} 张）`
       : (unitPriceText || "按实际用量扣费")
     cost.runWithCostConfirm(() => {
       // 云端并发：每次直接开跑，不进本地串行队列
@@ -3389,7 +3390,7 @@ export function FreeformGenTool({ p }: Props) {
   const generatePrice = isExternalChannel
     ? ""
     : unitPriceValue !== null
-      ? `¥${(unitPriceValue * countNum).toFixed(2)}`
+      ? `${toCredits(unitPriceValue * countNum)} 积分`
       : ""
   const generateTitle = generatePrice
     ? `开始生成 · 预计 ${generatePrice}（${countNum} 张）`

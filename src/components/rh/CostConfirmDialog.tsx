@@ -40,7 +40,7 @@ export function CostConfirmDialog({
           <h2 className="text-base font-semibold">{title}</h2>
         </div>
         <p className="mb-4 text-sm text-muted-foreground">
-          将调用 RunningHub AI，可能消耗 RH 币或钱包余额。
+          将调用 RunningHub AI，按实际用量扣减积分。
           {costConfirmPriceText ? ` ${costConfirmPriceText}。` : ""}
         </p>
         <label className="mb-4 flex items-center gap-2 text-sm text-foreground">

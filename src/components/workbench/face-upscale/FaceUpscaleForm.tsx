@@ -1,58 +1,27 @@
-import { ScanFace, Sparkles, User } from "lucide-react"
-import { Label } from "@/components/ui/label"
+import { useState } from "react"
+import { Info } from "lucide-react"
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select"
-import { Slider } from "@/components/ui/slider"
+  Dialog, DialogContent, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog"
 import { MultiImageUploader, type SlotItem } from "@/components/workbench/common/MultiImageUploader"
-import { PageModeSection } from "@/components/workbench/common/PageModeSwitcher"
-
-const PERSON_OPTIONS = [
-  { value: "generic", label: "通用版本" },
-]
-
-const REDRAW_CONFIG: Record<string, { min: number; max: number; defaultValue: number }> = {
-  generic: { min: 0.2, max: 0.4, defaultValue: 0.34 },
-  dingzhen: { min: 0.4, max: 0.7, defaultValue: 0.5 },
-}
-
-const REDRAW_STEP = 0.01
-export const REDRAW_DEFAULT = 0.34
+import { AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
 
 interface Props {
   images: SlotItem[]
   onImagesChange: (items: SlotItem[]) => void
   mode: "upscale-only" | "upscale+face"
   onModeChange: (m: "upscale-only" | "upscale+face") => void
-  personKey: string
-  onPersonChange: (key: string) => void
-  /** 高清+脸部修复：重绘幅度 0.20–0.40 */
-  redrawStrength: number
-  onRedrawStrengthChange: (v: number) => void
-  /** @deprecated 生成按钮已固定到底部，保留兼容 */
-  onGenerate?: () => void
-  generating?: boolean
-  allowQueueWhileGenerating?: boolean
 }
 
-function getRedrawConfig(personKey: string) {
-  return REDRAW_CONFIG[personKey] || REDRAW_CONFIG.generic
-}
-
-function clampRedraw(n: number, personKey: string) {
-  const cfg = getRedrawConfig(personKey)
-  const x = Math.round(n / REDRAW_STEP) * REDRAW_STEP
-  return Math.min(cfg.max, Math.max(cfg.min, Number(x.toFixed(2))))
-}
-
+/** 高清放大表单：上传图片 + 一个「脸部肌肤增加真实肌理」开关，其余参数走默认值 */
 export function FaceUpscaleForm({
-  images, onImagesChange,
-  mode, onModeChange,
-  personKey, onPersonChange,
-  redrawStrength, onRedrawStrengthChange,
+  images, onImagesChange, mode, onModeChange,
 }: Props) {
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [compareOpen, setCompareOpen] = useState(false)
+
   const handleUpload = (files: File[]) => {
-    const newItems: SlotItem[] = files.map((f) => ({
+    const newItems: SlotItem[] = files.slice(0, Math.max(0, 20 - images.length)).map((f) => ({
       id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       previewUrl: URL.createObjectURL(f),
       file: f,
@@ -61,78 +30,80 @@ export function FaceUpscaleForm({
     onImagesChange([...images, ...newItems])
   }
 
-  const redrawConfig = getRedrawConfig(personKey)
-  const strength = clampRedraw(Number.isFinite(redrawStrength) ? redrawStrength : redrawConfig.defaultValue, personKey)
+  const pickHistory = (file: File) => {
+    if (images.length >= 20) return
+    onImagesChange([...images, {
+      id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      previewUrl: URL.createObjectURL(file),
+      file,
+      status: "done" as const,
+    }])
+  }
 
   return (
-    <div className="space-y-5">
-      <PageModeSection
-        title="处理模式"
-        value={mode}
-        onChange={onModeChange}
-        options={[
-          { value: "upscale-only", label: "仅高清放大", labelParts: ["仅高清", "放大"], Icon: Sparkles },
-          { value: "upscale+face", label: "高清 + 脸部修复", labelParts: ["高清 + 脸部", "修复"], Icon: ScanFace },
-        ]}
+    <div className="space-y-3">
+      {/* 上传图片 */}
+      <section className="rounded-2xl border border-border/60 bg-white p-4 shadow-sm">
+        <div className="mb-3">
+          <div className="text-[14px] font-semibold text-foreground">上传图片</div>
+          <div className="mt-0.5 text-[11px] text-muted-foreground">支持上传多图</div>
+        </div>
+        <MultiImageUploader
+          items={images}
+          maxCount={20}
+          banner
+          onChange={onImagesChange}
+          onUpload={handleUpload}
+          onPickLibrary={() => setPickerOpen(true)}
+          onClearAll={() => onImagesChange([])}
+        />
+      </section>
+
+      {/* 脸部肌肤增加真实肌理 */}
+      <section className="flex flex-wrap items-center gap-2 rounded-2xl border border-border/60 bg-white px-4 py-3 shadow-sm">
+        <label className="flex cursor-pointer items-center gap-2 text-[13px] text-foreground">
+          <input
+            type="checkbox"
+            checked={mode === "upscale+face"}
+            onChange={(e) => onModeChange(e.target.checked ? "upscale+face" : "upscale-only")}
+            className="h-4 w-4 rounded border-[#D5D0C2] accent-[#B98A3E]"
+          />
+          脸部肌肤增加真实肌理
+        </label>
+        <button
+          type="button"
+          onClick={() => setCompareOpen(true)}
+          className="ml-auto flex items-center gap-1 text-[11px] font-medium text-[#B98A3E] transition-colors hover:text-[#8A6B33]"
+          title="查看两种处理模式的区别"
+        >
+          <Info className="h-3.5 w-3.5" /> 不同模式对比效果
+        </button>
+      </section>
+
+      <AssetPickerDialog
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        onPick={pickHistory}
+        title="从历史记录选择"
       />
 
-      <div className="space-y-5 border-t border-border/50 pt-5">
-        {/* 脸部修复：模特 + 重绘幅度 */}
-        {mode === "upscale+face" && (
-          <div className="space-y-4 rounded-2xl border border-border/60 bg-muted/20 p-4">
-            <div className="space-y-2">
-              <Label className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                <User className="h-3.5 w-3.5 text-primary" /> 选择参考模特
-              </Label>
-              <Select value={personKey || "generic"} onValueChange={(v) => onPersonChange(v)}>
-                <SelectTrigger className="h-10 rounded-xl border-border/60 bg-card/80 text-sm">
-                  <SelectValue placeholder="选择参考模特" />
-                </SelectTrigger>
-                <SelectContent>
-                  {PERSON_OPTIONS.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <Label className="text-sm font-semibold text-foreground">重绘幅度</Label>
-                <span className="rounded-lg bg-card/80 px-2.5 py-1 font-mono text-sm font-semibold tabular-nums text-primary">
-                  {strength.toFixed(2)}
-                </span>
-              </div>
-              <Slider
-                min={redrawConfig.min}
-                max={redrawConfig.max}
-                step={REDRAW_STEP}
-                value={[strength]}
-                onValueChange={(v) => onRedrawStrengthChange(clampRedraw(v[0] ?? redrawConfig.defaultValue, personKey))}
-                className="w-full"
-              />
-              <div className="flex justify-between text-[11px] text-muted-foreground">
-                <span>更保守 {redrawConfig.min.toFixed(1)}</span>
-                <span>更强重绘 {redrawConfig.max.toFixed(1)}</span>
-              </div>
-            </div>
+      <Dialog open={compareOpen} onOpenChange={setCompareOpen}>
+        <DialogContent className="max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle className="text-[15px]">不同模式对比效果</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-1 text-[12px] leading-relaxed text-muted-foreground">
+            <p>
+              <span className="font-semibold text-foreground">仅高清放大：</span>
+              不勾选，只做整体清晰度与细节增强，保留原有五官和皮肤质感，速度更快。
+            </p>
+            <p>
+              <span className="font-semibold text-foreground">脸部肌肤增加真实肌理：</span>
+              勾选后在高清放大的同时重绘脸部，补充真实皮肤纹理与五官细节，适合人像特写。
+            </p>
           </div>
-        )}
-
-        {/* 上传图 */}
-        <div className="space-y-2">
-          <MultiImageUploader
-            label="待高清图片"
-            items={images}
-            maxCount={20}
-            onChange={onImagesChange}
-            onUpload={handleUpload}
-            onClearAll={() => onImagesChange([])}
-          />
-        </div>
-
-        {/* 生成按钮已固定到参数栏底部 */}
-      </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

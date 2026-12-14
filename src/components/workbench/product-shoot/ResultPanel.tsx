@@ -23,6 +23,11 @@ import { proxiedImageUrl } from "@/lib/imageProxy"
 
 interface Props {
   p: WorkbenchProps
+  /** 自定义空态文案（高清放大用「暂无智能修图记录」） */
+  emptyTitle?: string
+  emptyHint?: string
+  /** 纯文字空态：不要图标和虚线卡片，直接居中一行字 */
+  plainEmpty?: boolean
 }
 
 function formatDuration(sec: number): string {
@@ -65,7 +70,7 @@ function safeUserError(raw: unknown, fallback = "生成失败，请稍后重试"
   return /^[一-鿿，。；：「」！（）\s\d/]+$/.test(msg) ? msg : fallback
 }
 
-export function ResultPanel({ p }: Props) {
+export function ResultPanel({ p, emptyTitle, emptyHint, plainEmpty }: Props) {
   const {
     resultUrl, isGenerating, jobDisplayStatus, errorMsg, resultTaskId, runningTaskId, resultOutputs, elapsedSec, previewMode,
     sendFilesToTool, tool, activeToolKey, slots, multiSlots, genHistory, resultBeforeUrl,
@@ -1051,15 +1056,21 @@ export function ResultPanel({ p }: Props) {
       )}
 
       {!showAsGenerating && !waitingResult && !currentUrl && !looksFailed && !errorMsg && !(resultTaskId && batchItems.some((it) => it.status === "pending")) && (
-        <div className="flex min-h-[420px] flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-card/60 p-8 text-center shadow-[var(--elev-ring)]">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
-            <ImageOff className="h-6 w-6" />
+        plainEmpty ? (
+          <div className="flex min-h-[420px] items-center justify-center text-[12px] text-muted-foreground">
+            {emptyTitle || "还没有生成结果"}
           </div>
-          <p className="text-sm font-medium text-foreground">还没有生成结果</p>
-          <p className="max-w-xs text-xs text-muted-foreground">
-            上传参考图后，点击「开始生成」，AI 成片会显示在这里
-          </p>
-        </div>
+        ) : (
+          <div className="flex min-h-[420px] flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-card/60 p-8 text-center shadow-[var(--elev-ring)]">
+            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
+              <ImageOff className="h-6 w-6" />
+            </div>
+            <p className="text-sm font-medium text-foreground">{emptyTitle || "还没有生成结果"}</p>
+            <p className="max-w-xs text-xs text-muted-foreground">
+              {emptyHint || "上传参考图后，点击「开始生成」，AI 成片会显示在这里"}
+            </p>
+          </div>
+        )
       )}
 
       {!showAsGenerating && !waitingResult && !currentUrl && (looksFailed || Boolean(errorMsg)) && (

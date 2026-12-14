@@ -12,6 +12,7 @@ import {
   UPLOAD_CAPTION,
   UPLOAD_LINK,
   UPLOAD_TILE,
+  UPLOAD_BANNER,
 } from "./uploadTheme"
 
 export interface SlotItem {
@@ -47,6 +48,8 @@ interface MultiImageUploaderProps {
   tone?: "warm" | "cool"
   /** 大图模式：缩略图放大到与服装/模特上传框接近的尺寸（换脸/换装参数栏用） */
   large?: boolean
+  /** 横幅空态：整块虚线上传框 + 行内「+ 上传或选择图片」，高清放大专用 */
+  banner?: boolean
 }
 
 const REORDER_MIME = "application/x-workbench-slot-index"
@@ -54,7 +57,7 @@ const REORDER_MIME = "application/x-workbench-slot-index"
 export function MultiImageUploader({
   label, items, maxCount = 10, onChange, onUpload, onPickLibrary,
   libraryLabel = "历史记录",
-  uploading, onClearAll, examples, badgeStartIndex, badgeConstant, hint, composer, tone = "warm", large = false,
+  uploading, onClearAll, examples, badgeStartIndex, badgeConstant, hint, composer, tone = "warm", large = false, banner = false,
 }: MultiImageUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [fileDragOver, setFileDragOver] = useState(false)
@@ -381,6 +384,31 @@ export function MultiImageUploader({
         }}
       >
         {items.length === 0 ? (
+          banner ? (
+            // 横幅空态（高清放大）：整块虚线框可点，行内「+ 上传或选择图片」
+            <div className="px-1 py-1">
+              <div className={cn(UPLOAD_BANNER, "cursor-default", fileDragOver && UPLOAD_DRAG_ACTIVE)}>
+                <button
+                  type="button"
+                  onClick={() => inputRef.current?.click()}
+                  className="flex items-center justify-center gap-2 text-[13px] font-medium text-foreground"
+                  aria-label="点击或拖拽上传图片"
+                >
+                  <Plus className="h-4 w-4 text-muted-foreground" strokeWidth={1.7} />
+                  上传或选择图片
+                </button>
+                {onPickLibrary && (
+                  <button
+                    type="button"
+                    onClick={onPickLibrary}
+                    className={cn("mt-1 text-[11px] font-medium", UPLOAD_LINK)}
+                  >
+                    或从{libraryLabel}导入
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
           // 空态统一：白底方块 + 居中蓝色加号（与「选择模特」等单图位一致），
           // 说明文字与导入入口放在方块外面，不再塞成一大段文案。
           <div className="flex flex-col items-center justify-center gap-2 px-4 py-8">
@@ -423,6 +451,7 @@ export function MultiImageUploader({
               </div>
             )}
           </div>
+          )
         ) : (
           <div className="p-3">
             <div

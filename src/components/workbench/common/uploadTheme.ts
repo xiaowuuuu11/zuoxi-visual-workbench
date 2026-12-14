@@ -27,6 +27,10 @@ export const UPLOAD_CAPTION = "text-[11px] leading-tight text-muted-foreground"
 export const UPLOAD_TILE =
   "flex h-[104px] w-[104px] shrink-0 items-center justify-center rounded-xl bg-white ring-1 ring-[#EDE9DF] shadow-[0_1px_3px_rgba(60,52,34,0.06)] transition-all hover:ring-[#DFDACC] hover:shadow-[0_2px_8px_rgba(60,52,34,0.10)]"
 
+/** 横幅式上传框：高清放大专用，整块可点，虚线白底 + 行内加号文案 */
+export const UPLOAD_BANNER =
+  "flex min-h-[104px] w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#DCD7C9] bg-white text-[13px] font-medium text-foreground transition-colors hover:border-[#C79A4B] hover:bg-[#FDFBF6]"
+
 /** 顶部提示条：淡黄底 + 圆形 i，无左侧竖线 */
 export const HINT_BAR =
   "flex items-start gap-2 rounded-lg bg-[#FDF7E6] px-3 py-2 text-[12px] leading-relaxed text-[#8A7A45]"

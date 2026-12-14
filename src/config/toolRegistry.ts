@@ -505,17 +505,12 @@ export const TOOL_REGISTRY: AigcToolConfig[] = [
       { name: "msModel", label: "模型", type: "select", defaultValue: "seedream5.5", options: [] },
       { name: "msRatio", label: "比例", type: "select", defaultValue: "3:4", options: [] },
       { name: "msResolution", label: "清晰度", type: "select", defaultValue: "2k", options: [] },
-      { name: "msGarmentType", label: "服装类型", type: "select", defaultValue: "套装", options: [] },
-      { name: "msGarmentGender", label: "服装性别", type: "select", defaultValue: "女装", options: [] },
-      { name: "msGarmentAge", label: "服装年龄", type: "select", defaultValue: "青年", options: [] },
-      { name: "msModelGender", label: "模特性别", type: "select", defaultValue: "女", options: [] },
-      { name: "msModelAge", label: "模特年龄", type: "select", defaultValue: "青年", options: [] },
       { name: "msBgMode", label: "背景方式", type: "select", defaultValue: "keep", options: [] },
       { name: "msFrontCount", label: "正面张数", type: "select", defaultValue: "3", options: [] },
       { name: "msSideCount", label: "侧面张数", type: "select", defaultValue: "1", options: [] },
       { name: "msBackCount", label: "背面张数", type: "select", defaultValue: "1", options: [] },
     ],
-    // 提示词由 config/modelSet.ts 按「角度 + 服装/模特属性 + 背景方式」逐张生成
+    // 提示词由 config/modelSet.ts 按「角度 + 背景方式」逐张生成，服装与人物全部以参考图为准
     buildPrompt: () => "",
   },
 

@@ -68,11 +68,6 @@ export function calcModelSetPlan(
   return { garmentCount: garments, counts, perGarment, totalImages: garments * perGarment }
 }
 
-export const MODEL_SET_GARMENT_TYPES = ["套装", "上装", "下装", "连衣裙", "外套", "配饰"]
-export const MODEL_SET_GARMENT_GENDERS = ["女装", "男装", "中性"]
-export const MODEL_SET_AGES = ["儿童", "青年", "中年", "老年"]
-export const MODEL_SET_MODEL_GENDERS = ["女", "男"]
-
 export interface ModelSetBgMode {
   value: "keep" | "slight" | "newstyle"
   label: string
@@ -102,24 +97,12 @@ export const MODEL_SET_BG_MODES: ModelSetBgMode[] = [
   },
 ]
 
-function ageText(age: string): string {
-  if (age === "儿童") return "儿童"
-  if (age === "中年") return "中年"
-  if (age === "老年") return "老年"
-  return "青年"
-}
-
 /** 生成某角度的完整提示词（不含用户补充要求） */
 export function buildModelSetPrompt(
   scalars: Record<string, string | boolean | number | undefined | null>,
   angle: ModelSetAngle,
   hasSetRef = false,
 ): string {
-  const garmentType = String(scalars.msGarmentType || "套装")
-  const garmentGender = String(scalars.msGarmentGender || "女装")
-  const garmentAge = String(scalars.msGarmentAge || "青年")
-  const modelGender = String(scalars.msModelGender || "女")
-  const modelAge = String(scalars.msModelAge || "青年")
   const bg =
     MODEL_SET_BG_MODES.find((m) => m.value === String(scalars.msBgMode || "keep")) || MODEL_SET_BG_MODES[0]
   const extra = String(scalars.prompt || "").trim()
@@ -127,8 +110,8 @@ export function buildModelSetPrompt(
   const lines = [
     "电商模特套图，商业人像摄影，真实高清质感。",
     angle.prompt,
-    `模特：${modelGender}性${ageText(modelAge)}模特，与@图2 为同一人，五官、发型、肤色保持一致。`,
-    `服装：@图1 中的${garmentGender}${garmentType}（适穿年龄：${ageText(garmentAge)}），颜色、面料、版型、图案、纽扣与走线必须与@图1 完全一致，不得改款、不得增减配件。`,
+    "模特：与@图2 为同一人，五官、发型、肤色、年龄与体型保持一致，不要换成其他人。",
+    "服装：完整穿着@图1 中的整套服装（含内搭、下装与鞋），颜色、面料、版型、图案、纽扣与走线必须与@图1 完全一致，不得改款、不得增减配件。",
     "整套服装需完整出镜，不要裁切、不要遮挡关键细节，人物比例自然、姿态舒展。",
     bg.prompt,
   ]

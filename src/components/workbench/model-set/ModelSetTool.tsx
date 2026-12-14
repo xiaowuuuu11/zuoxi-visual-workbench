@@ -16,14 +16,10 @@ import { useCreativePrice } from "@/lib/creativePrice"
 import { CREATIVE_RESOLUTION_LABELS, creativeResolutionOptions, normalizeCreativeResolution } from "@/config/creativeApi"
 import { SEEDREAM_MODEL_DEFS, resolveCreativeSlug } from "@/config/creativeModels"
 import {
-  MODEL_SET_AGES,
   MODEL_SET_ANGLES,
   MODEL_SET_BG_MODES,
   MODEL_SET_COUNT_OPTIONS,
-  MODEL_SET_GARMENT_GENDERS,
-  MODEL_SET_GARMENT_TYPES,
   MODEL_SET_MAX_GARMENTS,
-  MODEL_SET_MODEL_GENDERS,
   calcModelSetPlan,
 } from "@/config/modelSet"
 import { cn } from "@/lib/utils"
@@ -35,10 +31,6 @@ interface Props {
 }
 
 const RATIO_OPTIONS = ["3:4", "4:5", "1:1", "9:16", "16:9", "4:3"]
-
-/** 小号属性下拉：面板窄，三个一行也要塞得下 */
-const MINI_TRIGGER =
-  "h-6 min-w-0 flex-1 rounded-md border-[#E5E4DC] bg-white px-1.5 text-[10px] [&>span]:truncate [&>svg]:h-3 [&>svg]:w-3"
 
 /**
  * 模特套图 —— 对照格调「模特套图」页：
@@ -67,11 +59,6 @@ export function ModelSetTool({ p }: Props) {
     if (!scalars.msModel) setScalar("msModel", "seedream5.5")
     if (!scalars.msRatio) setScalar("msRatio", "3:4")
     if (!scalars.msResolution) setScalar("msResolution", "2k")
-    if (!scalars.msGarmentType) setScalar("msGarmentType", "套装")
-    if (!scalars.msGarmentGender) setScalar("msGarmentGender", "女装")
-    if (!scalars.msGarmentAge) setScalar("msGarmentAge", "青年")
-    if (!scalars.msModelGender) setScalar("msModelGender", "女")
-    if (!scalars.msModelAge) setScalar("msModelAge", "青年")
     if (!scalars.msBgMode) setScalar("msBgMode", "keep")
     if (scalars.msFrontCount == null) setScalar("msFrontCount", "3")
     if (scalars.msSideCount == null) setScalar("msSideCount", "1")
@@ -139,7 +126,7 @@ export function ModelSetTool({ p }: Props) {
 
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-4">
             {/* 选择服装 + 选择模特 */}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 items-start gap-2">
               <div className="rounded-xl border border-[#EEEDE6] bg-[#F7F6F1] p-2.5">
                 <div className="mb-2 flex items-center justify-between">
                   <div className="text-[13px] font-semibold text-foreground">
@@ -161,41 +148,6 @@ export function ModelSetTool({ p }: Props) {
                   onPickLibrary={() => setPicker({ open: true, target: "garment" })}
                   libraryLabel="从历史记录导入"
                 />
-                <div className="mt-2 flex items-center gap-1">
-                  <Select
-                    value={String(scalars.msGarmentType ?? "套装")}
-                    onValueChange={(v) => setScalar("msGarmentType", v)}
-                  >
-                    <SelectTrigger className={MINI_TRIGGER}><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {MODEL_SET_GARMENT_TYPES.map((t) => (
-                        <SelectItem key={t} value={t}>{t}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select
-                    value={String(scalars.msGarmentGender ?? "女装")}
-                    onValueChange={(v) => setScalar("msGarmentGender", v)}
-                  >
-                    <SelectTrigger className={MINI_TRIGGER}><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {MODEL_SET_GARMENT_GENDERS.map((t) => (
-                        <SelectItem key={t} value={t}>{t}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select
-                    value={String(scalars.msGarmentAge ?? "青年")}
-                    onValueChange={(v) => setScalar("msGarmentAge", v)}
-                  >
-                    <SelectTrigger className={MINI_TRIGGER}><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {MODEL_SET_AGES.map((t) => (
-                        <SelectItem key={t} value={t}>{t}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
               </div>
 
               <div className="rounded-xl border border-[#EEEDE6] bg-[#F7F6F1] p-2.5">
@@ -211,30 +163,6 @@ export function ModelSetTool({ p }: Props) {
                     onChange={(f) => handleSlotChange("modelImage", f)}
                     onPickLibrary={() => setPicker({ open: true, target: "model" })}
                   />
-                </div>
-                <div className="mt-2 flex items-center gap-1">
-                  <Select
-                    value={String(scalars.msModelGender ?? "女")}
-                    onValueChange={(v) => setScalar("msModelGender", v)}
-                  >
-                    <SelectTrigger className={MINI_TRIGGER}><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {MODEL_SET_MODEL_GENDERS.map((t) => (
-                        <SelectItem key={t} value={t}>{t}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select
-                    value={String(scalars.msModelAge ?? "青年")}
-                    onValueChange={(v) => setScalar("msModelAge", v)}
-                  >
-                    <SelectTrigger className={MINI_TRIGGER}><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {MODEL_SET_AGES.map((t) => (
-                        <SelectItem key={t} value={t}>{t}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
                 </div>
               </div>
             </div>

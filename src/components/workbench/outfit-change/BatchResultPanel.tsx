@@ -99,7 +99,6 @@ function HistoryCard({ item, p, onRestore, highlighted, running, toolLabel, elap
   const images = rawImages
     .map((u) => proxiedImageUrl(u))
     .filter((u) => Boolean(u) && !u.startsWith("blob:"))
-  const cover = images[0] || null
 
   const batchId = (() => {
     const id = String(item.aigcJobId || item.id || "")
@@ -133,24 +132,41 @@ function HistoryCard({ item, p, onRestore, highlighted, running, toolLabel, elap
         <span className="text-[12px] font-medium text-foreground/60">批次 ID {batchId}</span>
       </div>
 
-      {/* 成片 */}
-      {cover ? (
+      {/* 成片：一单多张时按网格铺开 —— 之前只显示第一张，用户会以为只出了一张 */}
+      {images.length > 0 ? (
         <div
-          className="relative w-full max-w-[300px] cursor-zoom-in overflow-hidden rounded-lg border border-[#ECEBE4] bg-[#F7F6F1]"
-          onClick={() => setLightbox({ images, index: 0 })}
+          className={cn(
+            "grid gap-1.5",
+            images.length === 1 ? "w-full max-w-[300px] grid-cols-1" : "w-full max-w-[460px] grid-cols-2",
+          )}
         >
-          <img src={cover} alt="生成结果" className="block w-full object-contain" />
-          <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded bg-black/45 px-1.5 py-0.5 text-[9px] text-white/90">
-            zosee ai生成
-          </span>
-          <button
-            type="button"
-            title="下载"
-            onClick={(e) => { e.stopPropagation(); void downloadImage(cover, `result-${batchId}.png`) }}
-            className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-md bg-white/90 text-foreground shadow hover:bg-white"
-          >
-            <Download className="h-3.5 w-3.5" />
-          </button>
+          {images.map((src, i) => (
+            <div
+              key={`${src}-${i}`}
+              className="relative cursor-zoom-in overflow-hidden rounded-lg border border-[#ECEBE4] bg-[#F7F6F1]"
+              onClick={() => setLightbox({ images, index: i })}
+            >
+              <img src={src} alt={`生成结果 ${i + 1}`} className="block w-full object-contain" />
+              {i === 0 && (
+                <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded bg-black/45 px-1.5 py-0.5 text-[9px] text-white/90">
+                  zosee ai生成
+                </span>
+              )}
+              {images.length > 1 && (
+                <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded bg-black/45 px-1.5 py-0.5 text-[9px] tabular-nums text-white/90">
+                  {i + 1}/{images.length}
+                </span>
+              )}
+              <button
+                type="button"
+                title="下载这张"
+                onClick={(e) => { e.stopPropagation(); void downloadImage(src, `result-${batchId}-${i + 1}.png`) }}
+                className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-md bg-white/90 text-foreground shadow hover:bg-white"
+              >
+                <Download className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
         </div>
       ) : running ? (
         <div className="relative flex h-32 w-full max-w-[300px] flex-col items-center justify-center gap-2 rounded-lg border border-[#ECEBE4] bg-[#F7F6F1]">

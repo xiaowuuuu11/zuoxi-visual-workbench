@@ -1292,12 +1292,7 @@ export function useWorkbench() {
       // 旧 RunningHub / API 设置 / 平台外观设置都已下线，统一落到账号管理；素材库落到历史记录
       if (fromQuery === 'runninghub' || fromQuery === 'api-settings' || fromQuery === PLATFORM_SETTINGS_KEY) return 'account'
       if (fromQuery === ASSET_LIBRARY_KEY) return HISTORY_KEY
-      const resourceKeys = new Set([
-        'history',
-        'usage',
-        'account',
-        'dashboard',
-      ])
+      const resourceKeys = new Set(['history', 'usage', 'account'])
       if (resourceKeys.has(fromQuery)) return fromQuery
     } catch { /* ignore */ }
     return DEFAULT_TOOL_KEY
@@ -10101,12 +10096,7 @@ export function useWorkbench() {
       setActiveToolKey(HISTORY_KEY)
       return
     }
-    const resourceKeys = new Set([
-      'history',
-      'usage',
-      'account',
-      'dashboard',
-    ])
+    const resourceKeys = new Set(['history', 'usage', 'account'])
     if (resourceKeys.has(fromQuery)) setActiveToolKey(fromQuery)
   }, [searchParams, activeToolKey])
 

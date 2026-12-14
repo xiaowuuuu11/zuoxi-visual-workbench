@@ -164,8 +164,11 @@ export function OutfitChangeTool({ p }: Props) {
       : null,
   )
   const priceLabel = isLocalRuntime ? null : creativePrice.totalText
-  // 按钮上只显示积分（33 积分），不显示「/ 1 张」，避免按钮过长排不进一行
-  const priceAmount = priceLabel ? priceLabel.split("/")[0].trim() : null
+  // 按钮里只放「≈22积分」这种紧凑写法，避免把参数行其他下拉挤成省略号；
+  // 询价失败走官方价目表估算时加 ≈，避免被误当成实时报价
+  const priceAmount = !isLocalRuntime && creativePrice.totalCredits != null
+    ? `${creativePrice.estimated ? "≈" : ""}${creativePrice.totalCredits}积分`
+    : null
 
   // 记住当前实时报价（元/张）：任务结束后按成片张数折算本次消耗
   useEffect(() => {
@@ -405,7 +408,9 @@ export function OutfitChangeTool({ p }: Props) {
                 : creativePrice.loading
                   ? "正在查询本次消耗…"
                   : creativePrice.totalText
-                    ? `本次预计消耗 ${creativePrice.totalText}（按分辨率与参考图数实时计价，最终以实际调用为准）`
+                    ? creativePrice.estimated
+                      ? `本次预计消耗 ${creativePrice.totalText}（按官方价目表估算，最终以实际调用为准）`
+                      : `本次预计消耗 ${creativePrice.totalText}（按分辨率与参考图数实时计价，最终以实际调用为准）`
                     : "云端按所选模型调用 RunningHub API，费用按实际调用结算"}
             </p>
           </div>

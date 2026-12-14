@@ -32,10 +32,73 @@ export interface CreativePrice {
   /** 展示文案：「33 积分 / 1 张」 */
   totalText: string | null
   loading: boolean
+  /** true = 远程询价失败，用的是官方价目表估算（文案要带「估算」） */
+  estimated: boolean
+  /** 远程询价失败原因，便于在界面上说清「为什么查不到」 */
+  error: string | null
+}
+
+const EMPTY_PRICE: CreativePrice = {
+  unitPrice: null,
+  totalCredits: null,
+  totalText: null,
+  loading: false,
+  estimated: false,
+  error: null,
+}
+
+/**
+ * 远程询价失败时的兜底单价（元/张），按 RunningHub 官方价目表写死。
+ *
+ * 存在的理由：price-preview 只覆盖部分端点，某些模型直接返回
+ * price_preview_unavailable / price_endpoint_not_supported，界面就会变成
+ * 「一句费用说明、一个积分都没有」。用户会以为功能坏了。这里用同样来源的
+ * 官方价目表算一个估算值，保证选了图就至少有积分可看。
+ *
+ * 单位是元；输入图按张加价，5.0flash 参考图不另收费。
+ */
+interface FallbackPriceRow {
+  /** 该模型常见档位的默认单价（元/张） */
+  default: number
+  /** 按分辨率覆盖的基础价（元/张） */
+  byResolution?: Record<string, number>
+  /** 每张输入图的加价（元） */
+  inputPerImage?: number
+  /** 5.0pro 首张输入图免费 */
+  firstInputFree?: boolean
+}
+
+const FALLBACK_BASE_PRICE: Record<string, FallbackPriceRow> = {
+  // Seedream 5.5：1.5K ¥0.13 / 2K ¥0.23 / 4K ¥0.52，输入图 ¥0.05/张
+  "seedream-v5.5-image-to-image": { default: 0.23, byResolution: { "1k": 0.13, "1.5k": 0.13, "2k": 0.23, "4k": 0.52 }, inputPerImage: 0.05 },
+  "seedream-v5.5-text-to-image": { default: 0.23, byResolution: { "1k": 0.13, "1.5k": 0.13, "2k": 0.23, "4k": 0.52 } },
+  // Seedream 5.0 Pro：≤236 万像素 ¥0.27 / 更大 ¥0.54，输入图 ¥0.018/张（首张免费）
+  "seedream-v5-pro-image-to-image": { default: 0.54, byResolution: { "1k": 0.27, "1.5k": 0.54, "2k": 0.54, "4k": 0.54 }, inputPerImage: 0.018, firstInputFree: true },
+  "seedream-v5-pro-text-to-image": { default: 0.54, byResolution: { "1k": 0.27, "1.5k": 0.54, "2k": 0.54, "4k": 0.54 } },
+  // Seedream 5.0 Flash：1K/1.5K/2K 同价 ¥0.11，参考图不另收费
+  "seedream-v5-flash-image-to-image": { default: 0.11, byResolution: { "1k": 0.11, "1.5k": 0.11, "2k": 0.11 } },
+  "seedream-v5-flash-text-to-image": { default: 0.11, byResolution: { "1k": 0.11, "1.5k": 0.11, "2k": 0.11 } },
+}
+
+/** 官方价目表估算的「单次调用」价格（元）；未收录的模型返回 null */
+export function estimateCreativeUnitPrice(
+  model: string,
+  resolution: string,
+  inputImageCount = 1,
+): number | null {
+  const row = FALLBACK_BASE_PRICE[String(model || "").trim()]
+  if (!row) return null
+  const res = String(resolution || "").toLowerCase()
+  const base = row.byResolution?.[res] ?? row.default
+  if (!Number.isFinite(base)) return null
+  const n = Math.max(0, Math.min(10, Math.floor(inputImageCount) || 0))
+  const chargeableInputs = row.firstInputFree ? Math.max(0, n - 1) : n
+  const inputCost = (row.inputPerImage || 0) * chargeableInputs
+  return Number((base + inputCost).toFixed(4))
 }
 
 export function useCreativePrice(query: CreativePriceQuery | null): CreativePrice {
-  const [state, setState] = useState<CreativePrice>({ unitPrice: null, totalCredits: null, totalText: null, loading: false })
+  const [state, setState] = useState<CreativePrice>(EMPTY_PRICE)
   const key = query
     ? `${query.model}|${query.resolution}|${query.aspectRatio || "3:4"}|${query.imageCount}|${query.inputImageCount || 1}|${query.toolKey || ""}`
     : ""
@@ -43,18 +106,36 @@ export function useCreativePrice(query: CreativePriceQuery | null): CreativePric
   useEffect(() => {
     let alive = true
     if (!query || query.imageCount <= 0 || !query.model) {
-      setState({ unitPrice: null, totalCredits: null, totalText: null, loading: false })
+      setState(EMPTY_PRICE)
       return
     }
     const ctrl = new AbortController()
-    setState((s) => ({ ...s, unitPrice: null, totalCredits: null, totalText: null, loading: true }))
+    setState({ ...EMPTY_PRICE, loading: true })
     const timer = window.setTimeout(async () => {
+      const inputCount = Math.max(1, Math.min(10, Math.floor(query.inputImageCount || 1)))
+      /** 远程询价失败：能用官方价目表兜底就兜底，否则如实留空 */
+      const fallback = (reason: string) => {
+        if (!alive) return
+        const est = estimateCreativeUnitPrice(query.model, query.resolution, inputCount)
+        if (est == null) {
+          setState({ ...EMPTY_PRICE, error: reason })
+          return
+        }
+        const totalCredits = toCredits(est * query.imageCount)
+        setState({
+          unitPrice: est,
+          totalCredits,
+          totalText: `${totalCredits} 积分 / ${query.imageCount} 张`,
+          loading: false,
+          estimated: true,
+          error: reason,
+        })
+      }
       try {
         // 价格与图片内容无关，但按「输入图张数」计费，所以占位图要按真实数量重复。
         // 上游不去重，实测 v5-pro 1K：1 张 ¥0.27、2 张 ¥0.288、3 张 ¥0.306。
         const placeholder =
           "https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=256"
-        const inputCount = Math.max(1, Math.min(10, Math.floor(query.inputImageCount || 1)))
         const res = await previewAigcPrice(
           query.model,
           {
@@ -69,7 +150,7 @@ export function useCreativePrice(query: CreativePriceQuery | null): CreativePric
         )
         if (!alive) return
         if (!res?.ok || typeof res.estimatedPrice !== "number" || !Number.isFinite(res.estimatedPrice)) {
-          setState({ unitPrice: null, totalCredits: null, totalText: null, loading: false })
+          fallback(String((res as { message?: string })?.message || "price_preview_unavailable"))
           return
         }
         const unitPrice = res.estimatedPrice
@@ -79,11 +160,11 @@ export function useCreativePrice(query: CreativePriceQuery | null): CreativePric
           totalCredits,
           totalText: `${totalCredits} 积分 / ${query.imageCount} 张`,
           loading: false,
+          estimated: false,
+          error: null,
         })
-      } catch {
-        if (alive && !ctrl.signal.aborted) {
-          setState({ unitPrice: null, totalCredits: null, totalText: null, loading: false })
-        }
+      } catch (e) {
+        fallback(String((e as Error)?.message || "price_preview_unavailable"))
       }
     }, 350)
     return () => {

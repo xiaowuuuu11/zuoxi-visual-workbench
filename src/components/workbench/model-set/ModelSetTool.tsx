@@ -30,7 +30,7 @@ import {
 } from "@/config/modelSet"
 import { cn } from "@/lib/utils"
 import type { WorkbenchProps } from "@/pages/Workbench/useWorkbench"
-import { Info, Wand2 } from "lucide-react"
+import { Wand2 } from "lucide-react"
 
 interface Props {
   p: WorkbenchProps
@@ -107,7 +107,11 @@ export function ModelSetTool({ p }: Props) {
       : null,
   )
   const priceLabel = isLocalRuntime ? null : creativePrice.totalText
-  const priceAmount = priceLabel ? priceLabel.split("/")[0].trim() : null
+  // 按钮里只放「≈22积分」这种紧凑写法：参数行要同时排 模型 / 比例 / 清晰度，
+  // 带空格或「/ 2 张」会把分辨率挤成省略号。估算值前面加 ≈。
+  const priceAmount = !isLocalRuntime && creativePrice.totalCredits != null
+    ? `${creativePrice.estimated ? "≈" : ""}${creativePrice.totalCredits}积分`
+    : null
 
   const bgMode = MODEL_SET_BG_MODES.find((m) => m.value === String(scalars.msBgMode ?? "keep")) || MODEL_SET_BG_MODES[0]
 
@@ -364,13 +368,7 @@ export function ModelSetTool({ p }: Props) {
                 placeholder="请输入您的需求，例如模特姿势幅度大一些等"
                 className="block w-full resize-none bg-transparent px-3 py-2.5 text-[12px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground/70"
               />
-              <div className="flex flex-nowrap items-center gap-1.5 border-t border-[#E5E4DC] px-2 py-1.5">
-                <span
-                  className="inline-flex shrink-0 items-center gap-0.5 text-[10px] text-muted-foreground"
-                  title="云端按实际调用计费，生成结果以实际出图为准"
-                >
-                  免责声明 <Info className="h-3 w-3" />
-                </span>
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-[#E5E4DC] px-2 py-1.5">
                 <Select
                   value={SEEDREAM_MODEL_DEFS.some((m) => m.id === String(scalars.msModel ?? "")) ? String(scalars.msModel) : "seedream5.5"}
                   onValueChange={(v) => setScalar("msModel", v)}
@@ -413,14 +411,11 @@ export function ModelSetTool({ p }: Props) {
                     ))}
                   </SelectContent>
                 </Select>
-                <span className="shrink-0 rounded-md bg-[#EFEDE5] px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">
-                  {plan.totalImages}张
-                </span>
                 <button
                   type="button"
                   disabled={!plan.totalImages || !hasModel || garmentItems.length === 0 || p.isGenerating || !p.canGenerate}
                   onClick={() => p.handleGenerate?.()}
-                  title={priceLabel ? `本次预计消耗 ${priceLabel}` : "开始生成"}
+                  title={priceLabel ? `本次预计消耗 ${priceLabel}` : `本次共 ${plan.totalImages} 张`}
                   className="ml-auto flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg bg-[#B98A3E] px-2.5 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-[#A6792F] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <Wand2 className="h-3.5 w-3.5" />
@@ -445,8 +440,12 @@ export function ModelSetTool({ p }: Props) {
                 : creativePrice.loading
                   ? "正在查询本次消耗…"
                   : creativePrice.totalText
-                    ? `本次预计消耗 ${creativePrice.totalText}（按服装张数与角度张数实时计价，最终以实际调用为准）`
-                    : "云端按所选模型调用 RunningHub API，费用以实际调用结算"}
+                    ? creativePrice.estimated
+                      ? `本次预计消耗 ${creativePrice.totalText}（按官方价目表估算，最终以实际调用为准）`
+                      : `本次预计消耗 ${creativePrice.totalText}（按服装张数与角度张数实时计价，最终以实际调用为准）`
+                    : plan.totalImages > 0
+                      ? `本次共 ${plan.totalImages} 张，云端按所选模型调用 RunningHub API，费用以实际调用结算`
+                      : "云端按所选模型调用 RunningHub API，费用以实际调用结算"}
             </p>
           </div>
         </div>

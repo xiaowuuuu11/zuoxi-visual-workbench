@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { TaskProgress } from "@/components/workbench/common/TaskProgress"
 import { ImageLightbox } from "@/components/workbench/common/ImageLightbox"
 import type { WorkbenchProps } from "@/pages/Workbench/useWorkbench"
-import { Check, ChevronDown, Copy, Download, ImageOff, ImagePlus, Loader2, Clock, Images, Sparkles, Repeat2, Scissors, Square, Palette, Shirt, Trees, UserSquare2 } from "lucide-react"
+import { Check, ChevronDown, Copy, Download, ImageOff, ImagePlus, Loader2, Clock, Images, Sparkles, Repeat2, Scissors } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -76,10 +76,8 @@ export function ResultPanel({ p, emptyTitle, emptyHint, plainEmpty }: Props) {
     sendFilesToTool, tool, activeToolKey, slots, multiSlots, genHistory, resultBeforeUrl,
   } = p
   const panelToolKey = String(tool?.toolKey || activeToolKey || '')
-  const forceSingleResult =
-    panelToolKey === 'outdoor-shoot' ||
-    panelToolKey === 'color-swap' ||
-    panelToolKey === 'person-three-view'
+  /** 已下线的单图工具（外景/换色/三视图）不再有入口，恒为 false */
+  const forceSingleResult = false
   const previewTaskMismatch = previewMode === "active-run" && resultTaskId !== runningTaskId
   const visibleResultUrl = previewTaskMismatch ? null : resultUrl
   const previewIsRunning = previewMode === "active-run" && isGenerating && !previewTaskMismatch
@@ -256,9 +254,6 @@ export function ResultPanel({ p, emptyTitle, emptyHint, plainEmpty }: Props) {
 
   // 放大预览对比：外景=主参考；换装=待换装图；换脸=待换脸图
   const compareMeta = (() => {
-    if (panelToolKey === 'outdoor-shoot') {
-      return { multiKey: null as string | null, singleKey: 'sceneImage', label: '主参考图' }
-    }
     if (panelToolKey === 'outfit-change') {
       return { multiKey: 'personImages', singleKey: 'personImage', label: '待换装图片' }
     }
@@ -705,10 +700,6 @@ export function ResultPanel({ p, emptyTitle, emptyHint, plainEmpty }: Props) {
         : targetTool === "freeform-gen" ? "一句话改图"
         : targetTool === "face-swap" ? "AI换脸"
         : targetTool === "outfit-change" ? "AI换装"
-        : targetTool === "outdoor-shoot" ? "外景图生成"
-        : targetTool === "product-shoot" ? "棚拍图生成"
-        : targetTool === "color-swap" ? "一键换色"
-        : targetTool === "person-three-view" ? "人物三视图"
         : "目标工具"
       if (list.length > 1 && files.length < list.length) {
         flashHint(`已送出 ${files.length}/${list.length} 张到${targetLabel}（部分图读取失败）`)
@@ -801,17 +792,6 @@ export function ResultPanel({ p, emptyTitle, emptyHint, plainEmpty }: Props) {
               {formatDuration(elapsedSec)}
             </span>
           </div>
-        )}
-        {showAsGenerating && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7 gap-1 rounded-full border-destructive/35 px-2.5 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-            onClick={() => void p.cancelGenerate?.()}
-          >
-            <Square className="h-3 w-3 fill-current" />
-            取消
-          </Button>
         )}
         {multi && !showAsGenerating && (
           <Button
@@ -1116,32 +1096,8 @@ export function ResultPanel({ p, emptyTitle, emptyHint, plainEmpty }: Props) {
           { id: "outfit-top-detail", group: "AI 换装", key: "outfit-change", slot: "topDetailImage", label: "AI 换装", description: "作为多件上装细节", icon: <Scissors />, targetScalars: { outfitMode: "multi", singlePart: "top", modelVariant: "multi" } },
           { id: "outfit-bottom-detail", group: "AI 换装", key: "outfit-change", slot: "bottomDetailImage", label: "AI 换装", description: "作为多件下装细节", icon: <Scissors />, targetScalars: { outfitMode: "multi", singlePart: "top", modelVariant: "multi" } },
 
-          { id: "outdoor-scene-free", group: "外景图生成", key: "outdoor-shoot", slot: "sceneImage", label: "外景图", description: "作为自由外景主参考", icon: <Trees />, targetScalars: { outdoorSceneMode: "free", personMode: "single" } },
-          { id: "outdoor-person-free", group: "外景图生成", key: "outdoor-shoot", slot: "poseImage", label: "外景图", description: "作为自由外景替换人物", icon: <Trees />, targetScalars: { outdoorSceneMode: "free", personMode: "single" } },
-          { id: "outdoor-scene-fixed", group: "外景图生成", key: "outdoor-shoot", slot: "sceneImage", label: "外景图", description: "作为固定外景主参考", icon: <Trees />, targetScalars: { outdoorSceneMode: "fixed", personMode: "single" } },
-          { id: "outdoor-person-fixed", group: "外景图生成", key: "outdoor-shoot", slot: "poseImage", label: "外景图", description: "作为固定外景替换人物", icon: <Trees />, targetScalars: { outdoorSceneMode: "fixed", personMode: "single" } },
-          { id: "outdoor-people-free", group: "外景图生成", key: "outdoor-shoot", slot: "poseImages", label: "外景图", description: "作为自由外景多人参考", icon: <Trees />, multi: true, targetScalars: { outdoorSceneMode: "free", personMode: "multi" } },
-          { id: "outdoor-people-fixed", group: "外景图生成", key: "outdoor-shoot", slot: "poseImages", label: "外景图", description: "作为固定外景多人参考", icon: <Trees />, multi: true, targetScalars: { outdoorSceneMode: "fixed", personMode: "multi" } },
-
-          { id: "product-pose", group: "棚拍图生成", key: "product-shoot", slot: "poseImages", label: "棚拍图", description: "作为姿势参考", icon: <Shirt />, multi: true },
-          { id: "product-person", group: "棚拍图生成", key: "product-shoot", slot: "personImage", label: "棚拍图", description: "作为人物形象", icon: <Shirt /> },
-          { id: "product-figure", group: "棚拍图生成", key: "product-shoot", slot: "figureImage", label: "棚拍图", description: "作为身材比例", icon: <Shirt /> },
-          { id: "product-bg", group: "棚拍图生成", key: "product-shoot", slot: "bgImage", label: "棚拍图", description: "作为棚拍背景", icon: <Shirt /> },
-          { id: "product-top", group: "棚拍图生成", key: "product-shoot", slot: "styleImage", label: "棚拍图", description: "作为上装参考", icon: <Shirt /> },
-          { id: "product-bottom", group: "棚拍图生成", key: "product-shoot", slot: "outfitImage", label: "棚拍图", description: "作为下装参考", icon: <Shirt />, targetScalars: { hasOutfit: true } },
-
-          { id: "color-garment", group: "一键换色", key: "color-swap", slot: "garmentImage", label: "一键换色", description: "作为待换色款式", icon: <Palette /> },
-          { id: "color-reference", group: "一键换色", key: "color-swap", slot: "colorRefImage", label: "一键换色", description: "作为参考颜色", icon: <Palette /> },
-
-          { id: "three-person", group: "人物三视图", key: "person-three-view", slot: "personImage", label: "人物三视图", description: "作为人物形象", icon: <UserSquare2 /> },
-          { id: "three-ratio", group: "人物三视图", key: "person-three-view", slot: "ratioImage", label: "人物三视图", description: "作为身材比例", icon: <UserSquare2 /> },
-          { id: "three-outfit", group: "人物三视图", key: "person-three-view", slot: "outfitImages", label: "人物三视图", description: "作为服装参考", icon: <UserSquare2 />, multi: true },
         ]
-        const recommendedIds = panelToolKey === "color-swap"
-          ? ["outfit-top-ref", "outfit-bottom-ref", "product-top", "three-outfit"]
-          : panelToolKey === "person-three-view"
-            ? ["upscale", "freeform"]
-            : ["upscale", "freeform", "face-target", "outfit-person-top"]
+        const recommendedIds = ["upscale", "freeform", "face-target", "outfit-person-top"]
         const recommended = recommendedIds
           .map((id) => actions.find((action) => action.id === id))
           .filter(Boolean) as TransferAction[]

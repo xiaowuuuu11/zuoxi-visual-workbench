@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ImageOff, Loader2, Pencil, RotateCcw, Square, Download, X, Check } from "lucide-react"
+import { ImageOff, Loader2, Pencil, RotateCcw, Download, X, Check } from "lucide-react"
 import { ImageLightbox } from "@/components/workbench/common/ImageLightbox"
 import { proxiedImageUrl } from "@/lib/imageProxy"
 import { downloadImage } from "@/lib/download"
@@ -19,6 +19,12 @@ interface Props {
 }
 
 type Thumb = { label: string; url: string }
+
+/** 秒 → 计时文案：0:07 / 1:23（AIGC 走纯 API，远端任务取消不掉，只显示耗时） */
+function formatElapsed(sec?: number) {
+  const total = Math.max(0, Math.floor(Number(sec) || 0))
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`
+}
 
 /** 把快照里的 blob 转成可显示 URL；组件卸载时统一回收 */
 function useBlobUrls(items: Array<{ key: string; img?: SnapshotImage | null }>) {
@@ -52,7 +58,7 @@ function useBlobUrls(items: Array<{ key: string; img?: SnapshotImage | null }>) 
 }
 
 /** 单条历史卡片：输入缩略图 + 批次 ID + 成片 + 备注名 + 重新生成/重新编辑 */
-function HistoryCard({ item, p, onRestore, highlighted, running, toolLabel, elapsedSec, onCancel }: {
+function HistoryCard({ item, p, onRestore, highlighted, running, toolLabel, elapsedSec }: {
   item: LocalHistoryItem
   p: WorkbenchProps
   onRestore: (it: LocalHistoryItem) => void
@@ -62,7 +68,6 @@ function HistoryCard({ item, p, onRestore, highlighted, running, toolLabel, elap
   /** 当前板块名，例如「自由换衣」 */
   toolLabel: string
   elapsedSec?: number
-  onCancel?: () => void
 }) {
   const [editingName, setEditingName] = useState(false)
   const [draftName, setDraftName] = useState(String(item.title || item.prompt || "未命名"))
@@ -139,18 +144,10 @@ function HistoryCard({ item, p, onRestore, highlighted, running, toolLabel, elap
       ) : running ? (
         <div className="relative flex h-32 w-full max-w-[300px] flex-col items-center justify-center gap-2 rounded-lg border border-[#ECEBE4] bg-[#F7F6F1]">
           <Loader2 className="h-5 w-5 animate-spin text-[#C08A3E]" />
-          <span className="text-[12px] font-medium text-foreground/70">
-            {toolLabel}中{elapsedSec && elapsedSec > 0 ? ` · ${elapsedSec}s` : "…"}
+          <span className="text-[12px] font-medium text-foreground/70">{toolLabel}中…</span>
+          <span className="text-[11px] tabular-nums text-muted-foreground">
+            已用时 {formatElapsed(elapsedSec)}
           </span>
-          {onCancel && (
-            <button
-              type="button"
-              onClick={onCancel}
-              className="mt-0.5 inline-flex items-center gap-1 rounded-lg border border-destructive/30 bg-white/70 px-2 py-1 text-[11px] text-destructive hover:bg-destructive/5"
-            >
-              <Square className="h-3 w-3 fill-current" /> 取消
-            </button>
-          )}
         </div>
       ) : item.status === "queued" ? (
         <div className="flex h-32 w-full max-w-[300px] flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#E5E4DC] bg-[#F7F6F1] text-muted-foreground">
@@ -278,16 +275,10 @@ export function BatchResultPanel({ p, filterToolKey, selectedTaskId, locateNonce
         <div className="rounded-xl border border-[#ECEBE4] bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
           <div className="relative flex h-32 w-full max-w-[300px] flex-col items-center justify-center gap-2 rounded-lg border border-[#ECEBE4] bg-[#F7F6F1]">
             <Loader2 className="h-5 w-5 animate-spin text-[#C08A3E]" />
-            <span className="text-[12px] font-medium text-foreground/70">
-              {toolLabel}中{p.elapsedSec && p.elapsedSec > 0 ? ` · ${p.elapsedSec}s` : "…"}
+            <span className="text-[12px] font-medium text-foreground/70">{toolLabel}中…</span>
+            <span className="text-[11px] tabular-nums text-muted-foreground">
+              已用时 {formatElapsed(p.elapsedSec)}
             </span>
-            <button
-              type="button"
-              onClick={() => void p.cancelGenerate?.()}
-              className="mt-0.5 inline-flex items-center gap-1 rounded-lg border border-destructive/30 bg-white/70 px-2 py-1 text-[11px] text-destructive hover:bg-destructive/5"
-            >
-              <Square className="h-3 w-3 fill-current" /> 取消
-            </button>
           </div>
         </div>
       )}
@@ -334,7 +325,6 @@ export function BatchResultPanel({ p, filterToolKey, selectedTaskId, locateNonce
           running={Boolean(running && runningId === item.id)}
           toolLabel={toolLabel}
           elapsedSec={p.elapsedSec}
-          onCancel={() => void p.cancelGenerate?.()}
         />
       ))}
 

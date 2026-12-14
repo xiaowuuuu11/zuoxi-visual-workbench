@@ -4777,6 +4777,13 @@ export function useWorkbench() {
       // 上传的槽位图按顺序进 imageUrls，与提示词里的 @图1 / @图2 / @图3 对应。
       if (isRhTool && (runToolKey === 'outfit-change' || runToolKey === 'face-swap')) {
         runCtrl = new AbortController()
+        // AIGC 是纯 API 调用，取消不了远端任务，所以只做耗时计时
+        const startedAt = Date.now()
+        setRunElapsed(0)
+        const elapsedTimer = window.setInterval(
+          () => setRunElapsed(Math.floor((Date.now() - startedAt) / 1000)),
+          1000,
+        )
         try {
         bindAbort(runCtrl)
         const plan = await buildCreativeAigcPlan({
@@ -4865,6 +4872,8 @@ export function useWorkbench() {
             ? CREATIVE_AIGC_KEY_INVALID_HINT
             : raw
           throw new Error(AIGC_DIRECT_ERROR_PREFIX + detail)
+        } finally {
+          window.clearInterval(elapsedTimer)
         }
       }
 

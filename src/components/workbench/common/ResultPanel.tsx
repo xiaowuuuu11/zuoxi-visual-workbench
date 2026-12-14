@@ -2,21 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { TaskProgress } from "@/components/workbench/common/TaskProgress"
 import { ImageLightbox } from "@/components/workbench/common/ImageLightbox"
 import type { WorkbenchProps } from "@/pages/Workbench/useWorkbench"
-import { Check, ChevronDown, Copy, Download, ImageOff, ImagePlus, Loader2, Clock, Images, Sparkles, Repeat2, Scissors } from "lucide-react"
+import { Copy, Download, ImageOff, Loader2, Clock, Images } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { cn } from "@/lib/utils"
 import { copyImageToClipboard, downloadImage, downloadImages, materializeImageFile } from "@/lib/download"
 import { recordDownload } from "@/lib/downloadStats"
 import { proxiedImageUrl } from "@/lib/imageProxy"
@@ -73,7 +61,7 @@ function safeUserError(raw: unknown, fallback = "生成失败，请稍后重试"
 export function ResultPanel({ p, emptyTitle, emptyHint, plainEmpty }: Props) {
   const {
     resultUrl, isGenerating, jobDisplayStatus, errorMsg, resultTaskId, runningTaskId, resultOutputs, elapsedSec, previewMode,
-    sendFilesToTool, tool, activeToolKey, slots, multiSlots, genHistory, resultBeforeUrl,
+    tool, activeToolKey, slots, multiSlots, genHistory, resultBeforeUrl,
   } = p
   const panelToolKey = String(tool?.toolKey || activeToolKey || '')
   /** 已下线的单图工具（外景/换色/三视图）不再有入口，恒为 false */
@@ -86,10 +74,6 @@ export function ResultPanel({ p, emptyTitle, emptyHint, plainEmpty }: Props) {
   const [downloading, setDownloading] = useState(false)
   const [copying, setCopying] = useState(false)
   const [downloadHint, setDownloadHint] = useState<string>("")
-  const [sending, setSending] = useState<string>("")
-  /** 送至下一功能：勾选要传的成片（与下载/预览分离） */
-  const [sendSelectMode, setSendSelectMode] = useState(false)
-  const [selectedSendKeys, setSelectedSendKeys] = useState<string[]>([])
   /** 加载失败的 URL，避免一直显示浏览器裂图图标 */
   const [brokenUrls, setBrokenUrls] = useState<Record<string, true>>({})
   /** 远程裂图后，用代理拉到的本地 blob URL 替换 */
@@ -184,8 +168,6 @@ export function ResultPanel({ p, emptyTitle, emptyHint, plainEmpty }: Props) {
   useEffect(() => {
     setBrokenUrls({})
     setViewIndex(0)
-    setSendSelectMode(false)
-    setSelectedSendKeys([])
     healingRef.current = {}
     setHealedUrls((prev) => {
       Object.values(prev).forEach((u) => {
@@ -513,244 +495,6 @@ export function ResultPanel({ p, emptyTitle, emptyHint, plainEmpty }: Props) {
     }
   }
 
-  // 可送出的成片清单（稳定 key，与下载/预览分离）
-  type SendCandidate = {
-    key: string
-    /** 物化优先用的源（尽量原始/data） */
-    sourceUrl: string
-    /** 格子上展示用 */
-    displayUrl: string
-    index: number
-  }
-  const sendCandidates = useMemo(() => {
-    const out: SendCandidate[] = []
-    const seen = new Set<string>()
-    const push = (sourceUrl: string, index: number) => {
-      const src = String(sourceUrl || "").trim()
-      if (!src || seen.has(src)) return
-      const display = resolveUrl(src) || src
-      if (!display) return
-      seen.add(src)
-      out.push({
-        key: `${index}::${src}`,
-        sourceUrl: src,
-        displayUrl: display,
-        index,
-      })
-    }
-    // 批量：按格子顺序，只收成功成片
-    if (batchItems.length > 0) {
-      batchItems.forEach((o, i) => {
-        if (o.status && o.status !== "done") return
-        if (!o.url) return
-        push(o.url, i)
-      })
-    }
-    // 单图 / 缩略条：images 展示列表
-    if (out.length === 0) {
-      images.forEach((u, i) => push(u, i))
-    }
-    return out
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [batchItems, images, healedUrls, brokenUrls, resultTaskId])
-
-  const sendableKeys = useMemo(() => sendCandidates.map((c) => c.key), [sendCandidates])
-  const multiSendable = sendCandidates.length > 1
-
-  // 成片列表变化：只剔除已失效勾选，默认不选（不要自动全选）
-  useEffect(() => {
-    setSelectedSendKeys((prev) => {
-      if (sendableKeys.length === 0) return []
-      return prev.filter((k) => sendableKeys.includes(k))
-    })
-  }, [sendableKeys.join("|")])
-
-  // 生成中退出选图模式
-  useEffect(() => {
-    if (showAsGenerating) {
-      setSendSelectMode(false)
-      setSelectedSendKeys([])
-    }
-  }, [showAsGenerating])
-
-  const selectedCount = selectedSendKeys.filter((k) => sendableKeys.includes(k)).length
-  const allSendSelected = multiSendable && selectedCount === sendableKeys.length && sendableKeys.length > 0
-
-  const toggleSendKey = (key: string) => {
-    setSelectedSendKeys((prev) =>
-      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
-    )
-  }
-  const selectAllSend = () => setSelectedSendKeys(sendableKeys.slice())
-  const clearSendSelection = () => setSelectedSendKeys([])
-
-  const enterSendSelectMode = () => {
-    if (sendCandidates.length === 0) return
-    // 进入选图：默认全部不勾选，由用户主动点选
-    setSelectedSendKeys([])
-    setSendSelectMode(true)
-  }
-  const exitSendSelectMode = () => setSendSelectMode(false)
-
-  // 把结果图作为 File 送到目标工具。
-  // 多张成片 + 目标支持多图：只送勾选的，未勾选不默认全送。
-  // 只有 1 张成片：不论目标是否 multi，直接送当前这张（不必先勾选）。
-  // 先物化 File，再切工具；取图失败时留在当前页并明确提示。
-  const sendToTool = async (
-    targetTool: string,
-    slotKey: string,
-    opts?: { multi?: boolean; targetScalars?: Record<string, string | boolean> },
-  ) => {
-    const selectedSet = new Set(selectedSendKeys)
-    const wantsMulti = !!opts?.multi
-    // 多张成片且目标支持多图：必须先勾选
-    if (wantsMulti && multiSendable) {
-      if (!sendSelectMode) {
-        // 未进入选图就点目标：先进入选图，提示勾选
-        enterSendSelectMode()
-        flashHint("请先勾选要送出的图片")
-        return
-      }
-      if (selectedCount === 0) {
-        flashHint("请先勾选要送出的图片")
-        return
-      }
-    }
-
-    let list: SendCandidate[] = []
-    if (wantsMulti && multiSendable) {
-      // 多选模式：只送勾选
-      list = sendCandidates.filter((c) => selectedSet.has(c.key))
-    } else if (selectedCount > 0) {
-      // 有勾选优先送勾选；单图目标只取第一张
-      const picked = sendCandidates.filter((c) => selectedSet.has(c.key))
-      list = wantsMulti ? picked : picked.slice(0, 1)
-    } else if (sendCandidates.length === 1) {
-      // 只有 1 张成片：直接送，不强制勾选
-      // （目标按钮上 multi=true 时，旧逻辑会走空 picked，误报「没有可送出的图片」）
-      list = sendCandidates.slice(0, 1)
-    } else if (currentUrl) {
-      // 兜底：当前预览这张
-      const hit = sendCandidates.find(
-        (c) => c.displayUrl === currentUrl || c.sourceUrl === currentUrl,
-      )
-      list = hit
-        ? [hit]
-        : [{
-            key: `cur::${currentUrl}`,
-            sourceUrl: currentUrl,
-            displayUrl: currentUrl,
-            index: viewIndex,
-          }]
-    }
-
-    if (list.length === 0) {
-      flashHint(multiSendable ? "请先勾选要送出的图片" : "没有可送出的图片")
-      if (multiSendable && !sendSelectMode) enterSendSelectMode()
-      return
-    }
-    setSending(`${targetTool}-${slotKey}`)
-    try {
-      const files: File[] = []
-      // 只物化用户当前看到/勾选的图片。读取失败就停止，绝不按任务序号拿另一张图顶替。
-      for (let i = 0; i < list.length; i++) {
-        const item = list[i]
-        const url = item.sourceUrl
-        const display = item.displayUrl || resolveUrl(url) || url
-        const candidates = Array.from(new Set([
-          url.startsWith("data:") ? url : "",
-          display,
-          resolveUrl(url) || "",
-          url,
-          healedUrls[url] || "",
-        ].filter(Boolean))).sort((a, b) => {
-          const rank = (u: string) => (u.startsWith("data:") ? 0 : u.startsWith("blob:") ? 1 : 2)
-          return rank(a) - rank(b)
-        })
-        let file: File | null = null
-        const thumb =
-          document.querySelector<HTMLImageElement>(`img[data-result-index="${item.index}"]`) ||
-          document.querySelectorAll<HTMLImageElement>("img[alt^='结果 ']")[item.index] ||
-          null
-        const useImg =
-          (display === currentUrl || url === currentUrl || candidates.includes(currentUrl || "")
-            ? resultImgRef.current
-            : null) || thumb
-        for (const cand of candidates) {
-          file = await materializeImageFile(
-            cand,
-            `result-${resultTaskId?.slice(0, 8) || "img"}-${item.index + 1}.png`,
-            { imgEl: useImg },
-          )
-          if (file && file.size >= 32) break
-          file = null
-        }
-        if (file) files.push(file)
-      }
-
-      if (files.length === 0) {
-        const msg = "结果图读取失败，未切换页面。请重新打开这条任务后再试"
-        flashHint(msg)
-        p.setErrorMsg?.(msg)
-        return
-      }
-
-      const targetLabel =
-        targetTool === "face-upscale" ? "高清放大"
-        : targetTool === "freeform-gen" ? "一句话改图"
-        : targetTool === "face-swap" ? "AI换脸"
-        : targetTool === "outfit-change" ? "AI换装"
-        : "目标工具"
-      if (list.length > 1 && files.length < list.length) {
-        flashHint(`已送出 ${files.length}/${list.length} 张到${targetLabel}（部分图读取失败）`)
-      } else if (files.length > 1) {
-        flashHint(`已送出 ${files.length} 张到${targetLabel}`)
-      } else {
-        flashHint(`已送出 1 张到${targetLabel}`)
-      }
-
-      // freeform / face-upscale 必须在切页前写好 pending，挂载时才能吃到
-      if (targetTool === "freeform-gen") {
-        try {
-          ;(window as any).__freeform_import_files = files
-          ;(window as any).__freeform_import_ts = Date.now()
-          sessionStorage.setItem("freeform_import", "1")
-        } catch { /* ignore */ }
-      }
-      await sendFilesToTool(
-        targetTool,
-        opts?.multi ? { [slotKey]: files.slice() } : { [slotKey]: files[0] },
-        {
-          targetScalars: opts?.targetScalars,
-        },
-      )
-
-      // 高清放大与其它目标统一走 sendFilesToTool 的传送快照，
-      // 不再通过 window/sessionStorage 重写目标槽位。
-      if (targetTool === "freeform-gen") {
-        const reassertFf = () => {
-          try {
-            ;(window as any).__freeform_import_files = files.slice()
-            ;(window as any).__freeform_import_ts = Date.now()
-            sessionStorage.setItem("freeform_import", "1")
-          } catch { /* ignore */ }
-          window.dispatchEvent(new Event("freeform_import_request"))
-          window.dispatchEvent(new Event("freeform_import"))
-        }
-        // 含「本模块 → 本模块」：组件已挂载，多次派发确保一定吃到
-        reassertFf()
-        window.setTimeout(reassertFf, 0)
-        window.setTimeout(reassertFf, 80)
-        window.setTimeout(reassertFf, 200)
-      }
-      setSendSelectMode(false)
-    } catch {
-      p.setErrorMsg?.("结果图读取失败，请重新打开成片后再试")
-    } finally {
-      setSending("")
-    }
-  }
-
   const items = batchItems
   const successCount = items.filter((it) => it.status === "done" && it.url).length
   // 只有真正生成失败才计入失败；地址失效 / unavailable 不算失败
@@ -824,65 +568,30 @@ export function ResultPanel({ p, emptyTitle, emptyHint, plainEmpty }: Props) {
         </div>
       )}
 
-      {/* 批量并发生成视图：网格，先完成可预览下载；选图模式仅影响「送至」 */}
+      {/* 批量并发生成视图：网格，先完成可预览下载 */}
       {hasBatchUi && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
           {items.map((it, i) => {
             if (it.status === "done" && it.url && !brokenUrls[it.url]) {
               const display = resolveUrl(it.url) || it.url
-              const cand = sendCandidates.find((c) => c.index === i) ||
-                sendCandidates.find((c) => c.sourceUrl === it.url || c.displayUrl === display)
-              const sendKey = cand?.key || `${i}::${it.url}`
-              const isChecked = selectedSendKeys.includes(sendKey)
               return (
                 <div
                   key={i}
-                  className={cn(
-                    "group relative overflow-hidden rounded-xl border bg-card shadow-sm transition-all",
-                    sendSelectMode && isChecked
-                      ? "border-primary ring-2 ring-primary/35"
-                      : "border-border",
-                  )}
+                  className="group relative overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-all"
                 >
                   <img
                     src={display}
                     alt={`结果 ${i + 1}`}
                     data-result-index={i}
-                    className={cn(
-                      "aspect-square w-full object-contain p-2",
-                      sendSelectMode ? "cursor-pointer" : "cursor-zoom-in",
-                    )}
+                    className="aspect-square w-full cursor-zoom-in object-contain p-2"
                     onError={() => markBroken(it.url)}
                     onClick={() => {
-                      if (sendSelectMode) {
-                        toggleSendKey(sendKey)
-                        return
-                      }
                       const idx = images.indexOf(display)
                       setViewIndex(idx >= 0 ? idx : Math.max(0, images.indexOf(it.url)))
                       setLightboxOpen(true)
                     }}
                   />
-                  {/* 选图模式：左上角勾选（送至专用，和右上角下载分开） */}
-                  {sendSelectMode && !showAsGenerating && (
-                    <button
-                      type="button"
-                      title={isChecked ? "取消选择" : "选择送出"}
-                      className={cn(
-                        "absolute left-2 top-2 flex h-8 w-8 items-center justify-center rounded-full shadow transition-colors",
-                        isChecked
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-background/90 text-muted-foreground hover:bg-background",
-                      )}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        toggleSendKey(sendKey)
-                      }}
-                    >
-                      <Check className={cn("h-4 w-4", !isChecked && "opacity-40")} />
-                    </button>
-                  )}
-                  {/* 复制 / 下载：右上角，选图模式不隐藏 */}
+                  {/* 复制 / 下载：右上角 */}
                   <div className="absolute right-2 top-2 flex items-center gap-1">
                     <button
                       type="button"
@@ -912,11 +621,6 @@ export function ResultPanel({ p, emptyTitle, emptyHint, plainEmpty }: Props) {
                       <Download className="h-4 w-4" />
                     </button>
                   </div>
-                  {sendSelectMode && isChecked && (
-                    <span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-foreground shadow">
-                      将送出
-                    </span>
-                  )}
                 </div>
               )
             }
@@ -1064,202 +768,6 @@ export function ResultPanel({ p, emptyTitle, emptyHint, plainEmpty }: Props) {
           </p>
         </div>
       )}
-
-      {/* 送至：按图片语义写入目标功能的具体输入槽。 */}
-      {currentUrl && !showAsGenerating && (() => {
-        type TransferAction = {
-          id: string
-          group: string
-          key: string
-          slot: string
-          label: string
-          description: string
-          icon: React.ReactNode
-          multi?: boolean
-          targetScalars?: Record<string, string | boolean>
-        }
-        const actions: TransferAction[] = [
-          { id: "upscale", group: "高清放大", key: "face-upscale", slot: "images", label: "高清放大", description: "作为待高清图片", icon: <Sparkles />, multi: true },
-          { id: "freeform", group: "一句话改图", key: "freeform-gen", slot: "refImages", label: "一句话改图", description: "作为参考图片", icon: <ImagePlus />, multi: true },
-
-          { id: "face-target", group: "AI 换脸", key: "face-swap", slot: "poseBgImages", label: "AI 换脸 · 待换脸图", description: "作为待换脸图片", icon: <Repeat2 />, multi: true },
-          { id: "face-person", group: "AI 换脸", key: "face-swap", slot: "personImage", label: "AI 换脸", description: "作为人物脸部参考", icon: <Repeat2 /> },
-          { id: "face-angle-1", group: "AI 换脸", key: "face-swap", slot: "personAngleImage1", label: "AI 换脸", description: "作为其他角度参考 1", icon: <Repeat2 /> },
-          { id: "face-angle-2", group: "AI 换脸", key: "face-swap", slot: "personAngleImage2", label: "AI 换脸", description: "作为其他角度参考 2", icon: <Repeat2 /> },
-          { id: "face-angle-3", group: "AI 换脸", key: "face-swap", slot: "personAngleImage3", label: "AI 换脸", description: "作为其他角度参考 3", icon: <Repeat2 /> },
-
-          { id: "outfit-person-top", group: "AI 换装", key: "outfit-change", slot: "personImages", label: "AI 换装 · 待换人物", description: "作为单件上装待换人物", icon: <Scissors />, multi: true, targetScalars: { outfitMode: "single", singlePart: "top", modelVariant: "top" } },
-          { id: "outfit-person-bottom", group: "AI 换装", key: "outfit-change", slot: "personImages", label: "AI 换装", description: "作为单件下装待换人物", icon: <Scissors />, multi: true, targetScalars: { outfitMode: "single", singlePart: "bottom", modelVariant: "bottom" } },
-          { id: "outfit-person-multi", group: "AI 换装", key: "outfit-change", slot: "personImages", label: "AI 换装", description: "作为多件换装待换人物", icon: <Scissors />, multi: true, targetScalars: { outfitMode: "multi", singlePart: "top", modelVariant: "multi" } },
-          { id: "outfit-top-ref", group: "AI 换装", key: "outfit-change", slot: "topImage", label: "AI 换装", description: "作为上衣参考", icon: <Scissors />, targetScalars: { outfitMode: "single", singlePart: "top", modelVariant: "top" } },
-          { id: "outfit-bottom-ref", group: "AI 换装", key: "outfit-change", slot: "bottomImage", label: "AI 换装", description: "作为下装参考", icon: <Scissors />, targetScalars: { outfitMode: "single", singlePart: "bottom", modelVariant: "bottom" } },
-          { id: "outfit-top-detail", group: "AI 换装", key: "outfit-change", slot: "topDetailImage", label: "AI 换装", description: "作为多件上装细节", icon: <Scissors />, targetScalars: { outfitMode: "multi", singlePart: "top", modelVariant: "multi" } },
-          { id: "outfit-bottom-detail", group: "AI 换装", key: "outfit-change", slot: "bottomDetailImage", label: "AI 换装", description: "作为多件下装细节", icon: <Scissors />, targetScalars: { outfitMode: "multi", singlePart: "top", modelVariant: "multi" } },
-
-        ]
-        const recommendedIds = ["upscale", "freeform", "face-target", "outfit-person-top"]
-        const recommended = recommendedIds
-          .map((id) => actions.find((action) => action.id === id))
-          .filter(Boolean) as TransferAction[]
-        const moreActions = actions.filter((action) => action.id !== "upscale" && action.id !== "freeform")
-        const groups = Array.from(new Set(moreActions.map((action) => action.group)))
-        const canPick = multiSendable
-        // 多张成片才要求先勾选；只有 1 张时直接可送
-        const sendDisabled = !!sending || (canPick && sendSelectMode && selectedCount === 0)
-        return (
-          <div className="space-y-2 rounded-xl border border-primary/20 bg-primary/[0.03] p-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-primary">送至下一功能</span>
-              {canPick ? (
-                <span className="text-[11px] text-muted-foreground">
-                  {sendSelectMode
-                    ? `已选 ${selectedCount}/${sendCandidates.length} 张 · 点图片勾选后再送出`
-                    : `共 ${sendCandidates.length} 张 · 请先选择要送的图`}
-                </span>
-              ) : (
-                <span className="text-[11px] text-muted-foreground">将送出当前这张成片</span>
-              )}
-              {downloadHint && (
-                <span className="ml-auto rounded-full bg-foreground/85 px-2.5 py-0.5 text-[11px] font-medium text-background">
-                  {downloadHint}
-                </span>
-              )}
-            </div>
-
-            {canPick && (
-              <div className="flex flex-wrap items-center gap-2">
-                {!sendSelectMode ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    className="h-8 gap-1.5 rounded-lg"
-                    onClick={enterSendSelectMode}
-                  >
-                    <Check className="h-3.5 w-3.5" />
-                    选择要送的图
-                  </Button>
-                ) : (
-                  <>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      className="h-8 rounded-lg"
-                      onClick={selectAllSend}
-                      disabled={allSendSelected}
-                    >
-                      全选
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-8 rounded-lg"
-                      onClick={clearSendSelection}
-                      disabled={selectedCount === 0}
-                    >
-                      清空
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-8 rounded-lg text-muted-foreground"
-                      onClick={exitSendSelectMode}
-                    >
-                      完成选择
-                    </Button>
-                    <Badge variant="outline" className="h-7 gap-1 rounded-full px-2.5 text-xs">
-                      将送出 {selectedCount} 张
-                    </Badge>
-                  </>
-                )}
-              </div>
-            )}
-
-            <div className="flex flex-wrap gap-2">
-              {recommended.map((action) => {
-                const sendingKey = `${action.key}-${action.slot}`
-                const countLabel = action.multi
-                  ? (canPick ? selectedCount : 1)
-                  : 1
-                return (
-                  <Button
-                    key={action.id}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={sendDisabled}
-                    onClick={() => void sendToTool(action.key, action.slot, {
-                      multi: action.multi,
-                      targetScalars: action.targetScalars,
-                    })}
-                    className="gap-1.5 border-primary/25 bg-background hover:bg-primary/10 hover:text-primary"
-                    title={action.description}
-                  >
-                    {sending === sendingKey ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : action.icon}
-                    {action.label}
-                    {action.multi && countLabel > 0 ? (
-                      <span className="rounded-full bg-primary/15 px-1.5 text-[10px] font-semibold text-primary">
-                        {countLabel}
-                      </span>
-                    ) : null}
-                  </Button>
-                )
-              })}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={sendDisabled}
-                    className="gap-1.5 border-primary/25 bg-background hover:bg-primary/10 hover:text-primary"
-                  >
-                    更多用途
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-64">
-                  <DropdownMenuLabel>选择目标功能和图片用途</DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  {groups.map((group) => {
-                    const groupActions = moreActions.filter((action) => action.group === group)
-                    return (
-                      <DropdownMenuSub key={group}>
-                        <DropdownMenuSubTrigger>
-                          {groupActions[0]?.icon}
-                          {group}
-                        </DropdownMenuSubTrigger>
-                        <DropdownMenuSubContent className="w-64">
-                          {groupActions.map((action) => (
-                            <DropdownMenuItem
-                              key={action.id}
-                              onSelect={() => void sendToTool(action.key, action.slot, {
-                                multi: action.multi,
-                                targetScalars: action.targetScalars,
-                              })}
-                              className="items-start"
-                            >
-                              <span className="flex min-w-0 flex-col">
-                                <span>{action.description}</span>
-                                <span className="text-[11px] text-muted-foreground">
-                                  {action.multi ? "支持传送多张" : "使用当前或首张图片"}
-                                </span>
-                              </span>
-                            </DropdownMenuItem>
-                          ))}
-                        </DropdownMenuSubContent>
-                      </DropdownMenuSub>
-                    )
-                  })}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          </div>
-        )
-      })()}
 
       <TaskProgress
         jobStatus={jobStatus === "failed" && /421|queue limit|并发数已达|并发.*上限|请降低并发|rate limit|队列/i.test(String(errorMsg || "")) ? "idle" : jobStatus}

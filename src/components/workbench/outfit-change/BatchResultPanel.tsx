@@ -223,7 +223,7 @@ function HistoryCard({ item, p, onRestore, highlighted, running, toolLabel, elap
 }
 
 /**
- * 中间批次结果卡片流：顶部复用「批量操作 / 日期筛选」，下面按历史任务倒序渲染卡片。
+ * 中间批次结果卡片流：按历史任务倒序渲染卡片。
  * 当前正在生成的单张结果作为首卡显示（带进度），完成后进入历史卡片流。
  */
 export function BatchResultPanel({ p, filterToolKey, selectedTaskId, locateNonce }: Props) {

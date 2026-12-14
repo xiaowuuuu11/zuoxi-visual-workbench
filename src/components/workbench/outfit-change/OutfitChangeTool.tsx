@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Info, CalendarDays, ListChecks } from "lucide-react"
 import {
   Select,
   SelectContent,
@@ -308,14 +307,6 @@ export function OutfitChangeTool({ p }: Props) {
                   <span className="text-destructive">*</span> 选择参考图
                   <span className="ml-1 text-[11px] font-normal text-muted-foreground">（多选）</span>
                 </div>
-                <button type="button" className="flex items-center gap-0.5 text-[11px] text-[#C08A3E] hover:underline">
-                  <Info className="h-3 w-3" /> 上传规则
-                </button>
-              </div>
-              <div className="mb-2 flex gap-4 border-b border-[#E8E7E0] text-[12px]">
-                <span className="border-b-2 border-[#C08A3E] pb-1.5 font-semibold text-[#8A6A32]">上传参考图</span>
-                <span className="pb-1.5 text-muted-foreground">系统生成参考图</span>
-                <span className="pb-1.5 text-muted-foreground">自动设计</span>
               </div>
               <MultiImageUploader
                 label=""
@@ -422,16 +413,6 @@ export function OutfitChangeTool({ p }: Props) {
 
         {/* ============ 中：批次结果列表 ============ */}
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex items-center gap-2 border-b border-[#ECEBE4] bg-white px-4 py-2.5">
-            <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E4DC] px-2.5 py-1.5 text-[12px] font-medium text-foreground/70 hover:bg-muted/50">
-              <ListChecks className="h-3.5 w-3.5" />
-              批量操作
-            </button>
-            <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E4DC] px-2.5 py-1.5 text-[12px] font-medium text-foreground/70 hover:bg-muted/50">
-              <CalendarDays className="h-3.5 w-3.5" />
-              日期筛选
-            </button>
-          </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
             <BatchResultPanel
               p={p}

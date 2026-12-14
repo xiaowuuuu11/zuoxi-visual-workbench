@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { getTool, TOOL_REGISTRY, type AigcToolConfig } from '@/config/toolRegistry'
-import { CREATIVE_BOARDS } from '@/config/creativeBoards'
+import { CREATIVE_BOARDS, boardByToolKey } from '@/config/creativeBoards'
 import type { SlotItem } from '@/components/workbench/common/MultiImageUploader'
 import { recordGenerated } from "@/lib/downloadStats"
 import {
@@ -4794,6 +4794,8 @@ export function useWorkbench() {
         })
         const walletKey = creativeAigcKey(loadRhConfig())
         const finalImages: string[] = []
+        /** 状态文案用板块名（自由换衣 / 换脸换背景），不再把模型 slug 写给用户看 */
+        const runLabel = boardByToolKey(runToolKey)?.name || '生成'
         setRunOutputs(plan.jobs.map(() => ({ url: '', status: 'pending' as const, elapsed: 0 })))
         for (let i = 0; i < plan.jobs.length; i++) {
           if (runCtrl.signal.aborted) throw new DOMException('aborted', 'AbortError')
@@ -4803,8 +4805,8 @@ export function useWorkbench() {
           setRunOutputs((prev) => prev.map((it, idx) =>
             idx === i ? { url: '', status: 'processing' as const, elapsed: 0 } : it))
           setRunStatus(plan.jobs.length > 1
-            ? `${plan.modelId} 生成中 ${i + 1}/${plan.jobs.length}…`
-            : `${plan.modelId} 生成中…`)
+            ? `${runLabel}中 ${i + 1}/${plan.jobs.length}…`
+            : `${runLabel}中…`)
           const urls = await runCreativeAigcJob({
             slug: plan.slug,
             prompt: job.prompt,

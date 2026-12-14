@@ -329,11 +329,6 @@ export function OutfitChangeTool({ p }: Props) {
                 onPickLibrary={() => setPicker({ open: true, kind: "generated", category: null, target: "ref" })}
                 libraryLabel="从历史记录导入"
               />
-              <div className="mt-2 flex items-center justify-end">
-                <span className="rounded-full bg-[#E9E8E1] px-2 py-0.5 text-[10px] tabular-nums text-muted-foreground">
-                  {personItems.length}/{OUTFIT_MAX_REFERENCE_IMAGES}
-                </span>
-              </div>
             </div>
           </div>
 

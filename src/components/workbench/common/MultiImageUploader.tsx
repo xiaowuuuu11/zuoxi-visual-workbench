@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react"
-import { ImagePlus, X, UploadCloud, Trash2, FolderOpen, Pencil, ZoomIn, GripVertical, Plus } from "lucide-react"
+import { X, UploadCloud, Trash2, FolderOpen, Pencil, ZoomIn, GripVertical, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { Button } from "@/components/ui/button"
 import { DrawingCanvas } from "./DrawingCanvas"
 import { ImageLightbox } from "./ImageLightbox"
 import { useImageLimitGate } from "./ImageCompressDialog"
@@ -57,7 +56,7 @@ const REORDER_MIME = "application/x-workbench-slot-index"
 export function MultiImageUploader({
   label, items, maxCount = 10, onChange, onUpload, onPickLibrary,
   libraryLabel = "历史记录",
-  uploading, onClearAll, examples, badgeStartIndex, badgeConstant, hint, composer, tone = "warm", large = false, banner = false,
+  onClearAll, examples, badgeStartIndex, badgeConstant, hint, composer, tone = "warm", large = false, banner = false,
 }: MultiImageUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [fileDragOver, setFileDragOver] = useState(false)
@@ -644,44 +643,14 @@ export function MultiImageUploader({
         />
       )}
 
-      {items.length > 0 && !banner && (
-        <div className="flex items-center justify-between px-0.5">
-          <span className="text-xs text-muted-foreground">
-            {items.length}/{maxCount}
-          </span>
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 gap-1 text-xs text-muted-foreground hover:text-foreground"
-              onClick={() => inputRef.current?.click()}
-              disabled={uploading || items.length >= maxCount}
-            >
-              <ImagePlus className="h-3 w-3" /> 继续添加
-            </Button>
-            {onPickLibrary && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 gap-1 text-xs text-muted-foreground hover:text-primary"
-                onClick={onPickLibrary}
-              >
-                <FolderOpen className="h-3 w-3" /> {libraryLabel}
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 gap-1 text-xs text-muted-foreground hover:text-destructive"
-              onClick={clearAll}
-            >
-              <Trash2 className="h-3 w-3" /> 清空
-            </Button>
-          </div>
-        </div>
+      {items.length > 0 && !banner && onPickLibrary && (
+        <button
+          type="button"
+          onClick={onPickLibrary}
+          className="mt-1.5 inline-flex items-center gap-1 px-0.5 text-[11px] text-muted-foreground transition-colors hover:text-[#C08A3E]"
+        >
+          <FolderOpen className="h-3 w-3" /> {libraryLabel}
+        </button>
       )}
     </div>
   )

@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ImageOff, Loader2, Pencil, RotateCcw, Square, Download, X, Check } from "lucide-react"
 import { ImageLightbox } from "@/components/workbench/common/ImageLightbox"
-import { TaskProgress } from "@/components/workbench/common/TaskProgress"
 import { proxiedImageUrl } from "@/lib/imageProxy"
 import { downloadImage } from "@/lib/download"
 import { cn } from "@/lib/utils"
 import type { WorkbenchProps } from "@/pages/Workbench/useWorkbench"
 import type { LocalHistoryItem } from "@/pages/Workbench/useWorkbench"
 import type { SnapshotImage } from "@/lib/assetStore"
+import { boardByToolKey } from "@/config/creativeBoards"
 
 interface Props {
   p: WorkbenchProps
@@ -52,11 +52,17 @@ function useBlobUrls(items: Array<{ key: string; img?: SnapshotImage | null }>) 
 }
 
 /** 单条历史卡片：输入缩略图 + 批次 ID + 成片 + 备注名 + 重新生成/重新编辑 */
-function HistoryCard({ item, p, onRestore, highlighted }: {
+function HistoryCard({ item, p, onRestore, highlighted, running, toolLabel, elapsedSec, onCancel }: {
   item: LocalHistoryItem
   p: WorkbenchProps
   onRestore: (it: LocalHistoryItem) => void
   highlighted?: boolean
+  /** 这一单正在生成：成片区直接显示「XX 中…」，不再写「成片暂不可用」 */
+  running?: boolean
+  /** 当前板块名，例如「自由换衣」 */
+  toolLabel: string
+  elapsedSec?: number
+  onCancel?: () => void
 }) {
   const [editingName, setEditingName] = useState(false)
   const [draftName, setDraftName] = useState(String(item.title || item.prompt || "未命名"))
@@ -130,6 +136,26 @@ function HistoryCard({ item, p, onRestore, highlighted }: {
             <Download className="h-3.5 w-3.5" />
           </button>
         </div>
+      ) : running ? (
+        <div className="relative flex h-32 w-full max-w-[300px] flex-col items-center justify-center gap-2 rounded-lg border border-[#ECEBE4] bg-[#F7F6F1]">
+          <Loader2 className="h-5 w-5 animate-spin text-[#C08A3E]" />
+          <span className="text-[12px] font-medium text-foreground/70">
+            {toolLabel}中{elapsedSec && elapsedSec > 0 ? ` · ${elapsedSec}s` : "…"}
+          </span>
+          {onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="mt-0.5 inline-flex items-center gap-1 rounded-lg border border-destructive/30 bg-white/70 px-2 py-1 text-[11px] text-destructive hover:bg-destructive/5"
+            >
+              <Square className="h-3 w-3 fill-current" /> 取消
+            </button>
+          )}
+        </div>
+      ) : item.status === "queued" ? (
+        <div className="flex h-32 w-full max-w-[300px] flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#E5E4DC] bg-[#F7F6F1] text-muted-foreground">
+          <span className="text-[11px]">排队中…</span>
+        </div>
       ) : (
         <div className="flex h-32 w-full max-w-[300px] flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#E5E4DC] bg-[#F7F6F1] text-muted-foreground">
           <ImageOff className="h-6 w-6 opacity-50" />
@@ -137,7 +163,9 @@ function HistoryCard({ item, p, onRestore, highlighted }: {
         </div>
       )}
 
-      {/* 备注名 */}
+      {/* 备注名 / 操作：生成中不显示 */}
+      {!running && (
+      <>
       <div className="mt-2 flex items-center gap-1 text-[12px] text-foreground/70">
         <span>备注名</span>
         {editingName ? (
@@ -181,6 +209,8 @@ function HistoryCard({ item, p, onRestore, highlighted }: {
           <Pencil className="h-3.5 w-3.5" /> 重新编辑
         </button>
       </div>
+      </>
+      )}
 
       {lightbox && (
         <ImageLightbox
@@ -224,6 +254,11 @@ export function BatchResultPanel({ p, filterToolKey, selectedTaskId, locateNonce
 
   const currentUrl = p.resultUrl ? proxiedImageUrl(p.resultUrl) : null
   const running = Boolean(p.isGenerating)
+  /** 当前板块名（自由换衣 / 换脸换背景），生成中直接用它代替模型名 */
+  const toolLabel = boardByToolKey(filterToolKey || String(p.activeToolKey || ""))?.name || "生成"
+  const runningId = p.runningTaskId || null
+  /** 生成中的那一单已经在历史卡里：由那张卡自己显示「XX 中…」，不再额外盖一张顶部卡 */
+  const runningInFeed = Boolean(running && runningId && history.some((h) => h.id === runningId))
 
   // 同一张成片不要显示两次：若当前结果图已经在历史卡里出现（生成完成会自动入历史，
   // 或点「重新编辑」回看历史时被写回 resultUrl），就只保留历史卡，不再单独渲染「当前结果」卡。
@@ -238,27 +273,22 @@ export function BatchResultPanel({ p, filterToolKey, selectedTaskId, locateNonce
 
   return (
     <div ref={feedRef} className="space-y-3">
-      {/* 生成中 / 当前结果 首卡 */}
-      {running && (
+      {/* 生成中首卡：直接把「XX 中…」写在成片位上（该单还没进历史流时才需要） */}
+      {running && !runningInFeed && (
         <div className="rounded-xl border border-[#ECEBE4] bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-          <div className="mb-2 flex items-center gap-2">
-            <span className="flex h-12 w-12 items-center justify-center rounded-md border border-[#E5E4DC] bg-[#F7F6F1]">
-              <Loader2 className="h-5 w-5 animate-spin text-[#C08A3E]" />
+          <div className="relative flex h-32 w-full max-w-[300px] flex-col items-center justify-center gap-2 rounded-lg border border-[#ECEBE4] bg-[#F7F6F1]">
+            <Loader2 className="h-5 w-5 animate-spin text-[#C08A3E]" />
+            <span className="text-[12px] font-medium text-foreground/70">
+              {toolLabel}中{p.elapsedSec && p.elapsedSec > 0 ? ` · ${p.elapsedSec}s` : "…"}
             </span>
-            <span className="text-[12px] font-medium text-foreground/60">当前任务生成中…</span>
             <button
               type="button"
               onClick={() => void p.cancelGenerate?.()}
-              className="ml-auto inline-flex items-center gap-1 rounded-lg border border-destructive/30 px-2 py-1 text-[11px] text-destructive hover:bg-destructive/5"
+              className="mt-0.5 inline-flex items-center gap-1 rounded-lg border border-destructive/30 bg-white/70 px-2 py-1 text-[11px] text-destructive hover:bg-destructive/5"
             >
               <Square className="h-3 w-3 fill-current" /> 取消
             </button>
           </div>
-          <TaskProgress
-            jobStatus="running"
-            progressText={String(p.jobDisplayStatus || "AI 生成中…")}
-            errorText={String(p.errorMsg || "")}
-          />
         </div>
       )}
 
@@ -301,6 +331,10 @@ export function BatchResultPanel({ p, filterToolKey, selectedTaskId, locateNonce
           p={p}
           onRestore={onRestore}
           highlighted={item.id === selectedTaskId}
+          running={Boolean(running && runningId === item.id)}
+          toolLabel={toolLabel}
+          elapsedSec={p.elapsedSec}
+          onCancel={() => void p.cancelGenerate?.()}
         />
       ))}
 

@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/select"
 import { SEEDREAM_MODEL_DEFS, resolveCreativeSlug } from "@/config/creativeModels"
 import {
-  buildFacePrompt, faceAvailableRefs, faceRefHint, faceRefLabel, faceRefNumbers,
+  buildFacePrompt, faceAvailableRefs, faceImageRoles, faceRefHint, faceRefLabel, faceRefNumbers,
   FACE_PROMPT_TEMPLATE,
 } from "@/config/facePromptTemplate"
 import { PromptTemplateEditor } from "@/components/workbench/outfit-change/PromptTemplateEditor"
@@ -97,6 +97,15 @@ export function FaceSwapTool({ p }: Props) {
   const autoPrompt = buildFacePrompt(promptState)
   const availableRefs = faceAvailableRefs(promptState)
   const originalRefNumber = faceRefNumbers(promptState).original
+  // 提示词 chip 里的缩略图：按 faceImageRoles 的实际送图顺序取对应已上传图
+  const refImages: Record<number, string> = {}
+  faceImageRoles(promptState).forEach((role, i) => {
+    const url =
+      role === "background" ? background?.previewUrl
+      : role === "model" ? person?.previewUrl
+      : poseBgItems[0]?.previewUrl
+    if (url) refImages[i + 1] = url
+  })
   const refLabel = faceRefLabel(promptState)
   const canRun = promptState.hasReference && (promptState.hasModel || promptState.hasBackground)
 
@@ -250,6 +259,7 @@ export function FaceSwapTool({ p }: Props) {
                 onClear={onPromptClear}
                 onRegenerate={onPromptRegenerate}
                 availableRefs={availableRefs}
+                refImages={refImages}
                 emptyHint={faceRefHint(promptState)}
                 regenerateDefault={autoPrompt || FACE_PROMPT_TEMPLATE}
               />

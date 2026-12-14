@@ -1,5 +1,5 @@
-import { useState } from "react"
-import { RotateCcw, X } from "lucide-react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { AtSign, RotateCcw, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 /**
@@ -57,43 +57,10 @@ export function buildOutfitPrompt({ hasReference, garmentCount, hasModel }: Outf
   return lines.join("\n")
 }
 
-/** 把文本里的 @图N 渲染成带缩略图的高亮 chip；未上传的引用置灰提示 */
-function renderHighlighted(
-  text: string,
-  availableRefs?: number[],
-  refImages?: Record<number, string>,
-) {
-  return text.split(/(@图\d+)/g).map((part, i) => {
-    if (!/^@图\d+$/.test(part)) {
-      return <span key={i} className="whitespace-pre-wrap">{part}</span>
-    }
-    const n = Number(part.slice(2))
-    const active = !availableRefs || availableRefs.includes(n)
-    const img = refImages?.[n]
-    return (
-      <span
-        key={i}
-        title={active ? `${part} 已上传` : `${part} 未上传，请先在上方上传对应图片`}
-        className={cn(
-          "mx-0.5 inline-flex items-center gap-1 rounded-full py-px pl-0.5 pr-1.5 align-baseline text-[11px] font-semibold leading-tight",
-          active
-            ? "bg-[#E9EFF8] text-[#3D6FA8] ring-1 ring-[#3D6FA8]/20"
-            : "bg-muted text-muted-foreground/70 line-through",
-        )}
-      >
-        {img && (
-          <img
-            src={img}
-            alt=""
-            draggable={false}
-            className="h-4 w-4 shrink-0 rounded-full object-cover ring-1 ring-[#3D6FA8]/30"
-          />
-        )}
-        {part.slice(1)}
-      </span>
-    )
-  })
-}
+const CHIP_ACTIVE =
+  "mx-0.5 inline-flex select-none items-center gap-1 rounded-full py-px pl-0.5 pr-1.5 align-baseline text-[11px] font-semibold leading-tight bg-[#E9EFF8] text-[#3D6FA8] ring-1 ring-[#3D6FA8]/20"
+const CHIP_MISSING =
+  "mx-0.5 inline-flex select-none items-center gap-1 rounded-full py-px pl-0.5 pr-1.5 align-baseline text-[11px] font-semibold leading-tight bg-muted text-muted-foreground/70 line-through"
 
 interface Props {
   value: string
@@ -114,64 +81,303 @@ interface Props {
   embedded?: boolean
 }
 
-/** 带图片引用高亮的提示词编辑器：展示态 chip，点击进入纯文本编辑。
- *  提示词区固定显示 3 行、超长内部滚动；清除/重新生成浮在右下角，不额外占一行。 */
+/**
+ * 提示词编辑器：始终可编辑的富文本区，@图N 一直是「带缩略图的 chip」，
+ * 点进去不会掉回纯文本。输入 @ 或点「@图片」可在光标处插入图片引用。
+ * 内部用 contenteditable 承载 chip，输入时把 DOM 序列化回纯文本交给上层。
+ */
 export function PromptTemplateEditor({
   value, onChange, onClear, onRegenerate, availableRefs, refImages,
-  emptyHint = "上传图片后自动生成对应提示词：@图1 参考图 / @图2 服装图 / @图3 模特图。也可点击手动输入。",
+  emptyHint = "上传图片后自动生成对应提示词：@图1 参考图 / @图2 服装图 / @图3 模特图。输入 @ 可插入图片引用。",
   regenerateDefault = "",
   embedded = false,
 }: Props) {
-  const [editing, setEditing] = useState(false)
+  const editorRef = useRef<HTMLDivElement | null>(null)
+  /** 上一次与 DOM 同步过的纯文本，用于区分「自己输入」和「外部赋值」 */
+  const lastTextRef = useRef<string>("")
+  /** 插入引用时用的光标位置（@ 触发时是那个 @ 的选区，按钮触发时是折叠光标） */
+  const insertRangeRef = useRef<Range | null>(null)
+  const [picker, setPicker] = useState<{ left: number; top: number } | null>(null)
+  const [empty, setEmpty] = useState(!value)
+  /** 上一次重绘时用的缩略图签名，避免无关 re-render 反复重建 DOM */
+  const renderedSigRef = useRef<string>("")
+
+  /** 生成一个 @图N chip 的 DOM 节点（contenteditable=false，整体当原子用） */
+  const makeChip = useCallback(
+    (n: number) => {
+      const active = !availableRefs || availableRefs.includes(n)
+      const chip = document.createElement("span")
+      chip.dataset.ref = String(n)
+      chip.contentEditable = "false"
+      chip.className = active ? CHIP_ACTIVE : CHIP_MISSING
+      chip.title = active ? `图${n} 已上传` : `图${n} 未上传，请先在上方上传对应图片`
+      const img = refImages?.[n]
+      if (img) {
+        const el = document.createElement("img")
+        el.src = img
+        el.alt = ""
+        el.draggable = false
+        el.className = "h-4 w-4 shrink-0 rounded-full object-cover ring-1 ring-[#3D6FA8]/30"
+        chip.appendChild(el)
+      }
+      chip.appendChild(document.createTextNode(`图${n}`))
+      return chip
+    },
+    [availableRefs, refImages],
+  )
+
+  /** 纯文本 → DOM（文字节点 + chip 节点） */
+  const renderValue = useCallback(
+    (text: string) => {
+      const el = editorRef.current
+      if (!el) return
+      el.innerHTML = ""
+      for (const part of text.split(/(@图\d+)/g)) {
+        if (!part) continue
+        const m = /^@图(\d+)$/.exec(part)
+        if (m) el.appendChild(makeChip(Number(m[1])))
+        else el.appendChild(document.createTextNode(part))
+      }
+      lastTextRef.current = text
+    },
+    [makeChip],
+  )
+
+  /** DOM → 纯文本：chip 还原成 @图N，换行还原成 \n */
+  const serialize = useCallback(() => {
+    const el = editorRef.current
+    if (!el) return ""
+    let out = ""
+    const walk = (node: Node) => {
+      node.childNodes.forEach((child) => {
+        if (child.nodeType === Node.TEXT_NODE) {
+          out += child.textContent || ""
+          return
+        }
+        if (child.nodeName === "BR") {
+          out += "\n"
+          return
+        }
+        const childEl = child as HTMLElement
+        if (childEl.dataset?.ref) {
+          out += `@图${childEl.dataset.ref}`
+          return
+        }
+        if (childEl.nodeName === "DIV" || childEl.nodeName === "P") {
+          if (out && !out.endsWith("\n")) out += "\n"
+          walk(childEl)
+          return
+        }
+        walk(childEl)
+      })
+    }
+    walk(el)
+    return out
+  }, [])
+
+  /** 外部赋值 / 缩略图更新时重绘；自己输入时不打断光标 */
+  const chipSig = `${(availableRefs || []).join(",")}|${Object.entries(refImages || {}).map(([k, v]) => `${k}:${v}`).join(",")}`
+  useEffect(() => {
+    const el = editorRef.current
+    if (!el) return
+    const isFocused = document.activeElement === el
+    if (value !== lastTextRef.current) {
+      // 正在输入时不重绘，否则光标会跳
+      if (isFocused) return
+      renderValue(value)
+      setEmpty(!value)
+      renderedSigRef.current = chipSig
+      return
+    }
+    // 文本没变：只有缩略图/编号变了才静默重绘，让新上传的图进 chip
+    if (!isFocused && renderedSigRef.current !== chipSig) {
+      renderValue(value)
+      renderedSigRef.current = chipSig
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, chipSig, renderValue])
+
+  const commit = () => {
+    const text = serialize()
+    lastTextRef.current = text
+    setEmpty(!text)
+    onChange(text)
+  }
+
+  /** 打开插入面板：把当前位置记下来（@ 场景会把那个 @ 一起选中） */
+  const openPickerAtCaret = (deleteAt: boolean) => {
+    const el = editorRef.current
+    if (!el) return
+    const box = el.getBoundingClientRect()
+    let range: Range | null = null
+    const sel = window.getSelection()
+    if (sel && sel.rangeCount && el.contains(sel.anchorNode)) {
+      const r = sel.getRangeAt(0).cloneRange()
+      r.collapse(true)
+      if (deleteAt && r.startContainer.nodeType === Node.TEXT_NODE && r.startOffset > 0) {
+        r.setStart(r.startContainer, r.startOffset - 1)
+      }
+      range = r
+    } else {
+      const r = document.createRange()
+      r.selectNodeContents(el)
+      r.collapse(false)
+      range = r
+    }
+    insertRangeRef.current = range
+    const rect = range.getBoundingClientRect()
+    setPicker({
+      left: Math.max(0, Math.min(rect.left - box.left, Math.max(0, box.width - 190))),
+      top: Math.max(0, rect.bottom - box.top + 4),
+    })
+  }
+
+  const insertRef = (n: number) => {
+    const el = editorRef.current
+    setPicker(null)
+    if (!el) return
+    const range = insertRangeRef.current
+    insertRangeRef.current = null
+    el.focus()
+    if (!range) {
+      openPickerAtCaret(false)
+      return
+    }
+    range.deleteContents()
+    const chip = makeChip(n)
+    range.insertNode(chip)
+    const space = document.createTextNode(" ")
+    chip.after(space)
+    const after = document.createRange()
+    after.setStartAfter(space)
+    after.collapse(true)
+    const sel = window.getSelection()
+    sel?.removeAllRanges()
+    sel?.addRange(after)
+    commit()
+  }
+
+  const handleInput = () => {
+    commit()
+    const el = editorRef.current
+    const sel = window.getSelection()
+    if (!el || !sel || !sel.rangeCount) {
+      setPicker(null)
+      return
+    }
+    const range = sel.getRangeAt(0)
+    const node = range.startContainer
+    // 刚输入了一个 @ → 弹出图片列表
+    if (node.nodeType === Node.TEXT_NODE && range.startOffset > 0) {
+      const before = (node.textContent || "").slice(0, range.startOffset)
+      if (before.endsWith("@")) {
+        openPickerAtCaret(true)
+        return
+      }
+    }
+    setPicker(null)
+  }
+
+  const pickerRefs = availableRefs && availableRefs.length ? availableRefs : []
 
   return (
-    <div className={cn(
-      "relative",
-      embedded ? "bg-transparent" : "rounded-lg border border-border bg-[#FAFAF7]",
-    )}>
-      {editing ? (
-        <textarea
-          autoFocus
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onBlur={() => setEditing(false)}
-          placeholder="输入提示词；用 @图1 @图2 @图3 引用已上传的图片…"
-          className="h-[76px] w-full resize-none overflow-y-auto rounded-lg bg-transparent p-2.5 text-[11px] leading-relaxed text-foreground outline-none"
-        />
-      ) : (
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => setEditing(true)}
-          onKeyDown={(e) => { if (e.key === "Enter") setEditing(true) }}
-          title={value || emptyHint}
-          className={cn(
-            "h-[76px] cursor-text overflow-y-auto p-2.5 text-[11px] leading-relaxed text-foreground/80",
-            !value && "text-muted-foreground",
-          )}
-        >
-          {value
-            ? renderHighlighted(value, availableRefs, refImages)
-            : emptyHint}
+    <div className={cn("relative", embedded ? "bg-transparent" : "rounded-lg border border-border bg-[#FAFAF7]")}>
+      {empty && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 p-2.5 pr-24 text-[11px] leading-relaxed text-muted-foreground">
+          {emptyHint}
         </div>
       )}
-      {/* 清除 / 重新生成：浮在提示词右下角，半透明底不遮挡文字，不额外占一行 */}
+      <div
+        ref={editorRef}
+        contentEditable
+        suppressContentEditableWarning
+        role="textbox"
+        aria-multiline
+        spellCheck={false}
+        onInput={handleInput}
+        onBlur={() => setPicker(null)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault()
+            document.execCommand("insertLineBreak")
+            return
+          }
+          if (e.key === "Escape") setPicker(null)
+        }}
+        onPaste={(e) => {
+          e.preventDefault()
+          const text = e.clipboardData.getData("text/plain")
+          document.execCommand("insertText", false, text)
+        }}
+        className="h-[84px] w-full cursor-text overflow-y-auto whitespace-pre-wrap break-words p-2.5 pb-6 text-[11px] leading-relaxed text-foreground outline-none"
+      />
+
+      {/* @图片 / 清除 / 重新生成：浮在提示词右下角，半透明底不遮挡文字 */}
       <div className="pointer-events-none absolute bottom-1 right-2 flex items-center gap-1">
         <button
           type="button"
-          onClick={() => { (onClear ?? (() => onChange("")))(); setEditing(false) }}
+          title="插入图片引用（也可直接输入 @）"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            if (picker) {
+              setPicker(null)
+              return
+            }
+            editorRef.current?.focus()
+            openPickerAtCaret(false)
+          }}
+          className="pointer-events-auto inline-flex items-center gap-0.5 rounded bg-white/85 px-1.5 py-0.5 text-[10px] text-muted-foreground shadow-sm backdrop-blur-sm hover:bg-white hover:text-[#3D6FA8]"
+        >
+          <AtSign className="h-3 w-3" /> 图片
+        </button>
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => { (onClear ?? (() => onChange("")))(); setPicker(null) }}
           className="pointer-events-auto inline-flex items-center gap-0.5 rounded bg-white/85 px-1.5 py-0.5 text-[10px] text-muted-foreground shadow-sm backdrop-blur-sm hover:bg-white hover:text-foreground"
         >
           <X className="h-3 w-3" /> 清除
         </button>
         <button
           type="button"
-          onClick={() => { (onRegenerate ?? (() => onChange(regenerateDefault)))(); setEditing(false) }}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => { (onRegenerate ?? (() => onChange(regenerateDefault)))(); setPicker(null) }}
           className="pointer-events-auto inline-flex items-center gap-0.5 rounded bg-white/85 px-1.5 py-0.5 text-[10px] text-muted-foreground shadow-sm backdrop-blur-sm hover:bg-white hover:text-foreground"
         >
           <RotateCcw className="h-3 w-3" /> 重新生成
         </button>
       </div>
+
+      {picker && (
+        <div
+          style={{ left: picker.left, top: picker.top }}
+          className="absolute z-30 w-[184px] rounded-lg border border-[#E5E4DC] bg-white p-1 shadow-[0_8px_24px_rgba(16,20,28,0.14)]"
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <div className="px-1.5 pb-1 pt-0.5 text-[10px] text-muted-foreground">插入图片引用</div>
+          {pickerRefs.length === 0 ? (
+            <div className="px-1.5 py-1 text-[11px] text-muted-foreground">先上传图片再引用</div>
+          ) : (
+            <div className="max-h-[132px] overflow-y-auto">
+              {pickerRefs.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onMouseDown={(e) => { e.preventDefault(); insertRef(n) }}
+                  className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-[11px] text-foreground/80 hover:bg-[#F5F1E8]"
+                >
+                  {refImages?.[n] ? (
+                    <img src={refImages[n]} alt="" className="h-4 w-4 shrink-0 rounded-full object-cover" />
+                  ) : (
+                    <span className="h-4 w-4 shrink-0 rounded-full bg-muted" />
+                  )}
+                  <span>图{n}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

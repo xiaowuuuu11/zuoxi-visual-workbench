@@ -1000,7 +1000,6 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
     return [
       { label: "创作模块", value: TOOL_LABEL[group.toolKey] || group.toolKey || "未知功能" },
       { label: "任务 ID", value: jobShort },
-      { label: "备注名", value: (it.name || "").trim() || "未命名" },
       { label: "分辨率", value: pickScalar(scalars, ["outfitResolution", "faceResolution", "resolution", "imageResolution", "upscaleResolution"]) },
       { label: "模型", value: pickScalar(scalars, ["modelFamily", "model", "modelSlug", "outfitModel", "faceModel", "aiModel"]) },
       { label: "比例", value: pickScalar(scalars, ["outfitAspectRatio", "faceAspectRatio", "aspectRatio", "imageAspectRatio"]) },

@@ -187,7 +187,7 @@ export function FaceSwapTool({ p }: Props) {
                   onUpload={onPoseBgUpload}
                   onClearAll={() => onPoseBgChange([])}
                   onPickLibrary={() => setPicker({ open: true, category: "pose", target: "poseBg" })}
-                  libraryLabel="素材库"
+                  libraryLabel="从历史记录导入"
                 />
                 <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
                   可上传多图批量处理

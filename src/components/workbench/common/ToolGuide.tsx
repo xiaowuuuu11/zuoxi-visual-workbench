@@ -69,7 +69,7 @@ export const TOOL_GUIDES: Record<ToolGuideKey, ToolGuideDoc> = {
       {
         title: "操作步骤",
         body: [
-          "1. 选择或上传人物形象、身材比例（可从素材库选）。",
+          "1. 选择或上传人物形象、身材比例（可从历史记录选）。",
           "2. 上传服装参考；需要时再补帽子、鞋子、配饰等。",
           "3. 可批量加姿势参考，系统会按姿势出多张。",
           "4. 选好画面比例与清晰度，补充提示词后点生成。",
@@ -326,7 +326,7 @@ export const TOOL_GUIDES: Record<ToolGuideKey, ToolGuideDoc> = {
         title: "操作步骤",
         body: [
           "1. 上传平铺图。",
-          "2. 上传或从素材库选择参考图。",
+          "2. 上传或从历史记录选择参考图。",
           "3. 选择图片比例和分辨率。",
           "4. 确认网络正常后点生成。",
         ],
@@ -335,7 +335,7 @@ export const TOOL_GUIDES: Record<ToolGuideKey, ToolGuideDoc> = {
         title: "注意",
         body: [
           "当前工作流需要平铺图和参考图各 1 张。",
-          "参考图库的官方图片入口后续接入，当前可使用上传或素材库选择。",
+          "参考图库的官方图片入口后续接入，当前可使用上传或从历史记录选择。",
         ],
       },
     ],

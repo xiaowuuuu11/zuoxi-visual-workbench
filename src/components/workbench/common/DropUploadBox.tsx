@@ -8,14 +8,17 @@ import {
   UPLOAD_CAPTION,
   UPLOAD_LINK,
 } from "./uploadTheme"
-import { listAssets, listUserLibraryAssets, isUserLibraryAsset, assetObjectUrl, type AssetCategory, type AssetRecord } from "@/lib/assetStore"
+import { listAssets, assetObjectUrl, type AssetCategory, type AssetRecord } from "@/lib/assetStore"
 import { DrawingCanvas } from "./DrawingCanvas"
 import { ImageLightbox } from "./ImageLightbox"
 import { useImageLimitGate } from "./ImageCompressDialog"
 
-/** 素材选择弹窗：kind=asset 素材库；kind=generated 历史成片 */
+/**
+ * 图库选择弹窗：只展示历史成片。
+ * 素材库模块已隐藏，调用方仍可传 category / kind 兼容旧代码，但这里统一按历史记录取图。
+ */
 export function AssetPickerDialog({
-  open, category, kind = "asset", onClose, onPick, title,
+  open, onClose, onPick, title,
 }: {
   open: boolean
   category?: AssetCategory
@@ -30,31 +33,17 @@ export function AssetPickerDialog({
 
   useEffect(() => {
     if (!open) return
-    // 素材库 / 历史成片严格分库：asset 只看用户上传素材，generated 只看成片
-    const load = kind === "asset"
-      ? listUserLibraryAssets()
-      : listAssets().then((list) =>
-          list.filter(
-            (a) =>
-              a.kind === "generated" &&
-              ((a.blob && a.blob.size > 0) ||
-                (!!a.url && /^https?:\/\//i.test(a.url))),
-          ),
-        )
-    load.then((list) => {
-      let filtered = list
-      if (kind === "asset" && category) {
-        const byCat = filtered.filter((a) => {
-          if (a.category === category) return true
-          if (!a.category && category === "person") return true
-          return false
-        })
-        // 分类没命中时仍只在用户素材库内放宽，绝不回落到历史/任务参考图
-        filtered = byCat.length > 0 ? byCat : filtered.filter(isUserLibraryAsset)
-      }
+    // 只取历史成片：素材库入口已隐藏，不再读取用户上传素材
+    listAssets().then((list) => {
+      const filtered = list.filter(
+        (a) =>
+          a.kind === "generated" &&
+          ((a.blob && a.blob.size > 0) ||
+            (!!a.url && /^https?:\/\//i.test(a.url))),
+      )
       setItems(filtered.sort((a, b) => b.createdAt - a.createdAt))
     })
-  }, [open, category, kind])
+  }, [open])
 
   useEffect(() => {
     const next: Record<string, string> = {}
@@ -93,7 +82,7 @@ export function AssetPickerDialog({
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-foreground/60 p-4 backdrop-blur-sm" onClick={onClose}>
       <div className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-card shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-border px-5 py-3">
-          <h3 className="text-base font-semibold text-foreground">{title || (kind === "generated" ? "从历史记录选择" : "从素材库选择")}</h3>
+          <h3 className="text-base font-semibold text-foreground">{title || "从历史记录选择"}</h3>
           <button onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-muted">
             <X className="h-4 w-4" />
           </button>
@@ -102,8 +91,8 @@ export function AssetPickerDialog({
           {items.length === 0 ? (
             <div className="flex h-full min-h-[280px] flex-col items-center justify-center gap-3 text-muted-foreground">
               <ImageOff className="h-12 w-12 opacity-40" />
-              <p className="text-sm">{kind === "generated" ? "还没有历史记录" : "素材库是空的"}</p>
-              <p className="text-xs">{kind === "generated" ? "先去生成几张图再来选择" : "去左侧栏「素材库」上传一些素材后再使用"}</p>
+              <p className="text-sm">还没有历史记录</p>
+              <p className="text-xs">先去生成几张图再来选择</p>
             </div>
           ) : (
             <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
@@ -147,7 +136,7 @@ export function AssetPickerDialog({
 
 /** 单图虚线上传框：固定 1:1，图在框内自适应（object-contain） */
 export function DropUploadBox({
-  label, hint, value, onChange, onPickLibrary, libraryLabel = "或从素材库导入", compact = false, badge,
+  label, hint, value, onChange, onPickLibrary, libraryLabel = "从历史记录导入", compact = false, badge,
 }: {
   label: string
   hint?: string

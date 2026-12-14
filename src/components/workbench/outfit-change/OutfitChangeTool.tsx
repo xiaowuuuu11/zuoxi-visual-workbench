@@ -328,7 +328,7 @@ export function OutfitChangeTool({ p }: Props) {
                 onUpload={onPersonUpload}
                 onClearAll={() => onPersonChange([])}
                 onPickLibrary={() => setPicker({ open: true, kind: "generated", category: null, target: "ref" })}
-                libraryLabel="历史记录"
+                libraryLabel="从历史记录导入"
               />
               <div className="mt-2 flex items-center justify-end">
                 <span className="rounded-full bg-[#E9E8E1] px-2 py-0.5 text-[10px] tabular-nums text-muted-foreground">

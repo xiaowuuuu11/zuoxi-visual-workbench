@@ -16,7 +16,7 @@ export function SlotBox({
   value,
   onChange,
   onPickLibrary,
-  libraryLabel = "或从素材库导入",
+  libraryLabel = "从历史记录导入",
   hint,
 }: {
   label: string

@@ -24,7 +24,7 @@ interface Props {
 
 /** 单图虚线上传框（人物图用） */
 function DropUploadBox({
-  label, hint, value, onChange, onPickLibrary, libraryLabel = "或从素材库导入",
+  label, hint, value, onChange, onPickLibrary, libraryLabel = "从历史记录导入",
 }: {
   label: string
   hint?: string
@@ -215,7 +215,7 @@ function MultiDropUploadBox({
               onClick={(e) => { e.stopPropagation(); onPickLibrary() }}
               className={cn("mt-0.5 text-[11px] font-medium", UPLOAD_LINK)}
             >
-              或从素材库导入
+              从历史记录导入
             </button>
           )}
         </div>
@@ -331,7 +331,7 @@ export function PoseTransferTool({ p }: Props) {
                   value={person?.previewUrl ?? null}
                   onChange={onPickPersonFile}
                   onPickLibrary={() => setPicker({ open: true, kind: "generated", category: null, target: "person" })}
-                  libraryLabel="历史记录"
+                  libraryLabel="从历史记录导入"
                 />
               </div>
             </div>

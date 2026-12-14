@@ -53,7 +53,7 @@ const REORDER_MIME = "application/x-workbench-slot-index"
 
 export function MultiImageUploader({
   label, items, maxCount = 10, onChange, onUpload, onPickLibrary,
-  libraryLabel = "素材库",
+  libraryLabel = "历史记录",
   uploading, onClearAll, examples, badgeStartIndex, badgeConstant, hint, composer, tone = "warm", large = false,
 }: MultiImageUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null)

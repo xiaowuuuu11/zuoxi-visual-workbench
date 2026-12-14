@@ -970,7 +970,7 @@ export function ResultPanel({ p }: Props) {
                   <ImageOff className="h-6 w-6 text-muted-foreground/70" />
                   <p className="text-sm font-medium text-foreground">第 {i + 1} 张暂不可用</p>
                   <p className="max-w-[90%] text-[11px] leading-snug text-muted-foreground">
-                    预览地址失效了，可重新生成或从素材库打开
+                    预览地址失效了，可重新生成或从历史记录打开
                   </p>
                 </div>
               )

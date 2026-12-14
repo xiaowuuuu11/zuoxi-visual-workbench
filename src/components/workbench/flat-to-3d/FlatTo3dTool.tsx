@@ -38,7 +38,7 @@ export function FlatTo3dTool({ p }: { p: WorkbenchProps }) {
               </div>
               <div className="space-y-2">
                 <Label className="text-base font-semibold text-foreground"><span className="text-destructive">*</span> 参考图</Label>
-                <DropUploadBox label="上传参考图" value={reference?.previewUrl ?? null} onChange={(f) => handleSlotChange("referenceImage", f)} onPickLibrary={() => setPicker("reference")} libraryLabel="从素材库选择" />
+                <DropUploadBox label="上传参考图" value={reference?.previewUrl ?? null} onChange={(f) => handleSlotChange("referenceImage", f)} onPickLibrary={() => setPicker("reference")} libraryLabel="从历史记录导入" />
                 <button
                   type="button"
                   onClick={() => setOfficialGalleryOpen(true)}

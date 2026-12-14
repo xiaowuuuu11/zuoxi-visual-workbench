@@ -28,7 +28,7 @@ export function HomePage(p: ReturnType<typeof useHome>) {
             选一个板块，开始创作
           </h1>
           <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-muted-foreground">
-            从换衣、换脸换背景到自由创作，三步出图。所有结果自动存进素材库。
+            从换衣、换脸换背景到自由创作，三步出图。所有结果自动存进历史记录。
           </p>
         </div>
 
@@ -90,7 +90,7 @@ export function HomePage(p: ReturnType<typeof useHome>) {
         </div>
 
         <p className="mt-10 text-center text-xs text-muted-foreground">
-          需要更多能力？<button onClick={p.goWorkbench} className="font-medium text-primary hover:underline">进入工作台</button> 查看素材库与设置
+          需要更多能力？<button onClick={p.goWorkbench} className="font-medium text-primary hover:underline">进入工作台</button> 查看历史记录与设置
         </p>
       </main>
     </div>

@@ -3386,12 +3386,6 @@ export function useWorkbench() {
     }
 
     if (switched) {
-      const targetTool = getTool(activeToolKey)
-      const preferredVariant = taskVariantKeyFromScalars(
-        toolFormBankRef.current[activeToolKey]?.scalars
-          || (targetTool ? makeScalarsFor(targetTool) : undefined),
-        activeToolKey,
-      )
       if (prev && !NON_TOOL_KEYS.has(prev)) {
         toolFormBankRef.current[prev] = {
           slots: slotsLiveRef.current,
@@ -3513,9 +3507,22 @@ export function useWorkbench() {
         resultUrl: null,
         resultOutputs: [],
       }
-      // 先清空旧结果，再按同一工具的最新任务恢复参数、状态和成片。
-      // handleRestoreHistory 内部会按 taskId 绑定左右两侧，避免参数与结果串台。
-      void restoreLatestTaskForTool(activeToolKey, preferredVariant)
+      // 切到新功能时保持「新建任务」空态：不自动恢复上一单的图片、参数和成片。
+      // 旧任务仍留在「最近任务」里，需要查看时由用户主动点开。
+      // 正在后台生成的任务保留运行态，不被清空。
+      const targetUi = toolRunUiRef.current[activeToolKey]
+      if (!targetUi?.isGenerating) {
+        writeRunUi(activeToolKey, {
+          previewMode: 'empty',
+          resultTaskId: null,
+          resultUrl: null,
+          resultBeforeUrl: null,
+          resultOutputs: [],
+          errorMsg: null,
+          jobDisplayStatus: '',
+          elapsedSec: 0,
+        })
+      }
     } else {
       // 同模块：只同步表单 bank，运行态交给 writeRunUi
       toolFormBankRef.current[activeToolKey] = {

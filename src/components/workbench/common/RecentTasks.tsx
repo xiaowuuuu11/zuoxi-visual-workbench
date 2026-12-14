@@ -739,8 +739,8 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
 
   return (
     <aside className="flex h-[calc(100vh-120px)] flex-col gap-2.5">
-      <div className="flex items-center justify-between px-0.5">
-        <h3 className="text-sm font-semibold text-foreground">最近任务</h3>
+      <div className="flex items-center justify-center px-0.5">
+        <h3 className="text-[13px] font-semibold text-foreground">最近任务</h3>
       </div>
 
       {/* 继续创建 */}
@@ -750,17 +750,17 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
           onNewTask?.()
           handleNewTask()
         }}
-        className="group flex aspect-square w-full shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border/70 text-muted-foreground transition-all hover:border-primary hover:bg-primary/5 hover:text-primary"
+        className="group mx-auto flex h-14 w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-border/70 text-muted-foreground transition-all hover:border-primary hover:bg-primary/5 hover:text-primary"
       >
-        <Plus className="h-4 w-4" strokeWidth={1.8} />
-        <span className="text-xs font-medium">继续创建</span>
+        <Plus className="h-3.5 w-3.5" strokeWidth={1.8} />
+        <span className="text-[10px] font-medium leading-none">继续创建</span>
       </button>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pr-0.5">
+      <div className="flex min-h-0 flex-1 flex-col items-center gap-2.5 overflow-y-auto">
         {items.length === 0 && (
-          <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border/60 py-10 text-center">
-            <Shirt className="h-6 w-6 text-muted-foreground/50" />
-            <p className="text-xs text-muted-foreground">还没有生成记录</p>
+          <div className="flex w-full flex-col items-center gap-1.5 rounded-xl border border-dashed border-border/60 py-6 text-center">
+            <Shirt className="h-4 w-4 text-muted-foreground/50" />
+            <p className="text-[10px] leading-tight text-muted-foreground">还没有生成记录</p>
           </div>
         )}
         {items.map((item: LocalHistoryItem) => {
@@ -828,12 +828,9 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
           return (
             <div
               key={item.id}
-              className="group relative"
+              className="group relative h-14 w-14 shrink-0"
               title={item.statusMessage || item.title || ''}
             >
-              {active && (
-                <span className="absolute -left-2.5 top-1 bottom-1 w-1 rounded-r bg-primary" />
-              )}
               <button
                 type="button"
                 onClick={() => {
@@ -870,9 +867,9 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
                   handleRestoreHistory(payload)
                 }}
                 className={cn(
-                  "relative block w-full overflow-hidden rounded-xl border-2 bg-muted transition-all",
+                  "relative block h-full w-full overflow-hidden rounded-lg border bg-muted transition-all",
                   active
-                    ? "border-primary shadow-[0_0_0_3px_hsl(var(--primary)/0.15)]"
+                    ? "border-primary ring-1 ring-primary/35"
                     : failed
                       ? "border-destructive/40 hover:border-destructive"
                       : cancelled
@@ -882,7 +879,7 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
                           : "border-border hover:border-primary/60",
                 )}
               >
-                <div className="relative aspect-square w-full">
+                <div className="relative h-full w-full">
                   {cover ? (
                     <img
                       src={cover}
@@ -975,54 +972,54 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
                     />
                   ) : running ? (
                     <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 bg-primary/5 text-primary">
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span className="text-xs font-medium">生成中</span>
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      <span className="text-[9px] font-medium leading-none">生成中</span>
                     </div>
                   ) : queued ? (
                     <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 bg-muted text-muted-foreground">
-                      <Clock className="h-4 w-4" />
-                      <span className="text-xs font-medium">排队中</span>
+                      <Clock className="h-3 w-3" />
+                      <span className="text-[9px] font-medium leading-none">排队中</span>
                     </div>
                   ) : failed ? (
                     <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 bg-destructive/5 text-destructive/80">
-                      <AlertCircle className="h-4 w-4" />
-                      <span className="text-xs font-medium">失败</span>
+                      <AlertCircle className="h-3 w-3" />
+                      <span className="text-[9px] font-medium leading-none">失败</span>
                     </div>
                   ) : cancelled ? (
                     <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 text-muted-foreground/60">
-                      <XCircle className="h-4 w-4" />
-                      <span className="text-xs font-medium">
+                      <XCircle className="h-3 w-3" />
+                      <span className="text-[9px] font-medium leading-none">
                         {/刷新|中断|断开|接回/.test(String(item.statusMessage || "")) ? "已中断" : "已取消"}
                       </span>
                     </div>
                   ) : (
                     <div className="flex h-full w-full items-center justify-center text-muted-foreground/40">
-                      <Shirt className="h-4 w-4" />
+                      <Shirt className="h-3 w-3" />
                     </div>
                   )}
                   {running && cover && (
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-background/55 text-primary backdrop-blur-[1px]">
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span className="text-xs font-medium">生成中</span>
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      <span className="text-[9px] font-medium leading-none">生成中</span>
                     </div>
                   )}
                   {queued && cover && (
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-background/55 text-muted-foreground backdrop-blur-[1px]">
-                      <Clock className="h-4 w-4" />
-                      <span className="text-xs font-medium">排队中</span>
+                      <Clock className="h-3 w-3" />
+                      <span className="text-[9px] font-medium leading-none">排队中</span>
                     </div>
                   )}
                   {/* 一次提交多张：角标显示张数，不拆成多条任务 */}
                   {multiCount > 1 && !queued && (
-                    <div className="absolute bottom-1 right-1 flex items-center gap-0.5 rounded-md bg-foreground/75 px-1.5 py-0.5 text-[10px] font-semibold text-background backdrop-blur-sm">
-                      <Images className="h-3 w-3" />
+                    <div className="absolute bottom-0.5 right-0.5 flex items-center gap-0.5 rounded bg-foreground/75 px-1 py-0 text-[9px] font-semibold leading-tight text-background backdrop-blur-sm">
+                      <Images className="h-2.5 w-2.5" />
                       {multiCount}
                     </div>
                   )}
                   {/* 未读标记统一由任务卡右上角渲染，避免同一任务出现两个绿点。 */}
                   {/* 排队位次：从 statusMessage「排队中（第 N 位）」里取 */}
                   {queued && (
-                    <div className="absolute bottom-1 right-1 rounded-md bg-foreground/75 px-1.5 py-0.5 text-[10px] font-semibold text-background backdrop-blur-sm">
+                    <div className="absolute bottom-0.5 right-0.5 rounded bg-foreground/75 px-1 py-0 text-[9px] font-semibold leading-tight text-background backdrop-blur-sm">
                       {(() => {
                         const m = String(item.statusMessage || '').match(/第\s*(\d+)\s*位/)
                         return m ? `排${m[1]}` : '排队'
@@ -1030,7 +1027,7 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
                     </div>
                   )}
                   {running && multiCount === 0 && item.statusMessage?.includes('/') && (
-                    <div className="absolute bottom-1 left-1 right-1 truncate rounded-md bg-foreground/70 px-1 py-0.5 text-center text-[10px] font-medium text-background">
+                    <div className="absolute bottom-0.5 left-0.5 right-0.5 truncate rounded bg-foreground/70 px-1 py-0 text-center text-[8px] font-medium leading-tight text-background">
                       {item.statusMessage}
                     </div>
                   )}
@@ -1044,9 +1041,9 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
                     e.stopPropagation()
                     setPendingDelete(item)
                   }}
-                  className="absolute right-0.5 top-0.5 flex h-5 w-5 scale-0 items-center justify-center rounded-full bg-foreground/80 text-background shadow-md backdrop-blur-sm transition-transform hover:bg-destructive group-hover:scale-100"
+                  className="absolute right-0.5 top-0.5 flex h-4 w-4 scale-0 items-center justify-center rounded-full bg-foreground/80 text-background shadow-md backdrop-blur-sm transition-transform hover:bg-destructive group-hover:scale-100"
                 >
-                  <X className="h-3 w-3" />
+                  <X className="h-2.5 w-2.5" />
                 </button>
               )}
             </div>
@@ -1058,10 +1055,10 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
         <button
           type="button"
           onClick={onViewAll}
-          className="flex shrink-0 items-center justify-between rounded-lg px-2 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="flex shrink-0 items-center justify-center gap-0.5 rounded-lg py-1.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <span>全部任务</span>
-          <ChevronRight className="h-4 w-4" />
+          <ChevronRight className="h-3 w-3" />
         </button>
       )}
 

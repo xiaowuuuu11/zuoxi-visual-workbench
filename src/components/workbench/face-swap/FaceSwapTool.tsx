@@ -18,6 +18,7 @@ import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTo
 import { DropUploadBox, AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
 import { MultiImageUploader, type SlotItem } from "@/components/workbench/common/MultiImageUploader"
 import { HINT_BAR } from "@/components/workbench/common/uploadTheme"
+import { PARAM_PANEL_WIDTH_CLASS, RECENT_TASKS_RAIL_WIDTH_CLASS } from "@/components/workbench/common/layoutTheme"
 import { cn } from "@/lib/utils"
 import { useCreativePrice } from "@/lib/creativePrice"
 import { rememberToolQuote } from "@/lib/usageLog"
@@ -156,7 +157,7 @@ export function FaceSwapTool({ p }: Props) {
     <div className="!mt-0 flex h-[calc(100vh-108px)] flex-col overflow-hidden bg-[#FAFAF7] lg:h-[calc(100vh-116px)]">
       <div className="flex min-h-0 flex-1 items-stretch">
         {/* ============ 左：参数面板 ============ */}
-        <div className="flex w-[480px] shrink-0 flex-col border-r border-[#ECEBE4] bg-white">
+        <div className={cn("flex shrink-0 flex-col border-r border-[#ECEBE4] bg-white", PARAM_PANEL_WIDTH_CLASS)}>
           <div className={cn(HINT_BAR, "m-3")}>
             <span className="mt-[2px] flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border border-[#C6AE79]">
               <span className="text-[8px] font-bold leading-none">i</span>
@@ -343,7 +344,7 @@ export function FaceSwapTool({ p }: Props) {
         </div>
 
         {/* ============ 右：最近任务栏 ============ */}
-        <div className="w-[86px] shrink-0 border-l border-[#ECEBE4] bg-white">
+        <div className={cn("shrink-0 border-l border-[#ECEBE4] bg-white", RECENT_TASKS_RAIL_WIDTH_CLASS)}>
           <RecentTasks
             p={p}
             filterToolKey="face-swap"

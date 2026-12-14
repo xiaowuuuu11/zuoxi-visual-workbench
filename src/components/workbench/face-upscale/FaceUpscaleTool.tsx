@@ -4,6 +4,8 @@ import type { WorkbenchProps } from "@/pages/Workbench/useWorkbench"
 import { ResultPanel } from "@/components/workbench/product-shoot/ResultPanel"
 import { FaceUpscaleForm } from "./FaceUpscaleForm"
 import { StickyParamsPanel } from "@/components/workbench/common/StickyParamsPanel"
+import { PARAM_PANEL_WIDTH_CLASS } from "@/components/workbench/common/layoutTheme"
+import { cn } from "@/lib/utils"
 
 interface Props {
   p: WorkbenchProps
@@ -111,8 +113,8 @@ export function FaceUpscaleTool({ p, active }: Props & { active: boolean }) {
 
   return (
     <div className="flex items-stretch gap-5">
-      {/* 左：上传 + 开关 + 固定底部生成条 */}
-      <div className="w-[340px] shrink-0">
+      {/* 左：上传 + 开关 + 固定底部生成条；宽度与换衣/换脸共用同一全局常量 */}
+      <div className={cn(PARAM_PANEL_WIDTH_CLASS, "shrink-0")}>
         <StickyParamsPanel
           bodyClassName="px-4 py-4"
           footerClassName="px-4 py-3"

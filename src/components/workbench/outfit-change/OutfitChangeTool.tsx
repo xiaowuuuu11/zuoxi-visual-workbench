@@ -22,6 +22,7 @@ import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTo
 import { DropUploadBox, AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
 import { MultiImageUploader, type SlotItem } from "@/components/workbench/common/MultiImageUploader"
 import { HINT_BAR } from "@/components/workbench/common/uploadTheme"
+import { PARAM_PANEL_WIDTH_CLASS, RECENT_TASKS_RAIL_WIDTH_CLASS } from "@/components/workbench/common/layoutTheme"
 import { cn } from "@/lib/utils"
 import type { AssetCategory } from "@/lib/assetStore"
 import type { WorkbenchProps } from "@/pages/Workbench/useWorkbench"
@@ -31,9 +32,9 @@ interface Props {
   p: WorkbenchProps
 }
 
-type PickTarget = "top" | "bottom" | "detail" | "topDetail" | "bottomDetail" | "model" | "ref"
+type PickTarget = "top" | "bottom" | "detail" | "topDetail" | "bottomDetail" | "model" | "ref" | "garment"
 
-const SLOT_BY_TARGET: Record<Exclude<PickTarget, "ref">, string> = {
+const SLOT_BY_TARGET: Record<Exclude<PickTarget, "ref" | "garment">, string> = {
   top: "topImage",
   bottom: "bottomImage",
   detail: "detailImage",
@@ -134,24 +135,22 @@ export function OutfitChangeTool({ p }: Props) {
     [method],
   )
 
-  const onPickFile = (target: Exclude<PickTarget, "ref">, f: File | null) => {
+  const onPickFile = (target: Exclude<PickTarget, "ref" | "garment">, f: File | null) => {
     handleSlotChange(SLOT_BY_TARGET[target], f)
   }
 
   const personItems: SlotItem[] = multiSlots.personImages || []
+  // 服装多图：上衣 / 下装 / 细节 / 配饰 / 鞋子，全部按上传顺序编号进入 API imageUrls
+  const garmentItems: SlotItem[] = multiSlots.garmentImages || []
   // 批量规则：参考图 N 张 = N 个任务；总出图 = N × 每张出图张数；价格按总张数叠加
   const batchPlan = calcOutfitBatchPlan(personItems.length, scalars.outfitCount)
   const isLocalRuntime = (p.effectiveRuntimeMode || p.runtimeMode) === "local"
-  // 与 buildCreativeAigcPlan 保持一致：每次调用 = 参考图 + 服装图 + 模特图（缺槽不占位）。
+  // 与 buildCreativeAigcPlan 保持一致：每次调用 = 参考图 + 服装多图 + 模特图（缺槽不占位）。
   // 官方价格表按输入图张数另计 ¥0.018/张（v5-pro）或 ¥0.05/张（v5.5）。
-  const slotHasImage = (key: string) => {
-    const s = getSlot(key)
-    return Boolean(s?.previewUrl || s?.file)
-  }
+  const modelSlot = getSlot("modelImage")
+  const hasModel = Boolean(modelSlot?.previewUrl || modelSlot?.file)
   const outfitInputImageCount =
-    1 +
-    (["topImage", "detailImage", "bottomImage", "topDetailImage", "bottomDetailImage"].some(slotHasImage) ? 1 : 0) +
-    (slotHasImage("modelImage") ? 1 : 0)
+    (personItems.length > 0 ? 1 : 0) + garmentItems.length + (hasModel ? 1 : 0)
   // 真实报价：按当前模型 / 分辨率 / 输入图数实时询价，总消耗 = 单次报价 × 调用次数
   const creativePrice = useCreativePrice(
     !isLocalRuntime && batchPlan.refCount > 0
@@ -179,19 +178,23 @@ export function OutfitChangeTool({ p }: Props) {
     void addMultiSlotFiles("personImages", files)
   }
 
-  // 三个上传位彻底独立：参考图 personImages（批量）/ 服装图 topImage / 模特图 modelImage。
-  // 模特图不再占用参考图列表第 1 张，因此不会改变批量任务数与价格。
-  const topSlot = getSlot("topImage")
-  const detailSlot = getSlot("detailImage")
-  const modelSlot = getSlot("modelImage")
+  // 三个上传位独立：参考图 personImages（批量）/ 服装多图 garmentImages / 模特图 modelImage。
   const hasReference = personItems.length > 0
-  const hasGarment = Boolean(topSlot?.previewUrl)
-  const hasModel = Boolean(modelSlot?.previewUrl)
-  const autoPrompt = buildOutfitPrompt({ hasReference, hasGarment, hasModel })
+  const garmentCount = garmentItems.length
+  // 编号：图1=参考图；图2..图(1+g)=服装；图(2+g)=模特
+  const modelBadge = 2 + garmentCount
+  const autoPrompt = buildOutfitPrompt({ hasReference, garmentCount, hasModel })
   const availableRefs: number[] = []
   if (hasReference) availableRefs.push(1)
-  if (hasGarment) availableRefs.push(2)
-  if (hasModel) availableRefs.push(3)
+  garmentItems.forEach((_, i) => availableRefs.push(i + 2))
+  if (hasModel) availableRefs.push(modelBadge)
+  // 提示词里 @图N 的缩略图（带图带框 chip）
+  const refImages: Record<number, string> = {}
+  if (hasReference && personItems[0]?.previewUrl) refImages[1] = personItems[0].previewUrl
+  garmentItems.forEach((it, i) => {
+    if (it.previewUrl) refImages[i + 2] = it.previewUrl
+  })
+  if (hasModel && modelSlot?.previewUrl) refImages[modelBadge] = modelSlot.previewUrl
 
   // 提示词随上传状态生成；用户手动编辑 / 清除后不再被自动覆盖，直到点「重新生成」。
   const promptLockedRef = useRef(false)
@@ -234,7 +237,7 @@ export function OutfitChangeTool({ p }: Props) {
     <div className="!mt-0 flex h-[calc(100vh-108px)] flex-col overflow-hidden bg-[#FAFAF7] lg:h-[calc(100vh-116px)]">
       <div className="flex min-h-0 flex-1 items-stretch">
         {/* ============ 左：参数面板 ============ */}
-        <div className="flex w-[480px] shrink-0 flex-col border-r border-[#ECEBE4] bg-white">
+        <div className={cn("flex shrink-0 flex-col border-r border-[#ECEBE4] bg-white", PARAM_PANEL_WIDTH_CLASS)}>
           {/* 顶部提示条 */}
           <div className={cn(HINT_BAR, "m-3")}>
             <span className="mt-[2px] flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border border-[#C6AE79]">
@@ -251,30 +254,26 @@ export function OutfitChangeTool({ p }: Props) {
             {/* 选择服装 + 选择模特 */}
             <div className="grid grid-cols-2 gap-2">
               <div className="rounded-xl border border-[#EEEDE6] bg-[#F7F6F1] p-2.5">
-                <div className="mb-2 text-[13px] font-semibold text-foreground">
-                  <span className="text-destructive">*</span> 选择服装
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <div className="w-[104px]">
-                    <DropUploadBox
-                      label="服装图"
-                      compact
-                      badge={2}
-                      value={topSlot?.previewUrl ?? null}
-                      onChange={(f) => onPickFile("top", f)}
-                      onPickLibrary={() => setPicker({ open: true, kind: "asset", category: "outfit", target: "top" })}
-                    />
+                <div className="mb-2 flex items-center justify-between">
+                  <div className="text-[13px] font-semibold text-foreground">
+                    <span className="text-destructive">*</span> 选择服装
                   </div>
-                  <div className="w-[104px]">
-                    <DropUploadBox
-                      label="细节图"
-                      compact
-                      value={detailSlot?.previewUrl ?? null}
-                      onChange={(f) => onPickFile("detail", f)}
-                      onPickLibrary={() => setPicker({ open: true, kind: "asset", category: "outfit", target: "detail" })}
-                    />
-                  </div>
+                  <span className="rounded-full bg-[#E9E8E1] px-2 py-0.5 text-[10px] tabular-nums text-muted-foreground">
+                    {garmentItems.length}/6
+                  </span>
                 </div>
+                <MultiImageUploader
+                  label=""
+                  items={garmentItems}
+                  maxCount={6}
+                  badgeStartIndex={2}
+                  hint="可按顺序上传多张：上衣 / 下装 / 细节 / 配饰 / 鞋子；提示词里的 @图2、@图3… 会自动对应。"
+                  onChange={(items) => setMultiSlotItems("garmentImages", items)}
+                  onUpload={(files) => void addMultiSlotFiles("garmentImages", files)}
+                  onClearAll={() => setMultiSlotItems("garmentImages", [])}
+                  onPickLibrary={() => setPicker({ open: true, kind: "generated", category: null, target: "garment" })}
+                  libraryLabel="从历史记录导入"
+                />
                 <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
                   请确认上传的多张图片属于同一套服装
                 </p>
@@ -286,7 +285,7 @@ export function OutfitChangeTool({ p }: Props) {
                   <DropUploadBox
                     label="模特图"
                     compact
-                    badge={3}
+                    badge={modelBadge}
                     value={modelSlot?.previewUrl ?? null}
                     onChange={onModelChange}
                     onPickLibrary={() => setPicker({ open: true, kind: "asset", category: "person", target: "model" })}
@@ -348,6 +347,7 @@ export function OutfitChangeTool({ p }: Props) {
                 onClear={onPromptClear}
                 onRegenerate={onPromptRegenerate}
                 availableRefs={availableRefs}
+                refImages={refImages}
               />
               <div className="flex flex-nowrap items-center gap-1.5 border-t border-[#E5E4DC] px-2 py-1.5">
                 <Select
@@ -448,7 +448,7 @@ export function OutfitChangeTool({ p }: Props) {
         </div>
 
         {/* ============ 右：最近任务栏 ============ */}
-        <div className="w-[86px] shrink-0 border-l border-[#ECEBE4] bg-white">
+        <div className={cn("shrink-0 border-l border-[#ECEBE4] bg-white", RECENT_TASKS_RAIL_WIDTH_CLASS)}>
           <RecentTasks
             p={p}
             filterToolKey="outfit-change"
@@ -480,6 +480,8 @@ export function OutfitChangeTool({ p }: Props) {
           onPick={(file) => {
             if (picker.target === "ref") {
               void addMultiSlotFiles("personImages", [file])
+            } else if (picker.target === "garment") {
+              void addMultiSlotFiles("garmentImages", [file])
             } else if (picker.target) {
               onPickFile(picker.target, file)
             }

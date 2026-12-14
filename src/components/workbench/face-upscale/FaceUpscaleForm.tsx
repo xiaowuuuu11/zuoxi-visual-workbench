@@ -52,6 +52,7 @@ export function FaceUpscaleForm({
           items={images}
           maxCount={20}
           banner
+          badgeStartIndex={1}
           onChange={onImagesChange}
           onUpload={handleUpload}
           onPickLibrary={() => setPickerOpen(true)}

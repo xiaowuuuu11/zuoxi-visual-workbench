@@ -358,7 +358,11 @@ export function MultiImageUploader({
         className={cn(
           "relative rounded-xl transition-all",
           // 空态：外层透明，只留里面那块白方块（与单图位一致，不会白底套白底）
-          items.length > 0 ? cn(UPLOAD_EMPTY_BLOCK, "bg-white/60") : "bg-transparent",
+          items.length > 0
+            ? banner
+              ? "border border-dashed border-[#D5D0C2] bg-white/60"
+              : "bg-transparent"
+            : "bg-transparent",
           fileDragOver && dragFromIdx == null && UPLOAD_DRAG_ACTIVE,
         )}
         onDragOver={(e) => {
@@ -453,14 +457,9 @@ export function MultiImageUploader({
           </div>
           )
         ) : (
-          <div className="p-3">
-            <div
-              className="grid gap-2"
-              style={{
-                // 按容器宽度自适应列数：窄面板里不再挤成 5 列导致缩略图重叠
-                gridTemplateColumns: `repeat(auto-fill, minmax(${large ? "116px" : "84px"}, 1fr))`,
-              }}
-            >
+          <div className={banner ? "p-2" : "p-0"}>
+            {/* 已上传：固定尺寸编号缩略图横向平铺，不随面板宽度拉伸（对齐参考设计） */}
+            <div className="flex flex-wrap items-center gap-2">
               {items.map((it, idx) => {
                 const isDragging = dragFromIdx === idx
                 const isOver = dragOverIdx === idx && dragFromIdx != null && dragFromIdx !== idx
@@ -509,7 +508,8 @@ export function MultiImageUploader({
                       endReorder()
                     }}
                     className={cn(
-                      "group relative aspect-square min-w-0 cursor-grab overflow-hidden rounded-xl bg-muted/30 ring-1 ring-border/50 active:cursor-grabbing",
+                      "group relative shrink-0 cursor-grab overflow-hidden rounded-[10px] bg-muted/30 ring-1 ring-border/50 active:cursor-grabbing",
+                      large ? "h-[112px] w-[112px]" : "h-[76px] w-[76px]",
                       isDragging && "opacity-45 ring-2 ring-primary/50",
                       isOver && "ring-2 ring-primary scale-[1.03]",
                     )}
@@ -524,7 +524,7 @@ export function MultiImageUploader({
                     />
                     <div className="pointer-events-none absolute inset-0 bg-foreground/0 transition-colors duration-200 group-hover:bg-foreground/10" />
                     {badgeConstant != null || badgeStartIndex != null ? (
-                      <span className="pointer-events-none absolute left-1 top-1 z-[1] flex h-5 w-5 items-center justify-center rounded-full bg-[#8C8C8C] text-[11px] font-semibold leading-none text-white shadow">
+                      <span className="pointer-events-none absolute left-1 top-1 z-[1] flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[#8C8C8C] text-[10px] font-semibold leading-none text-white shadow">
                         {badgeConstant ?? (badgeStartIndex ?? 1) + idx}
                       </span>
                     ) : (
@@ -543,7 +543,7 @@ export function MultiImageUploader({
                         失败
                       </div>
                     )}
-                    <div className="absolute right-1 top-1 z-[2] flex gap-1 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100">
+                    <div className="absolute right-1 top-1 z-[2] flex gap-0.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100">
                       <button
                         type="button"
                         aria-label="预览"
@@ -551,7 +551,7 @@ export function MultiImageUploader({
                           e.stopPropagation()
                           setPreviewIdx(idx)
                         }}
-                        className="flex h-5 w-5 items-center justify-center rounded-full bg-foreground/80 text-background shadow-md transition-transform hover:bg-foreground"
+                        className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-foreground/80 text-background shadow-md transition-transform hover:bg-foreground"
                       >
                         <ZoomIn className="h-2.5 w-2.5" />
                       </button>
@@ -562,7 +562,7 @@ export function MultiImageUploader({
                           e.stopPropagation()
                           setEditingIdx(idx)
                         }}
-                        className="flex h-5 w-5 items-center justify-center rounded-full bg-foreground/80 text-background shadow-md transition-transform hover:bg-foreground"
+                        className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-foreground/80 text-background shadow-md transition-transform hover:bg-foreground"
                       >
                         <Pencil className="h-2.5 w-2.5" />
                       </button>
@@ -573,7 +573,7 @@ export function MultiImageUploader({
                           e.stopPropagation()
                           removeAt(idx)
                         }}
-                        className="flex h-5 w-5 items-center justify-center rounded-full bg-foreground/80 text-background shadow-md transition-transform hover:bg-destructive"
+                        className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-foreground/80 text-background shadow-md transition-transform hover:bg-destructive"
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -588,15 +588,18 @@ export function MultiImageUploader({
                   aria-label="添加图片"
                   onClick={() => inputRef.current?.click()}
                   className={cn(
-                    "flex aspect-square min-w-0 items-center justify-center rounded-xl transition-all",
-                    UPLOAD_EMPTY_BLOCK,
+                    "flex shrink-0 items-center justify-center rounded-[10px] transition-all",
+                    large ? "h-[112px] w-[112px]" : "h-[76px] w-[76px]",
+                    banner
+                      ? "border border-dashed border-[#D5D0C2] bg-white/40 hover:border-[#C79A4B]"
+                      : UPLOAD_EMPTY_BLOCK,
                   )}
                 >
                   <Plus className={cn("h-5 w-5", UPLOAD_PLUS)} strokeWidth={1.8} />
                 </button>
               )}
             </div>
-            {items.length > 1 && (
+            {!banner && items.length > 1 && (
               <p className="mt-2 px-0.5 text-[11px] text-muted-foreground">
                 {hint ?? "拖动缩略图可调整顺序；提示词里的 @图片编号会自动跟着变"}
               </p>
@@ -641,7 +644,7 @@ export function MultiImageUploader({
         />
       )}
 
-      {items.length > 0 && (
+      {items.length > 0 && !banner && (
         <div className="flex items-center justify-between px-0.5">
           <span className="text-xs text-muted-foreground">
             {items.length}/{maxCount}

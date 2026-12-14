@@ -2,66 +2,93 @@ import { useState } from "react"
 import { RotateCcw, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-/** 三张图齐全时的完整提示词：@图1=参考底图，@图2=服装，@图3=模特 */
-const LINE_GARMENT =
-  "保持@图1 中的背景、构图、光照、背景色调、模特、姿势比例等所有细节不变的前提下，将@图2 中的服装和配饰，保持版型、长度、颜色等细节不变，自然移植至@图1 。"
-const LINE_MODEL =
-  "保持@图1 中的模特姿势、表情不变，将@图3 中的模特换到@图1 ，包括@图3 模特的面部、发型、肤色等细节。"
-const LINE_QUALITY =
-  "忽略@图2 背景和人。保证换图后衣服细节清晰真实，材质和原来的一致。保证衣服的褶皱符合真实世界的褶皱规律，各方面完美融合。确保替换后整体图片的色调、后期、画质与@图1 完整一致。"
-
-export const OUTFIT_PROMPT_TEMPLATE = [LINE_GARMENT, LINE_MODEL, LINE_QUALITY].join("\n")
-
+/**
+ * 提示词编号规则（与 API imageUrls 顺序一致）：
+ *   图1 = 参考图（待换装底图）
+ *   图2..图(1+g) = 服装多图（上衣 / 下装 / 细节 / 配饰 / 鞋子，按上传顺序）
+ *   图(2+g) = 模特图（有才编号）
+ */
 export interface OutfitPromptState {
   hasReference: boolean
-  hasGarment: boolean
+  /** 服装图数量（可多张） */
+  garmentCount: number
   hasModel: boolean
+}
+
+/** 服装引用串：@图2、@图3 … */
+function garmentRefList(count: number): string {
+  return Array.from({ length: Math.max(0, count) }, (_, i) => `@图${i + 2}`).join("、")
 }
 
 /**
  * 上传什么、才写什么：提示词只引用已经上传的 @图N。
  * - 一张图都没传 → 空提示词（输入框显示引导文案，不预置模板）
- * - 三图齐全 → 完整模板（与用户给定文案逐字一致）
- * - 其它组合 → 只拼接涉及已上传图片的句子
+ * - 服装可多张：图2 起连续编号，模特编号顺延到服装之后
  */
-export function buildOutfitPrompt({ hasReference, hasGarment, hasModel }: OutfitPromptState): string {
-  if (!hasReference && !hasGarment && !hasModel) return ""
-  if (hasReference && hasGarment && hasModel) return OUTFIT_PROMPT_TEMPLATE
-
+export function buildOutfitPrompt({ hasReference, garmentCount, hasModel }: OutfitPromptState): string {
+  if (!hasReference && garmentCount <= 0 && !hasModel) return ""
+  const garmentRefs = garmentRefList(garmentCount)
+  const modelRef = `@图${garmentCount + 2}`
   const lines: string[] = []
-  if (hasReference && hasGarment) {
-    lines.push(LINE_GARMENT, LINE_QUALITY)
-  } else if (hasGarment) {
-    lines.push("将@图2 中的服装和配饰，保持版型、长度、颜色等细节不变，自然移植至目标图。")
-    lines.push("忽略@图2 背景和人。保证换图后衣服细节清晰真实，材质和原来的一致，衣服褶皱符合真实世界的褶皱规律。")
+
+  if (hasReference && garmentCount > 0) {
+    lines.push(
+      `保持@图1 中的背景、构图、光照、背景色调、模特、姿势比例等所有细节不变的前提下，将${garmentRefs} 中的服装和配饰，保持版型、长度、颜色等细节不变，自然移植至@图1 。`,
+    )
+  } else if (garmentCount > 0) {
+    lines.push(`将${garmentRefs} 中的服装和配饰，保持版型、长度、颜色等细节不变，自然移植至目标图。`)
   } else if (hasReference) {
     lines.push("保持@图1 中的背景、构图、光照、背景色调、模特、姿势比例等所有细节不变。")
   }
+
   if (hasReference && hasModel) {
-    lines.push(LINE_MODEL)
+    lines.push(
+      `保持@图1 中的模特姿势、表情不变，将${modelRef} 中的模特换到@图1 ，包括${modelRef} 模特的面部、发型、肤色等细节。`,
+    )
   } else if (hasModel) {
-    lines.push("将@图3 中的模特换到目标图，包括@图3 模特的面部、发型、肤色等细节。")
+    lines.push(`将${modelRef} 中的模特换到目标图，包括${modelRef} 模特的面部、发型、肤色等细节。`)
+  }
+
+  if (hasReference && garmentCount > 0) {
+    lines.push(
+      `忽略${garmentRefs} 的背景和人；保证换图后衣服细节清晰真实，材质和原来的一致。保证衣服的褶皱符合真实世界的褶皱规律，各方面完美融合。确保替换后整体图片的色调、后期、画质与@图1 完整一致。`,
+    )
   }
   return lines.join("\n")
 }
 
-/** 把文本里的 @图N 渲染成高亮 chip；未上传的引用置灰提示 */
-function renderHighlighted(text: string, availableRefs?: number[]) {
+/** 把文本里的 @图N 渲染成带缩略图的高亮 chip；未上传的引用置灰提示 */
+function renderHighlighted(
+  text: string,
+  availableRefs?: number[],
+  refImages?: Record<number, string>,
+) {
   return text.split(/(@图\d+)/g).map((part, i) => {
     if (!/^@图\d+$/.test(part)) {
       return <span key={i} className="whitespace-pre-wrap">{part}</span>
     }
     const n = Number(part.slice(2))
     const active = !availableRefs || availableRefs.includes(n)
+    const img = refImages?.[n]
     return (
       <span
         key={i}
         title={active ? `${part} 已上传` : `${part} 未上传，请先在上方上传对应图片`}
         className={cn(
-          "mx-0.5 inline-flex items-center rounded px-1 py-px align-baseline text-[11px] font-semibold leading-tight",
-          active ? "bg-[#E9EFF8] text-[#3D6FA8]" : "bg-muted text-muted-foreground/70 line-through",
+          "mx-0.5 inline-flex items-center gap-1 rounded-full py-px pl-0.5 pr-1.5 align-baseline text-[11px] font-semibold leading-tight",
+          active
+            ? "bg-[#E9EFF8] text-[#3D6FA8] ring-1 ring-[#3D6FA8]/20"
+            : "bg-muted text-muted-foreground/70 line-through",
         )}
       >
+        {img && (
+          <img
+            src={img}
+            alt=""
+            draggable={false}
+            className="h-4 w-4 shrink-0 rounded-full object-cover ring-1 ring-[#3D6FA8]/30"
+          />
+        )}
         {part.slice(1)}
       </span>
     )
@@ -77,6 +104,8 @@ interface Props {
   onRegenerate?: () => void
   /** 当前实际已上传的 @图N 编号 */
   availableRefs?: number[]
+  /** 编号 → 缩略图，用于把 @图N 渲染成带图带框的 chip */
+  refImages?: Record<number, string>
   /** 空态引导文案（换衣 / 换脸的编号含义不同） */
   emptyHint?: string
   /** 点「重新生成」且外部未传 onRegenerate 时的兜底模板 */
@@ -88,9 +117,9 @@ interface Props {
 /** 带图片引用高亮的提示词编辑器：展示态 chip，点击进入纯文本编辑。
  *  提示词区固定显示 3 行、超长内部滚动；清除/重新生成浮在右下角，不额外占一行。 */
 export function PromptTemplateEditor({
-  value, onChange, onClear, onRegenerate, availableRefs,
+  value, onChange, onClear, onRegenerate, availableRefs, refImages,
   emptyHint = "上传图片后自动生成对应提示词：@图1 参考图 / @图2 服装图 / @图3 模特图。也可点击手动输入。",
-  regenerateDefault = OUTFIT_PROMPT_TEMPLATE,
+  regenerateDefault = "",
   embedded = false,
 }: Props) {
   const [editing, setEditing] = useState(false)
@@ -122,7 +151,7 @@ export function PromptTemplateEditor({
           )}
         >
           {value
-            ? renderHighlighted(value, availableRefs)
+            ? renderHighlighted(value, availableRefs, refImages)
             : emptyHint}
         </div>
       )}

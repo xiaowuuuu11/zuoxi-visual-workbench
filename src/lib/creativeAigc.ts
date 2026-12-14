@@ -80,24 +80,33 @@ export async function buildCreativeAigcPlan(req: CreativeAigcRequest): Promise<C
   if (toolKey === "outfit-change") {
     const refs = (multiSlots.personImages || []).filter((i) => i?.file || i?.previewUrl)
     if (!refs.length) throw new Error("请先上传参考图")
-    // @图1 参考图 / @图2 服装图 / @图3 模特图（缺失的槽位不占位后面的编号会不会串？
-    // AIGC 只按顺序吃图，所以缺槽时仍按「参考图 → 服装 → 模特」的实际顺序传，
-    // 提示词由页面按已上传项生成，@图N 与这里一致。）
-    const garmentKeys = ["topImage", "detailImage", "bottomImage", "topDetailImage", "bottomDetailImage"]
-    const garment = await (async () => {
-      for (const key of garmentKeys) {
-        const f = await fileOf(slots[key], `${key}.png`)
-        if (f) return f
+    // 顺序即提示词里的 @图N：参考图(图1) → 服装多图(图2..图N) → 模特图(最后一个编号)。
+    // 服装支持多张（上衣 / 下装 / 细节 / 配饰 / 鞋子），全部按上传顺序进 imageUrls。
+    const garments: File[] = []
+    const seenGarment = new Set<string>()
+    const pushGarment = (f: File | null) => {
+      if (!f) return
+      const sig = `${f.name}:${f.size}:${f.lastModified}`
+      if (seenGarment.has(sig)) return
+      seenGarment.add(sig)
+      garments.push(f)
+    }
+    // 新多图列表优先；旧数据（单槽位）兜底，保证历史任务回填仍可再生成
+    for (const it of multiSlots.garmentImages || []) {
+      pushGarment(await fileOf(it, "garment.png"))
+    }
+    if (!garments.length) {
+      for (const key of ["topImage", "detailImage", "bottomImage", "topDetailImage", "bottomDetailImage"]) {
+        pushGarment(await fileOf(slots[key], `${key}.png`))
       }
-      return null
-    })()
+    }
     const model = await fileOf(slots.modelImage, "modelImage.png")
     const perImage = parseOutfitPerImageCount(scalars.outfitCount)
     const text = scalarText(prompt) || "保持参考图中人物的姿势、背景与光照，将服装自然替换到人物身上，细节清晰真实。"
     for (const ref of refs) {
       const main = await fileOf(ref, "reference.png")
       if (!main) continue
-      const files = [main, garment, model].filter((f): f is File => !!f)
+      const files = [main, ...garments, model].filter((f): f is File => !!f)
       for (let i = 0; i < perImage; i++) jobs.push({ files, prompt: text })
     }
   } else {

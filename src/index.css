@@ -272,3 +272,183 @@
   60% { transform: translateX(-4px); }
   80% { transform: translateX(4px); }
 }
+
+/* ==========================================================================
+   深色模式补丁
+   部分组件历史上写死了浅色（bg-white / bg-[#F...] 等），没有走主题变量，
+   导致切到深色后「外框黑、内容白」。这里在 .dark 下把这些类名统一映射到
+   深色，使整站一致。金色 / 蓝色强调色保留，仅在必要时提亮保证可读。
+   用 [class~="..."] 精确匹配单个类名，避免误伤 hover: 等变体。
+   ========================================================================== */
+
+/* 主背景与卡片：白 / 米白 → 深灰 */
+.dark [class~="bg-white"],
+.dark [class~="bg-[#F7F7F6]"],
+.dark [class~="bg-[#FAFAF7]"],
+.dark [class~="bg-[#F8F2E5]"],
+.dark [class~="bg-[#FBF6EC]"],
+.dark [class~="bg-[#FDFAF4]"],
+.dark [class~="bg-[#F6F5F2]"],
+.dark [class~="bg-[#F6F5F0]"],
+.dark [class~="bg-[#F7F6F1]"],
+.dark [class~="bg-[#F7F6F2]"],
+.dark [class~="bg-[#FCFAF5]"],
+.dark [class~="bg-[#FBF8F1]"],
+.dark [class~="bg-[#FBF7ED]"],
+.dark [class~="bg-[#FBF7EC]"],
+.dark [class~="bg-[#FDF6E9]"],
+.dark [class~="bg-[#F3E7CF]"],
+.dark [class~="bg-[#F1EFEA]"],
+.dark [class~="bg-[#F1F0EA]"] { background-color: #1b1b1e !important; }
+
+/* 次级浅灰底 / 输入框底 → 略亮一档的深灰 */
+.dark [class~="bg-[#F7F8FA]"],
+.dark [class~="bg-[#F5F6F8]"],
+.dark [class~="bg-[#F2F3F5]"],
+.dark [class~="bg-[#F3F4F6]"],
+.dark [class~="bg-[#F4F5F7]/85"],
+.dark [class~="bg-[#F2F2F3]"],
+.dark [class~="bg-[#E9E8E1]"],
+.dark [class~="bg-[#E3E6EB]"],
+.dark [class~="bg-[#E3E7EE]"],
+.dark [class~="bg-[#F6EFDF]"],
+.dark [class~="bg-[#F6EFE0]"],
+.dark [class~="bg-[#F2E9D5]"],
+.dark [class~="bg-[#F1E6CE]"],
+.dark [class~="bg-[#E4DFD3]"],
+.dark [class~="bg-[#EEF0F3]"],
+.dark [class~="bg-[#F0F1F3]"],
+.dark [class~="bg-[#8C8C8C]"] { background-color: #242428 !important; }
+
+/* 蓝色 / 红色浅底状态 */
+.dark [class~="bg-[#EEF4FE]"],
+.dark [class~="bg-[#EEF4FE]/92"],
+.dark [class~="bg-[#E8F0FE]"],
+.dark [class~="bg-[#E9EFF8]"] { background-color: #1c2740 !important; }
+.dark [class~="bg-[#FDECEC]"] { background-color: #3a2020 !important; }
+
+/* 半透明白浮层 → 深色半透明 */
+.dark [class~="bg-white/60"],
+.dark [class~="bg-white/85"],
+.dark [class~="bg-white/90"] { background-color: rgba(28, 28, 30, 0.9) !important; }
+
+/* hover 浅底 */
+.dark [class~="hover:bg-white"]:hover,
+.dark [class~="hover:bg-white/70"]:hover,
+.dark [class~="hover:bg-[#F5F6F8]"]:hover,
+.dark [class~="hover:bg-[#F7F8FA]"]:hover,
+.dark [class~="hover:bg-[#F8F2E5]"]:hover,
+.dark [class~="hover:bg-[#FBF6EC]"]:hover,
+.dark [class~="hover:bg-[#FCFAF5]"]:hover,
+.dark [class~="hover:bg-[#FCFCFB]"]:hover,
+.dark [class~="hover:bg-[#FDFAF4]"]:hover,
+.dark [class~="hover:bg-[#F1E6CE]"]:hover,
+.dark [class~="hover:bg-[#F2E9D5]"]:hover,
+.dark [class~="hover:bg-[#ECEEF1]"]:hover { background-color: #2b2b30 !important; }
+
+/* disabled 浅底 */
+.dark [class~="disabled:bg-[#E4DFD3]"]:disabled,
+.dark [class~="disabled:bg-[#F0F1F3]"]:disabled,
+.dark [class~="disabled:bg-[#F5F6F8]"]:disabled { background-color: #232326 !important; }
+
+/* 深色文字 → 浅灰 */
+.dark [class~="text-[#1F2430]"],
+.dark [class~="text-[#374151]"],
+.dark [class~="text-[#3F4756]"],
+.dark [class~="text-[#4B3B1F]"],
+.dark [class~="text-[#5B6270]"],
+.dark [class~="text-[#8A909B]"],
+.dark [class~="text-[#9AA0AA]"],
+.dark [class~="text-[#9AA2B1]"],
+.dark [class~="text-[#A7ADB8]"],
+.dark [class~="text-[#B4BAC4]"],
+.dark [class~="text-[#C4C9D2]"] { color: #d4d4d8 !important; }
+
+/* 金色 / 棕色文字 → 提亮金 */
+.dark [class~="text-[#6B5427]"],
+.dark [class~="text-[#8A662E]"],
+.dark [class~="text-[#8A6A24]"],
+.dark [class~="text-[#8A6A32]"],
+.dark [class~="text-[#8A6B33]"],
+.dark [class~="text-[#A79372]"],
+.dark [class~="text-[#B98A3E]"],
+.dark [class~="text-[#B98A3E]/80"],
+.dark [class~="text-[#C08A3E]"],
+.dark [class~="text-[#D79B2E]"] { color: #dcb26b !important; }
+
+/* 蓝色文字 → 提亮蓝 */
+.dark [class~="text-[#2F63C9]"],
+.dark [class~="text-[#3B76E8]"],
+.dark [class~="text-[#3D6FA8]"],
+.dark [class~="text-[#5B8DEF]"] { color: #7ea9f5 !important; }
+
+/* 红色文字 → 提亮红 */
+.dark [class~="text-[#C0392B]"],
+.dark [class~="text-[#E5533D]"] { color: #ff7b6b !important; }
+
+/* hover / disabled 文字 */
+.dark [class~="hover:text-[#1F2430]"]:hover { color: #f4f4f5 !important; }
+.dark [class~="hover:text-[#3B76E8]"]:hover { color: #93b9fb !important; }
+.dark [class~="hover:text-[#8A6A24]"]:hover,
+.dark [class~="hover:text-[#8A6B33]"]:hover,
+.dark [class~="hover:text-[#B98A3E]"]:hover,
+.dark [class~="hover:text-[#C08A3E]"]:hover { color: #e8c584 !important; }
+.dark [class~="hover:text-[#E5533D]"]:hover { color: #ff9488 !important; }
+.dark [class~="disabled:text-[#B4BAC4]"]:disabled,
+.dark [class~="disabled:text-[#C4C9D2]"]:disabled { color: #6b6b70 !important; }
+
+/* 浅色边框 → 深灰 */
+.dark [class~="border-[#D5D0C2]"],
+.dark [class~="border-[#D5D8DE]"],
+.dark [class~="border-[#DDE2EA]"],
+.dark [class~="border-[#DFE4EC]"],
+.dark [class~="border-[#E1E4E9]"],
+.dark [class~="border-[#E3E6EB]"],
+.dark [class~="border-[#E3E7EE]"],
+.dark [class~="border-[#E4E8EF]"],
+.dark [class~="border-[#E5E4DC]"],
+.dark [class~="border-[#E5E7EB]"],
+.dark [class~="border-[#E6E2D7]"],
+.dark [class~="border-[#E7E9ED]"],
+.dark [class~="border-[#E8E5DC]"],
+.dark [class~="border-[#E8E7E0]"],
+.dark [class~="border-[#ECEBE4]"],
+.dark [class~="border-[#ECEDEF]"],
+.dark [class~="border-[#EDEEF1]"],
+.dark [class~="border-[#EEEDE6]"],
+.dark [class~="border-[#EEF0F3]"],
+.dark [class~="border-[#EFF1F4]"],
+.dark [class~="border-[#F0EFE9]"],
+.dark [class~="border-[#F0F1F3]"],
+.dark [class~="border-[#F1F0EA]"],
+.dark [class~="border-[#F2F3F4]"],
+.dark [class~="border-[#F4F3EE]"] { border-color: #34343a !important; }
+
+/* 暖金边框 → 暗金 */
+.dark [class~="border-[#B98A3E]"],
+.dark [class~="border-[#C08A3E]"],
+.dark [class~="border-[#C6AE79]"],
+.dark [class~="border-[#C79A4B]"],
+.dark [class~="border-[#D9C08C]"],
+.dark [class~="border-[#E7DCC4]"],
+.dark [class~="border-[#E8D9BC]"],
+.dark [class~="border-[#F0E3CB]"],
+.dark [class~="hover:border-[#B98A3E]"]:hover,
+.dark [class~="hover:border-[#C79A4B]"]:hover,
+.dark [class~="hover:border-[#DCC9A4]"]:hover,
+.dark [class~="hover:border-[#E8D9BC]"]:hover { border-color: #5c4e33 !important; }
+
+/* 蓝色边框 / 焦点 */
+.dark [class~="border-[#3B76E8]"],
+.dark [class~="border-[#C9D7F0]"],
+.dark [class~="border-[#CFDCF5]"],
+.dark [class~="hover:border-[#E0E6EF]"]:hover { border-color: #3b5b8c !important; }
+.dark [class~="focus:border-[#C08A3E]"]:focus,
+.dark [class~="focus:border-[#C79A4B]"]:focus,
+.dark [class~="focus:border-[#C9AC73]"]:focus { border-color: #8a6f33 !important; }
+
+/* 浅色 ring → 暗金 / 深灰 */
+.dark [class~="ring-[#E7DCC4]"],
+.dark [class~="ring-[#E8D9BC]"],
+.dark [class~="ring-[#E8D9BC]/70"],
+.dark [class~="ring-[#ECEBE4]"] { --tw-ring-color: #4a4028 !important; }

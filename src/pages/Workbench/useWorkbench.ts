@@ -4835,6 +4835,8 @@ export function useWorkbench() {
         )
         try {
         bindAbort(runCtrl)
+        // 循环里的闭包（续拍调用）拿不到上面的非空收窄，这里先抓一个本地引用
+        const ctrl = runCtrl
         const plan = await buildCreativeAigcPlan({
           toolKey: runToolKey as 'outfit-change' | 'face-swap' | 'model-set',
           slots: runSlots,
@@ -4853,26 +4855,40 @@ export function useWorkbench() {
         /** 状态文案用板块名（自由换衣 / 换脸换背景），不再把模型 slug 写给用户看 */
         const runLabel = boardByToolKey(runToolKey)?.name || '生成'
         setRunOutputs(plan.jobs.map(() => ({ url: '', status: 'pending' as const, elapsed: 0 })))
+        /** 按任务序号记成片，供「以正面成片为底图续拍」的侧/背面取用（失败则留空，自动退回模特图） */
+        const jobUrls: (string | undefined)[] = []
         for (let i = 0; i < plan.jobs.length; i++) {
           if (runCtrl.signal.aborted) throw new DOMException('aborted', 'AbortError')
           const job = plan.jobs[i]
-          const imageUrls = job.files.map((f) => uploaded.get(f) || '').filter(Boolean)
-          if (!imageUrls.length) throw new Error('参考图上传失败，请重试')
+          const baseUrls = job.files.map((f) => uploaded.get(f) || '').filter(Boolean)
+          if (!baseUrls.length) throw new Error('参考图上传失败，请重试')
           setRunOutputs((prev) => prev.map((it, idx) =>
             idx === i ? { url: '', status: 'processing' as const, elapsed: 0 } : it))
           setRunStatus(plan.jobs.length > 1
             ? `${runLabel}中 ${i + 1}/${plan.jobs.length}…`
             : `${runLabel}中…`)
-          const urls = await runCreativeAigcJob({
-            slug: plan.slug,
-            prompt: job.prompt,
-            imageUrls,
-            resolution: plan.resolution,
-            aspectRatio: plan.aspectRatio,
-            page: runToolKey,
-            apiKey: walletKey,
-            signal: runCtrl.signal,
-          })
+          // 侧/背面：把 @图1 换成同一套服装刚出的正面成片，模型只需「转身」而不是「重画一个人」
+          const anchorUrl = job.anchorIndex != null ? jobUrls[job.anchorIndex] : undefined
+          const call = (imageUrls: string[]) =>
+            runCreativeAigcJob({
+              slug: plan.slug,
+              prompt: job.prompt,
+              imageUrls,
+              resolution: plan.resolution,
+              aspectRatio: plan.aspectRatio,
+              page: runToolKey,
+              apiKey: walletKey,
+              signal: ctrl.signal,
+            })
+          let urls: string[]
+          try {
+            urls = await call(anchorUrl ? [anchorUrl, ...baseUrls.slice(1)] : baseUrls)
+          } catch (err) {
+            // 续拍失败（成片链接不被图片接口接受等）就退回模特图重跑一次，不拖垮整组
+            if (!anchorUrl || ctrl.signal.aborted) throw err
+            urls = await call(baseUrls)
+          }
+          jobUrls[i] = urls[0]
           finalImages.push(...urls)
           if (i === 0) setRunUrl(urls[0])
           setRunOutputs((prev) => prev.map((it, idx) =>

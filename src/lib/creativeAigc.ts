@@ -34,6 +34,12 @@ export type CreativeAigcJob = {
   /** 顺序即 @图N 的顺序 */
   files: File[]
   prompt: string
+  /**
+   * 以第 N 个任务（同一套服装的正面成片）为 @图1 续拍。
+   * 侧/背面靠纯文字让模型转身成功率很低，改成「拿正面成片当底图再转」。
+   * 前序任务失败时自动退回原 files 里的模特图，不会中断整组出图。
+   */
+  anchorIndex?: number
 }
 
 export type CreativeAigcPlan = {
@@ -105,18 +111,24 @@ export async function buildCreativeAigcPlan(req: CreativeAigcRequest): Promise<C
       const garment = await fileOf(item, "garment.png")
       if (!garment) continue
       const files = [model, garment, ...(setRef ? [setRef] : []), ...(poseRef ? [poseRef] : [])]
+      // 这一套服装的正面第一张成片，后面侧/背面拿它当 @图1 续拍
+      let anchorIndex: number | undefined
       for (const angle of MODEL_SET_ANGLES) {
         const n = plan.counts[angle.key]
         for (let i = 0; i < n; i++) {
           // 同一档张数按视角枚举展开：侧面第 2 张是 90°，背面第 2 张是背身回眸，
           // 不是把同一个视角重复请求两遍（否则两张大差不差，等于白花钱）。
           const view = modelSetViewFor(angle.key, i)
+          const anchored = angle.key !== "front" && anchorIndex !== undefined
+          if (angle.key === "front" && i === 0) anchorIndex = jobs.length
           jobs.push({
             files,
             prompt: buildModelSetPrompt(scalars, view, {
               hasSetRef: Boolean(setRef),
               poseRefIndex,
+              anchored,
             }),
+            ...(anchored ? { anchorIndex } : {}),
           })
         }
       }

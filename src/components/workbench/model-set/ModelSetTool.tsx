@@ -129,10 +129,15 @@ export function ModelSetTool({ p }: Props) {
       peekViews
         .map((v, i) => {
           const head = peekViews.length > 1 ? `—— 第 ${i + 1} 张 · ${v.label} ——\n` : ""
-          return `${head}${buildModelSetPrompt(scalars, v, { hasSetRef, poseRefIndex })}`
+          return `${head}${buildModelSetPrompt(scalars, v, {
+            hasSetRef,
+            poseRefIndex,
+            // 侧/背面会以同一套服装的正面成片为底图续拍（正面出图张数 > 0 时）
+            anchored: peekAngle !== "front" && plan.counts.front > 0,
+          })}`
         })
         .join("\n\n"),
-    [peekViews, scalars, hasSetRef, poseRefIndex],
+    [peekViews, scalars, hasSetRef, poseRefIndex, peekAngle, plan.counts.front],
   )
 
   const locateTask = (id: string) => {
@@ -201,7 +206,7 @@ export function ModelSetTool({ p }: Props) {
                   />
                 </div>
                 <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
-                  人物长相、机位、景别与背景以此图为准；想换姿势就再传一张姿态参考图
+                  长相、机位、景别与背景以此图为准。最好是一张单人全身照；多格头像拼图也能用，但身体会被重画
                 </p>
               </div>
             </div>
@@ -238,11 +243,11 @@ export function ModelSetTool({ p }: Props) {
                     onChange={(f) => handleSlotChange("poseRefImage", f)}
                     onPickLibrary={() => setPicker({ open: true, target: "poseRef" })}
                   />
-                  <p className="mt-1 text-[10px] leading-snug text-muted-foreground">定站姿、手势与道具</p>
+                  <p className="mt-1 text-[10px] leading-snug text-muted-foreground">定站姿、手势与道具；给出侧/背面真图最稳</p>
                 </div>
               </div>
               <p className="mt-2 text-[10px] leading-snug text-muted-foreground">
-                姿势与道具按「姿态参考 → 套图参考 → 模特图」依次取用；模特图始终管长相与机位，朝向冲突时按所选视角走。
+                姿势与道具按「姿态参考 → 套图参考 → 模特图」依次取用；朝向永远按所选视角走，不吃参考图的正面站姿。
               </p>
             </div>
 
@@ -353,7 +358,7 @@ export function ModelSetTool({ p }: Props) {
                 <p className="mt-2 text-[10px] leading-snug text-muted-foreground">
                   {plan.counts.side >= 2 || plan.counts.back >= 2
                     ? "同档多张按视角递进：侧面 2 张 = 45° + 90°，背面 2 张 = 正背面 + 背身回眸；人物与背景始终以模特图为准。"
-                    : "侧/背由模型在同一机位下原地转身，脸与发型按模特图锁定；想固定站姿与手部摆放，就再传一张姿态参考图。"}
+                    : "侧/背由模型把身体转过去重画，朝向按视角段强制；想稳一点，就在姿态参考里放一张同方向的真图。"}
                 </p>
               )}
             </div>
@@ -389,7 +394,7 @@ export function ModelSetTool({ p }: Props) {
                 </div>
               </div>
               <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
-                图序固定：@图1 模特图（定人物、机位与背景）→ @图2 服装 → @图3 套图参考 → 姿态参考排最后（@图3 或 @图4）。三档共用同一段一致性约束，只替换【本次画面】里的视角段。
+                图序固定：@图1 模特图（定人物、机位与背景）→ @图2 服装 → @图3 套图参考 → 姿态参考排最后（@图3 或 @图4）。侧/背面会自动把 @图1 换成同一套服装刚出的正面成片（续拍），正面张数为 0 时才退回模特图。
               </p>
             </details>
           </div>

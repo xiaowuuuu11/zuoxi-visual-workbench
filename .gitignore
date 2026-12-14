@@ -50,3 +50,4 @@ vibex-local/bin/
 
 # 本地校验用的临时构建产物
 .tmp-*/
+.darkcheck-build/

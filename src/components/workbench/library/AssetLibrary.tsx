@@ -9,6 +9,7 @@ import {
   saveUserAsset,
   assetObjectUrl,
   dedupeGeneratedAssets,
+  INPUT_REF_TAG,
   type AssetRecord,
   type AssetCategory,
   CATEGORY_LABELS,
@@ -599,6 +600,106 @@ interface HistoryJobGroup {
   cover: AssetRecord
 }
 
+/** 从参数快照里按优先级取一个标量值 */
+function pickScalar(scalars: Record<string, string | boolean> | undefined, keys: string[]): string {
+  if (!scalars) return ""
+  for (const k of keys) {
+    const v = scalars[k]
+    if (v == null || v === "") continue
+    const text = String(v)
+    if (text === "false" || text === "undefined" || text === "null") continue
+    return text
+  }
+  return ""
+}
+
+/** 历史详情左/中栏：可切换多张图的图片查看器 */
+function HistoryImagePane({ title, assets, urls, onOpen }: {
+  title: string
+  assets: AssetRecord[]
+  urls: Record<string, string>
+  onOpen: (id: string) => void
+}) {
+  const [idx, setIdx] = useState(0)
+  const safeIdx = Math.min(idx, Math.max(0, assets.length - 1))
+  const current = assets[safeIdx]
+  const url = current ? urls[current.id] : ""
+  return (
+    <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#ECEBE4] bg-[#F7F6F1]">
+      <div className="flex h-9 shrink-0 items-center justify-between border-b border-[#ECEBE4] px-3">
+        <span className="text-[12px] font-medium text-foreground/70">
+          {title}{assets.length > 1 ? ` ${safeIdx + 1}/${assets.length}` : ""}
+        </span>
+        <span className="text-[10px] text-muted-foreground">点击图片放大</span>
+      </div>
+      <div className="flex min-h-[300px] flex-1 items-center justify-center bg-[#F1EFEA] p-3">
+        {url ? (
+          <img
+            src={url}
+            alt={title}
+            className="max-h-[520px] w-full cursor-zoom-in object-contain"
+            onClick={() => onOpen(current.id)}
+          />
+        ) : (
+          <div className="flex flex-col items-center gap-2 text-muted-foreground">
+            <Images className="h-7 w-7 opacity-50" />
+            <span className="text-[11px]">暂无{title}</span>
+          </div>
+        )}
+      </div>
+      {assets.length > 1 && (
+        <div className="flex shrink-0 gap-1.5 overflow-x-auto border-t border-[#ECEBE4] bg-[#F7F6F1] p-2">
+          {assets.map((a, i) => (
+            <button
+              key={a.id}
+              type="button"
+              onClick={() => setIdx(i)}
+              className={cn(
+                "h-12 w-12 shrink-0 overflow-hidden rounded-md border bg-white transition-all",
+                i === safeIdx ? "border-[#B98A3E] ring-2 ring-[#B98A3E]/40" : "border-[#E5E4DC] hover:border-[#B98A3E]",
+              )}
+              title={`${title} ${i + 1}`}
+            >
+              {urls[a.id] ? <img src={urls[a.id]} alt="" className="h-full w-full object-cover" /> : null}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** 历史详情右栏：除输入/成片之外的全部参数信息 */
+function HistoryInfoPane({ title, rows, prompt, actions }: {
+  title: string
+  rows: Array<{ label: string; value: string }>
+  prompt: string
+  actions?: React.ReactNode
+}) {
+  return (
+    <div className="flex min-w-0 flex-col rounded-xl border border-[#ECEBE4] bg-white">
+      <div className="flex h-9 shrink-0 items-center justify-between border-b border-[#ECEBE4] px-3">
+        <span className="text-[12px] font-semibold text-foreground">{title}</span>
+      </div>
+      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
+        {rows.map((r) => (
+          <div key={r.label} className="flex items-start justify-between gap-3 text-[12px] leading-5">
+            <span className="shrink-0 text-muted-foreground/80">{r.label}</span>
+            <span className="min-w-0 break-all text-right text-foreground/85">{r.value || "—"}</span>
+          </div>
+        ))}
+        <div className="border-t border-[#F1F0EA] pt-2.5">
+          <div className="mb-1 text-[12px] text-muted-foreground/80">提示词</div>
+          <div className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-[#F7F6F1] p-2 text-[11px] leading-relaxed text-foreground/80">
+            {prompt || "—"}
+          </div>
+        </div>
+      </div>
+      {actions && <div className="shrink-0 border-t border-[#F1F0EA] p-3">{actions}</div>}
+    </div>
+  )
+}
+
 interface HistoryViewProps {
   onReuseParams?: (asset: AssetRecord) => void
   onSwitchTool?: (key: string) => void
@@ -636,6 +737,7 @@ function historyPageNumbers(current: number, total: number): Array<number | "gap
 }
 export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: HistoryViewProps) {
   const [items, setItems] = useState<AssetRecord[]>([])
+  const [inputAssets, setInputAssets] = useState<AssetRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [lightbox, setLightbox] = useState<{ images: string[]; index: number } | null>(null)
@@ -647,10 +749,15 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
     } catch {
       /* 清理失败不阻断列表 */
     }
-    const list = (await listAssets())
+    const all = await listAssets()
+    const list = all
       .filter((a) => a.kind === "generated")
       .sort((a, b) => b.createdAt - a.createdAt)
+    const inputs = all.filter(
+      (a) => a.kind === "job-input" && a.tags?.includes(INPUT_REF_TAG) && Boolean(a.blob?.size || a.url),
+    )
     setItems(list)
+    setInputAssets(inputs)
     setLoading(false)
   }
   useEffect(() => {
@@ -666,14 +773,14 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
   }, [])
   useEffect(() => {
     const next: Record<string, string> = {}
-    items.forEach((it) => { next[it.id] = assetObjectUrl(it) })
+    ;[...items, ...inputAssets].forEach((it) => { next[it.id] = assetObjectUrl(it) })
     setUrls(next)
     return () => {
       Object.values(next).forEach((u) => {
         if (u.startsWith("blob:")) URL.revokeObjectURL(u)
       })
     }
-  }, [items])
+  }, [items, inputAssets])
 
   const [filterTool, setFilterTool] = useState<string>(initialToolFilter || "all")
   const [dateFilter, setDateFilter] = useState<HistoryDateFilter>()
@@ -753,6 +860,22 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
     return out
   }, [filteredItems])
 
+  /** 每个任务对应的输入图（按上传序号排序），用于三栏视图左栏 */
+  const inputByJob = useMemo(() => {
+    const map = new Map<string, AssetRecord[]>()
+    for (const a of inputAssets) {
+      const key = String(a.jobId || "")
+      if (!key) continue
+      const arr = map.get(key) || []
+      arr.push(a)
+      map.set(key, arr)
+    }
+    for (const arr of map.values()) {
+      arr.sort((a, b) => Number(a.scalars?.refIndex ?? 0) - Number(b.scalars?.refIndex ?? 0))
+    }
+    return map
+  }, [inputAssets])
+
   const imageCount = filteredItems.length
   const imagePageCount = Math.max(1, Math.ceil(groups.length / pageSize))
   const pagedGroups = groups.slice((imagePage - 1) * pageSize, imagePage * pageSize)
@@ -779,14 +902,14 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
 
   const allSelected = groups.length > 0 && groups.every((g) => selected.has(g.key))
 
-  const openLB = (group: HistoryJobGroup, startId?: string) => {
-    const imgs = group.assets.map((a) => urls[a.id]).filter(Boolean)
+  const openLB = (assets: AssetRecord[], startId?: string) => {
+    const imgs = assets.map((a) => urls[a.id]).filter(Boolean)
     if (!imgs.length) return
     let idx = 0
     if (startId) {
-      const i = group.assets.findIndex((a) => a.id === startId)
+      const i = assets.findIndex((a) => a.id === startId)
       if (i >= 0) {
-        const u = urls[group.assets[i].id]
+        const u = urls[assets[i].id]
         const j = imgs.indexOf(u)
         if (j >= 0) idx = j
       }
@@ -1037,25 +1160,39 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          <div className="space-y-4">
             {pagedGroups.map((group) => {
               const it = group.cover
-              const url = urls[it.id]
-              const isSel = selected.has(group.key)
+              const scalars = { ...(it.scalars || {}), ...(it.paramsSnapshot?.scalars || {}) }
               const toolName = TOOL_LABEL[group.toolKey] || group.toolKey || "未知功能"
               const count = group.assets.length
               const jobShort = String(group.jobId || it.id).replace(/[^0-9a-zA-Z]/g, "").slice(-8) || it.id.slice(0, 8)
               const remark = (it.name || "").trim() || "未命名"
               const timeText = formatHistoryTime(group.createdAt)
+              const prompt = String(it.prompt || it.paramsSnapshot?.prompt || "")
+              const inputList = inputByJob.get(group.key) || []
+              const isSel = selected.has(group.key)
+              const infoRows = [
+                { label: "创作模块", value: toolName },
+                { label: "任务 ID", value: jobShort },
+                { label: "备注名", value: remark },
+                { label: "分辨率", value: pickScalar(scalars, ["outfitResolution", "faceResolution", "resolution", "imageResolution", "upscaleResolution"]) },
+                { label: "模型", value: pickScalar(scalars, ["modelFamily", "model", "modelSlug", "outfitModel", "faceModel", "aiModel"]) },
+                { label: "比例", value: pickScalar(scalars, ["outfitAspectRatio", "faceAspectRatio", "aspectRatio", "imageAspectRatio"]) },
+                { label: "张数", value: `${count} 张` },
+                { label: "创建时间", value: timeText },
+                { label: "账户", value: accountName },
+              ]
               return (
                 <div
                   key={group.key}
                   className={cn(
-                    "group relative overflow-hidden rounded-xl border bg-card transition-all",
+                    "relative grid gap-3 rounded-2xl border bg-card p-3 transition-all",
                     batchMode && "cursor-pointer",
                     isSel
-                      ? "border-primary ring-[3px] ring-primary/40 shadow-[0_0_0_1px_hsl(var(--primary))]"
+                      ? "border-primary ring-[3px] ring-primary/40"
                       : "border-border hover:border-primary/40",
+                    "lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px]",
                   )}
                   onClick={() => {
                     if (!batchMode) return
@@ -1074,113 +1211,106 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
                         isSel ? "text-primary" : "text-muted-foreground",
                       )}
                     >
-                      {isSel
-                        ? <CheckSquare className="h-4 w-4" />
-                        : <Square className="h-4 w-4" />}
+                      {isSel ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}
                     </div>
                   )}
 
-                  <div className={cn("relative aspect-[3/4] w-full overflow-hidden bg-muted/30", isSel && batchMode && "brightness-[0.96]")}>
-                    {url && (
-                      <img
-                        src={url}
-                        alt=""
-                        className={cn("h-full w-full object-cover", !batchMode && "cursor-pointer")}
-                        onClick={(e) => { if (!batchMode) { e.stopPropagation(); openLB(group, it.id) } }}
-                      />
-                    )}
-                    <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded bg-foreground/65 px-1.5 py-0.5 text-[10px] font-medium leading-none text-background backdrop-blur-sm">
-                      共{count}张
-                    </span>
-                    {!batchMode && (
-                    <div className="absolute right-1.5 top-1.5 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                      {onReuseParams && (
-                        <button type="button" title="复用参数"
-                          onClick={(e) => { e.stopPropagation(); onReuseParams(it) }}
-                          className="flex h-6 w-6 items-center justify-center rounded-md bg-foreground/60 text-background backdrop-blur-sm transition-colors hover:bg-foreground/80">
-                          <RotateCcw className="h-3.5 w-3.5" />
+                  <HistoryImagePane
+                    title="输入图"
+                    assets={inputList}
+                    urls={urls}
+                    onOpen={(id) => openLB(inputList, id)}
+                  />
+                  <HistoryImagePane
+                    title="生成结果"
+                    assets={group.assets}
+                    urls={urls}
+                    onOpen={(id) => openLB(group.assets, id)}
+                  />
+                  <div className="min-w-0 lg:col-span-2 xl:col-span-1">
+                  <HistoryInfoPane
+                    title="信息"
+                    rows={infoRows}
+                    prompt={prompt}
+                    actions={
+                      <div className="grid grid-cols-2 gap-2">
+                        {onReuseParams && (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); onReuseParams(it) }}
+                            className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-2 text-[11px] text-foreground/75 transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" /> 复用参数
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void (async () => {
+                              try {
+                                const { downloadImage } = await import("@/lib/download")
+                                for (const a of group.assets) {
+                                  const u = urls[a.id]
+                                  if (!u) continue
+                                  await downloadImage(u, `generated-${a.id.slice(0, 10)}.png`)
+                                  recordDownload(a.id || u)
+                                }
+                              } catch { /* 单张失败跳过 */ }
+                            })()
+                          }}
+                          className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-2 text-[11px] text-foreground/75 transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
+                        >
+                          <Download className="h-3.5 w-3.5" /> 下载成片
                         </button>
-                      )}
-                      {onSwitchTool && url && (
-                        <button type="button" onClick={async () => {
-                          try {
-                            const resp = await fetch(url)
-                            const blob = await resp.blob()
-                            const file = new File([blob], `generated-${it.id.slice(0, 8)}.png`, { type: blob.type || "image/png" })
-                            const onlyUpscale = {
-                              mode: "upscale-only",
-                              personKey: "generic",
-                              redrawStrength: "0.34",
-                            }
-                            ;(window as any).__faceupscale_import_file = file
-                            ;(window as any).__faceupscale_import_files = [file]
-                            ;(window as any).__faceupscale_pending_file = file
-                            ;(window as any).__faceupscale_pending_files = [file]
-                            ;(window as any).__faceupscale_import_replace = true
-                            ;(window as any).__faceupscale_import_scalars = onlyUpscale
-                            ;(window as any).__faceupscale_import_ts = Date.now()
-                            try {
-                              sessionStorage.setItem("faceupscale_import", "1")
-                              sessionStorage.setItem("faceupscale_import_count", "1")
-                              sessionStorage.setItem("faceupscale_import_scalars", JSON.stringify(onlyUpscale))
-                            } catch { /* ignore */ }
-                            window.dispatchEvent(new Event("faceupscale_import_request"))
-                            onSwitchTool("face-upscale")
-                          } catch { onSwitchTool("face-upscale") }
-                        }} title="高清放大"
-                          className="flex h-6 w-6 items-center justify-center rounded-md bg-foreground/60 text-background backdrop-blur-sm transition-colors hover:bg-foreground/80">
-                          <Images className="h-3.5 w-3.5" />
+                        {onSwitchTool && urls[it.id] && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              void (async () => {
+                                try {
+                                  const resp = await fetch(urls[it.id])
+                                  const blob = await resp.blob()
+                                  const file = new File([blob], `generated-${it.id.slice(0, 8)}.png`, { type: blob.type || "image/png" })
+                                  const onlyUpscale = { mode: "upscale-only", personKey: "generic", redrawStrength: "0.34" }
+                                  ;(window as any).__faceupscale_import_file = file
+                                  ;(window as any).__faceupscale_import_files = [file]
+                                  ;(window as any).__faceupscale_pending_file = file
+                                  ;(window as any).__faceupscale_pending_files = [file]
+                                  ;(window as any).__faceupscale_import_replace = true
+                                  ;(window as any).__faceupscale_import_scalars = onlyUpscale
+                                  ;(window as any).__faceupscale_import_ts = Date.now()
+                                  try {
+                                    sessionStorage.setItem("faceupscale_import", "1")
+                                    sessionStorage.setItem("faceupscale_import_count", "1")
+                                    sessionStorage.setItem("faceupscale_import_scalars", JSON.stringify(onlyUpscale))
+                                  } catch { /* ignore */ }
+                                  window.dispatchEvent(new Event("faceupscale_import_request"))
+                                  onSwitchTool("face-upscale")
+                                } catch { onSwitchTool("face-upscale") }
+                              })()
+                            }}
+                            className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-2 text-[11px] text-foreground/75 transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
+                          >
+                            <Images className="h-3.5 w-3.5" /> 高清放大
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={async (e) => {
+                            e.stopPropagation()
+                            if (!confirm("确认删除该历史记录？")) return
+                            await deleteAssets(group.assets.map((a) => a.id))
+                            refresh()
+                          }}
+                          className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-destructive/30 bg-white px-2 text-[11px] text-destructive transition-colors hover:bg-destructive/5"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> 删除
                         </button>
-                      )}
-                      {url && (
-                        <button type="button" onClick={() => {
-                          void (async () => {
-                            try {
-                              const { downloadImage } = await import("@/lib/download")
-                              for (const a of group.assets) {
-                                const u = urls[a.id]
-                                if (!u) continue
-                                await downloadImage(u, `generated-${a.id.slice(0, 10)}.png`)
-                                recordDownload(a.id || u)
-                              }
-                            } catch {
-                              /* 失败不计下载 */
-                            }
-                          })()
-                        }} title="下载"
-                          className="flex h-6 w-6 items-center justify-center rounded-md bg-foreground/60 text-background backdrop-blur-sm transition-colors hover:bg-foreground/80">
-                          <Download className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                      <button type="button" onClick={async () => {
-                        if (!confirm("确认删除该历史记录？")) return
-                        await deleteAssets(group.assets.map((a) => a.id))
-                        refresh()
-                      }} title="删除"
-                        className="flex h-6 w-6 items-center justify-center rounded-md bg-foreground/60 text-background backdrop-blur-sm transition-colors hover:bg-destructive">
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    )}
-                  </div>
-
-                  <div className="space-y-[3px] border-t border-border/60 px-2.5 py-2 text-[11px] leading-[16px] text-muted-foreground">
-                    <div className="truncate">
-                      <span className="text-muted-foreground/80">功能：</span>
-                      <span className="text-foreground/85">{toolName}（{jobShort}）</span>
-                    </div>
-                    <div className="truncate">
-                      <span className="text-muted-foreground/80">备注名：</span>
-                      <span className="text-foreground/85">{remark}</span>
-                    </div>
-                    <div className="truncate">
-                      <span className="text-muted-foreground/80">时间：</span>
-                      <span className="tabular-nums text-foreground/85">{timeText}</span>
-                    </div>
-                    <div className="truncate">
-                      <span className="text-muted-foreground/80">账户：</span>
-                      <span className="text-foreground/85">{accountName}</span>
-                    </div>
+                      </div>
+                    }
+                  />
                   </div>
                 </div>
               )

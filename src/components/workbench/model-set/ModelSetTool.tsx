@@ -18,6 +18,7 @@ import { SEEDREAM_MODEL_DEFS, resolveCreativeSlug } from "@/config/creativeModel
 import {
   MODEL_SET_ANGLES,
   MODEL_SET_BG_MODES,
+  MODEL_SET_FRAMINGS,
   MODEL_SET_COUNT_OPTIONS,
   MODEL_SET_MAX_GARMENTS,
   MODEL_SET_VIEWPOINTS,
@@ -68,6 +69,7 @@ export function ModelSetTool({ p }: Props) {
     if (!scalars.msRatio) setScalar("msRatio", "3:4")
     if (!scalars.msResolution) setScalar("msResolution", "2k")
     if (!scalars.msBgMode) setScalar("msBgMode", "keep")
+    if (!scalars.msFraming) setScalar("msFraming", "auto")
     if (scalars.msFrontCount == null) setScalar("msFrontCount", "3")
     if (scalars.msSideCount == null) setScalar("msSideCount", "1")
     if (scalars.msBackCount == null) setScalar("msBackCount", "1")
@@ -114,6 +116,8 @@ export function ModelSetTool({ p }: Props) {
     : null
 
   const bgMode = MODEL_SET_BG_MODES.find((m) => m.value === String(scalars.msBgMode ?? "keep")) || MODEL_SET_BG_MODES[0]
+  const framing =
+    MODEL_SET_FRAMINGS.find((f) => f.value === String(scalars.msFraming ?? "auto")) || MODEL_SET_FRAMINGS[0]
 
   /** 预览：该角度按当前张数实际会发出的所有视角（张数为 0 时按 1 张演示） */
   const peekViews = useMemo(
@@ -197,7 +201,7 @@ export function ModelSetTool({ p }: Props) {
                   />
                 </div>
                 <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
-                  人物长相、机位与背景以此图为准；想换姿势就再传一张姿态参考图
+                  人物长相、机位、景别与背景以此图为准；想换姿势就再传一张姿态参考图
                 </p>
               </div>
             </div>
@@ -222,7 +226,7 @@ export function ModelSetTool({ p }: Props) {
                     onChange={(f) => handleSlotChange("setRefImage", f)}
                     onPickLibrary={() => setPicker({ open: true, target: "setRef" })}
                   />
-                  <p className="mt-1 text-[10px] leading-snug text-muted-foreground">定色调与用光</p>
+                  <p className="mt-1 text-[10px] leading-snug text-muted-foreground">定构图/姿势/道具/色调</p>
                 </div>
                 <div className="max-w-[128px]">
                   <div className="mb-1 text-[10.5px] font-medium text-foreground/75">姿态参考</div>
@@ -234,11 +238,11 @@ export function ModelSetTool({ p }: Props) {
                     onChange={(f) => handleSlotChange("poseRefImage", f)}
                     onPickLibrary={() => setPicker({ open: true, target: "poseRef" })}
                   />
-                  <p className="mt-1 text-[10px] leading-snug text-muted-foreground">只借站姿与手势</p>
+                  <p className="mt-1 text-[10px] leading-snug text-muted-foreground">定站姿、手势与道具</p>
                 </div>
               </div>
               <p className="mt-2 text-[10px] leading-snug text-muted-foreground">
-                姿态图管站姿与手势，模特图管长相与机位，冲突时朝向按视角走。
+                姿势与道具按「姿态参考 → 套图参考 → 模特图」依次取用；模特图始终管长相与机位，朝向冲突时按所选视角走。
               </p>
             </div>
 
@@ -272,6 +276,38 @@ export function ModelSetTool({ p }: Props) {
                       <span className="min-w-0 text-[10.5px] leading-[1.35] text-foreground/85">
                         {m.label}
                       </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* 景别：默认跟随参考图，避免半身图被补成全身 */}
+            <div className="rounded-xl border border-[#EEEDE6] bg-[#F7F6F1] p-2.5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="text-[13px] font-semibold text-foreground">画面景别</div>
+                <span className="text-[10px] leading-snug text-muted-foreground">参考图半身就出半身</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {MODEL_SET_FRAMINGS.map((f) => {
+                  const active = framing.value === f.value
+                  return (
+                    <button
+                      key={f.value}
+                      type="button"
+                      title={f.prompt}
+                      onClick={() => setScalar("msFraming", f.value)}
+                      className={cn(
+                        "rounded-lg border px-1 py-1.5 text-center transition-colors",
+                        active
+                          ? "border-[#D9C49A] bg-[#FBF7ED]"
+                          : "border-[#E7E6DF] bg-white hover:border-[#D9C49A]",
+                      )}
+                    >
+                      <span className={cn("block text-[10.5px] leading-tight", active ? "text-foreground" : "text-foreground/80")}>
+                        {f.label}
+                      </span>
+                      <span className="mt-0.5 block text-[9px] leading-tight text-muted-foreground">{f.hint}</span>
                     </button>
                   )
                 })}

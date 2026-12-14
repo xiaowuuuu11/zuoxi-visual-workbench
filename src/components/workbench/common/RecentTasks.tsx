@@ -7,13 +7,8 @@ import {
   isLoopbackHttpUrl,
   makeThumbDataUrl,
 } from "@/lib/imageThumb"
-import { ParamsForm } from "./ParamsForm"
-import { GenerateBar } from "./GenerateBar"
-import { StickyParamsPanel } from "@/components/workbench/common/StickyParamsPanel"
-import { ResultPanel } from "./ResultPanel"
 import { Shirt, Plus, Loader2, AlertCircle, XCircle, X, ChevronRight, Clock, Images } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { ToolParamsHeader } from "@/components/workbench/common/ToolGuide"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -1097,69 +1092,5 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
         </AlertDialogContent>
       </AlertDialog>
     </aside>
-  )
-}
-
-interface Props {
-  p: WorkbenchProps
-}
-
-export function ProductShootTool({ p }: Props) {
-  const onRootDragOver = (e: React.DragEvent) => {
-    if (e.dataTransfer?.types?.includes("Files")) {
-      e.preventDefault()
-      e.dataTransfer.dropEffect = "copy"
-    }
-  }
-  const onRootDrop = (e: React.DragEvent) => {
-    if (!e.dataTransfer?.files?.length) return
-    e.preventDefault()
-    p.handleGlobalDrop?.(e.dataTransfer.files)
-  }
-  const goToHistory = () => {
-    window.dispatchEvent(new CustomEvent('switch-tool', { detail: { tool: 'history', filter: 'product-shoot' } }))
-  }
-  return (
-    <div
-      className="flex items-stretch gap-5"
-      onDragOver={onRootDragOver}
-      onDrop={onRootDrop}
-    >
-      <div className="w-[75px] shrink-0">
-        <RecentTasks
-          p={p}
-          filterToolKey="product-shoot"
-          allowMultiRunning={(p.effectiveRuntimeMode || p.runtimeMode) === "cloud"}
-          runningTaskIds={
-            (p.effectiveRuntimeMode || p.runtimeMode) === "cloud"
-              ? (p.cloudRunningTaskIds || [])
-              : undefined
-          }
-          runningTaskId={
-            (p.effectiveRuntimeMode || p.runtimeMode) === "cloud"
-              ? null
-              : undefined
-          }
-          onDeleteTask={(id) => p.deleteHistoryItem?.(id)}
-          onViewAll={goToHistory}
-        />
-      </div>
-      {/* 表单：参数可滚，生成按钮固定底部 */}
-      <div className="min-w-0 flex-1">
-        <StickyParamsPanel
-          header={<ToolParamsHeader toolKey="product-shoot" title="棚拍图生成" className="mb-0" />}
-          footer={<GenerateBar p={p} compact />}
-        >
-          <ParamsForm p={p} />
-        </StickyParamsPanel>
-      </div>
-
-      {/* 右：结果 */}
-      <div className="flex min-h-0 min-w-0 flex-[2] flex-col">
-        <div className="min-h-0 flex-1 overflow-hidden rounded-2xl bg-card p-5 shadow-[0_4px_20px_rgba(20,20,20,0.05)]">
-          <ResultPanel p={p} />
-        </div>
-      </div>
-    </div>
   )
 }

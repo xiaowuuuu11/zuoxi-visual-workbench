@@ -1,7 +1,7 @@
 import { useEffect, useCallback } from "react"
 import { Coins, Info, Wand2 } from "lucide-react"
 import type { WorkbenchProps } from "@/pages/Workbench/useWorkbench"
-import { ResultPanel } from "@/components/workbench/product-shoot/ResultPanel"
+import { ResultPanel } from "@/components/workbench/common/ResultPanel"
 import { FaceUpscaleForm } from "./FaceUpscaleForm"
 import { StickyParamsPanel } from "@/components/workbench/common/StickyParamsPanel"
 import { PARAM_PANEL_WIDTH_CLASS } from "@/components/workbench/common/layoutTheme"

@@ -18,7 +18,7 @@ import {
   remapPromptMentionsByIds,
 } from "@/components/workbench/freeform-gen/PromptMentionInput"
 import { CostConfirmDialog } from "@/components/rh/CostConfirmDialog"
-import { recordGenerated } from "@/components/workbench/dashboard/Dashboard"
+import { recordGenerated } from "@/lib/downloadStats"
 import { useCostConfirm } from "@/hooks/useCostConfirm"
 import { useAccount } from "@/hooks/useAccount"
 import { surnameOf } from "@/lib/account"

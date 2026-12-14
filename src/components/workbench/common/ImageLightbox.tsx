@@ -231,7 +231,7 @@ export function ImageLightbox({
     try {
       const { downloadImage } = await import("@/lib/download")
       await downloadImage(current, `product-${Date.now()}.png`)
-      const { recordDownload } = await import("@/components/workbench/dashboard/Dashboard")
+      const { recordDownload } = await import("@/lib/downloadStats")
       // 用序号作稳定键；纯 URL/blob 会变，不能用来去重
       recordDownload(`lightbox#${index}`)
     } catch {

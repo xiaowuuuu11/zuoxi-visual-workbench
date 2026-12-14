@@ -7,7 +7,7 @@ import { FreeformGenTool } from "@/components/workbench/freeform-gen/FreeformGen
 import { FaceUpscaleTool } from "@/components/workbench/face-upscale/FaceUpscaleTool"
 import { RETOUCH_BOARDS } from "@/config/retouchBoards"
 import { RetouchComingSoon } from "@/components/workbench/retouch/RetouchComingSoon"
-import { AssetView, HistoryView } from "@/components/workbench/library/AssetLibrary"
+import { HistoryView } from "@/components/workbench/library/HistoryView"
 import { UsageRecords } from "@/components/workbench/usage/UsageRecords"
 import { AccountSettings } from "@/components/workbench/account/AccountSettings"
 import { LoginScreen } from "@/components/workbench/account/LoginScreen"
@@ -25,17 +25,14 @@ import {
 import type { WorkbenchProps } from "./useWorkbench"
 
 const HISTORY_KEY = "history"
-const LIBRARY_KEY = "asset-library"
 const USAGE_KEY = "usage"
 const ACCOUNT_KEY = "account"
-const RH_KEY = "runninghub"
-const PLATFORM_SETTINGS_KEY = "platform-settings"
-/** 已隐藏的入口统一改道：素材库 → 历史记录；旧 API/RunningHub/平台设置 → 账号管理 */
+/** 旧入口兼容：素材库 → 历史记录；旧 API/RunningHub/平台设置 → 账号管理 */
 const HIDDEN_KEY_REDIRECTS: Record<string, string> = {
   "api-settings": ACCOUNT_KEY,
-  [RH_KEY]: ACCOUNT_KEY,
-  [LIBRARY_KEY]: HISTORY_KEY,
-  [PLATFORM_SETTINGS_KEY]: ACCOUNT_KEY,
+  runninghub: ACCOUNT_KEY,
+  "asset-library": HISTORY_KEY,
+  "platform-settings": ACCOUNT_KEY,
 }
 const LEGACY_KEYS = new Set(Object.keys(HIDDEN_KEY_REDIRECTS))
 const resolveKey = (key: string) => HIDDEN_KEY_REDIRECTS[key] ?? key
@@ -70,7 +67,6 @@ export function WorkbenchPage(p: WorkbenchProps) {
 
   const activeKey = resolveKey(activeToolKey)
   const isHistory = activeKey === HISTORY_KEY
-  const isLibrary = activeKey === LIBRARY_KEY
   const isUsage = activeKey === USAGE_KEY
   const isAccount = activeKey === ACCOUNT_KEY
   const isFaceUpscale = activeKey === "face-upscale"
@@ -140,10 +136,6 @@ export function WorkbenchPage(p: WorkbenchProps) {
             {isHistory ? (
               <div className="rounded-2xl border border-border/60 bg-card/80 p-5 shadow-[var(--elev-raised)] backdrop-blur-md">
                 <HistoryView initialToolFilter={historyFilter} onReuseParams={handleReuseAssetParams} onSwitchTool={(k) => p.switchTool(k)} />
-              </div>
-            ) : isLibrary ? (
-              <div className="rounded-2xl border border-border/60 bg-card/80 p-5 shadow-[var(--elev-raised)] backdrop-blur-md">
-                <AssetView />
               </div>
             ) : isUsage ? (
               <div className="rounded-2xl border border-border/60 bg-card/80 p-5 shadow-[var(--elev-raised)] backdrop-blur-md">

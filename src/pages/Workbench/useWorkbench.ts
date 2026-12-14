@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { getTool, TOOL_REGISTRY, type AigcToolConfig } from '@/config/toolRegistry'
 import { CREATIVE_BOARDS } from '@/config/creativeBoards'
 import type { SlotItem } from '@/components/workbench/common/MultiImageUploader'
-import { recordGenerated } from "@/components/workbench/dashboard/Dashboard"
+import { recordGenerated } from "@/lib/downloadStats"
 import {
   pingComfy,
   uploadImageToComfy,

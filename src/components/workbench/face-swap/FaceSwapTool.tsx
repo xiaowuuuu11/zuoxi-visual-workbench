@@ -14,7 +14,7 @@ import {
 } from "@/config/facePromptTemplate"
 import { PromptTemplateEditor } from "@/components/workbench/outfit-change/PromptTemplateEditor"
 import { BatchResultPanel } from "@/components/workbench/outfit-change/BatchResultPanel"
-import { RecentTasks } from "@/components/workbench/product-shoot/ProductShootTool"
+import { RecentTasks } from "@/components/workbench/common/RecentTasks"
 import { DropUploadBox, AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
 import { MultiImageUploader, type SlotItem } from "@/components/workbench/common/MultiImageUploader"
 import { HINT_BAR } from "@/components/workbench/common/uploadTheme"

@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import { copyImageToClipboard, downloadImage, downloadImages, materializeImageFile } from "@/lib/download"
-import { recordDownload } from "@/components/workbench/dashboard/Dashboard"
+import { recordDownload } from "@/lib/downloadStats"
 import { proxiedImageUrl } from "@/lib/imageProxy"
 
 interface Props {

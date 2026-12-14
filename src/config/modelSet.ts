@@ -264,8 +264,61 @@ export const MODEL_SET_FRAMINGS: ModelSetFraming[] = [
   },
 ]
 
-/** 一次调用实际传入的参考图张数（模特 + 服装 + 可选参考），上游按输入图张数计价 */
-export function modelSetInputImageCount(hasSetRef: boolean, hasPoseRef: boolean): number {
+export interface ModelSetPose {
+  value: "follow" | "stand" | "bag" | "pocket" | "walk"
+  label: string
+  hint: string
+  /** 拼进【姿态】段的具体动作。follow 走单独分支（照抄参考图） */
+  prompt: string
+}
+
+/**
+ * 姿态：必须逐项写成可执行的肢体动作，不能只说「参考@图3」。
+ *
+ * 「参考某张图」对模型来说不等于任何指令——它不知道要抄什么，最后退回
+ * 默认的正面站直。所以这里把姿态拆成「双脚怎么站 / 重心在哪条腿 / 两只手
+ * 放在哪 / 背包怎么背」四项，每一项都给死值；follow 档则明确列出要照抄
+ * 的这四项，让模型知道"参考"具体指哪几件事。
+ */
+export const MODEL_SET_POSES: ModelSetPose[] = [
+  {
+    value: "follow",
+    label: "照抄参考图",
+    hint: "原样搬它的站姿",
+    prompt:
+      "逐项照抄参考图里那个人的站姿，不要换成模板化的正面站姿：双脚怎么站（分开多少、有没有前后错开、哪只脚在前）、重心压在哪条腿、膝盖直还是微屈、双肩是否一高一低、两只手分别在哪（抓包带 / 插兜 / 垂放 / 扶衣摆）、背包是单肩还是双肩、包体挎在哪一侧、头有没有歪。",
+  },
+  {
+    value: "stand",
+    label: "自然直立",
+    hint: "双脚与肩同宽",
+    prompt:
+      "自然直立的站姿：双脚与肩同宽、脚尖朝前，双腿伸直不并拢，双臂自然垂放于体侧、手掌放松贴着大腿外侧，双肩放平，头正不歪，表情平静。",
+  },
+  {
+    value: "bag",
+    label: "单肩背包",
+    hint: "一手抓肩带",
+    prompt:
+      "单肩背包的日常站姿：包带搭在一侧肩上，同侧的手抬起来抓住胸前那段包带，另一只手自然垂放或轻扶裤缝，重心略压在那条脚上，身体放松不摆拍。",
+  },
+  {
+    value: "pocket",
+    label: "一手插兜",
+    hint: "重心压一侧",
+    prompt:
+      "松弛的街拍站姿：一只手插在裤兜里（拇指留在兜外），另一只手自然垂放，一条腿微屈、重心压在这一侧，肩线略斜，头微微低一点。",
+  },
+  {
+    value: "walk",
+    label: "行走中",
+    hint: "迈步抓拍",
+    prompt:
+      "行走中的抓拍姿态：前后脚错开约一步、前脚脚跟着地，双臂随步伐自然前后摆动，身体略前倾，衣摆与裤脚有轻微动态，不要定格成笔直站立。",
+  },
+]
+
+/** 一次调用实际传入的参考图张数（模特 + 服装 + 可选参考），上游按输入图张数计价 */export function modelSetInputImageCount(hasSetRef: boolean, hasPoseRef: boolean): number {
   return 2 + (hasSetRef ? 1 : 0) + (hasPoseRef ? 1 : 0)
 }
 
@@ -297,8 +350,6 @@ export function buildModelSetPrompt(
     MODEL_SET_FRAMINGS.find((f) => f.value === String(scalars.msFraming || "auto")) || MODEL_SET_FRAMINGS[0]
   const extra = String(scalars.prompt || "").trim()
   const poseRefIndex = ctx.poseRefIndex
-  /** 姿势与道具的实际来源：专属姿态参考优先，没有就降级到套图参考 */
-  const poseSource = poseRefIndex || (ctx.hasSetRef ? 3 : undefined)
   const turned = view.angle !== "front"
 
   const lines = [
@@ -318,6 +369,21 @@ export function buildModelSetPrompt(
       `@图1${ctx.hasSetRef ? " 与@图3" : ""} 里那个正面站直、面朝观众的姿势，这张不要沿用：身体必须按上面的角度转过去，画面里出现的应当是${view.label}的样子。参考图只提供「这是谁、穿什么、在哪拍、带什么道具」，不提供这一张的朝向。`,
     )
   }
+  /** 姿态的来源图：姿态参考 > 套图参考 > 模特图 */
+  const poseFrom = poseRefIndex ? `@图${poseRefIndex}` : ctx.hasSetRef ? "@图3" : "@图1"
+  const pose =
+    MODEL_SET_POSES.find((p) => p.value === String(scalars.msPose || "follow")) || MODEL_SET_POSES[0]
+  lines.push("", "【姿态】（第二优先级：视角定朝向，这一段定四肢怎么摆）")
+  if (pose.value === "follow") {
+    lines.push(`体位：${pose.prompt}`)
+    lines.push(`随身道具：背包 / 斜挎包 / 帽子 / 手持物同样照${poseFrom}，不要新增它没有的道具，也不要丢它已有的。`)
+  } else {
+    lines.push(`体位：${pose.prompt}`)
+    lines.push(`随身道具：沿用${poseFrom} 里已经有的背包 / 帽子，背上就留着并露出对应形态，没有就不要凭空加。`)
+  }
+  if (turned) {
+    lines.push("上面的四肢位置照写，只把整个身体的朝向按【视角】转过去——不要因为转身就把双手改成垂下。")
+  }
   lines.push(
     "",
     "【景别与构图】",
@@ -329,27 +395,21 @@ export function buildModelSetPrompt(
     `模特：与@图1 同一人，五官比例、脸型、发型与发长、肤色、年龄、身高与体态比例不变，${turned ? "转到侧面/背面也要认得出是同一个人（重点保持后脑发型、发色与头型）" : "不美化、不换脸"}。@图1 若是多格拼图或多角度头像，只取其中正面那一格的人脸特征，身体按【视角】重新构建，不要把拼图构图带进画面。`,
     bg.prompt,
   )
-  if (poseSource === poseRefIndex && poseRefIndex) {
+  if (pose.value !== "follow") {
     lines.push(
-      `体态与道具：站姿、重心、双腿站法、手臂与手的摆放，以及随身的背包 / 斜挎包 / 帽子 / 手持物，参考@图${poseRefIndex}；长相、发型、肤色与所穿服装仍只认@图1、@图2。`,
+      `参考图里的站姿不照抄：体位以【姿态】段写死的动作为准，随身道具沿用${poseFrom} 里已有的。长相、发型、肤色与服装仍只认@图1、@图2。`,
     )
-  } else if (poseSource === 3) {
+  } else if (turned) {
+    // 正面时下面【画面参考】已经说了姿势以它为准，这里只补「转身」这一层
     lines.push(
-      turned
-        ? "体态与道具：随身的背包 / 斜挎包 / 帽子 / 手持物照@图3 保留下来（背面则露出它的背面形态）；但@图3 的正面站姿与重心不要照搬，站姿按上一段【视角】重新摆。人物长相以@图1 为准，所穿服装以@图2 为准。"
-        : "体态与道具：站姿、重心、手臂与手的摆放，以及随身的背包 / 斜挎包 / 帽子 / 手持物，参考@图3；人物长相以@图1 为准，所穿服装以@图2 为准。",
-    )
-  }
-  if (poseRefIndex) {
-    lines.push(
-      `【@图${poseRefIndex}｜姿势与道具参考】只借它的体态语言（重心、站法、手臂与手的摆放、肩背张力）与随身道具；不参考其中的人物长相、发型、服装与背景。它的朝向与【视角】冲突时以【视角】为准：保留站姿气质与道具，把身体转到【视角】要求的角度。`,
+      `【${poseFrom}｜姿态来源】站姿、重心、双手位置与随身道具都以它为准；不参考其中的人物长相、发型、服装与背景。它的朝向与【视角】冲突时以【视角】为准：保留它的站姿与道具，把身体转到【视角】要求的角度。`,
     )
   }
   if (ctx.hasSetRef) {
     lines.push(
       poseRefIndex
         ? "【@图3｜画面参考】只参考它的色调、用光与影棚质感；姿势与随身道具由姿态参考图决定。"
-        : turned
+        : turned || pose.value !== "follow"
           ? "【@图3｜画面参考】只借它的色调、用光、影棚质感与随身道具；它里面那个正面站姿的朝向不要沿用，身体朝向只按【视角】这一段。"
           : "【@图3｜画面参考】姿势、手持与佩戴的道具（背包、帽子等）、色调与用光以它为准；长相以@图1 为准，服装以@图2 为准。构图与景别不按它重新裁切，以上面【景别与构图】为准。",
     )

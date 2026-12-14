@@ -19,6 +19,7 @@ import {
   MODEL_SET_ANGLES,
   MODEL_SET_BG_MODES,
   MODEL_SET_FRAMINGS,
+  MODEL_SET_POSES,
   MODEL_SET_COUNT_OPTIONS,
   MODEL_SET_MAX_GARMENTS,
   MODEL_SET_VIEWPOINTS,
@@ -70,6 +71,7 @@ export function ModelSetTool({ p }: Props) {
     if (!scalars.msResolution) setScalar("msResolution", "2k")
     if (!scalars.msBgMode) setScalar("msBgMode", "keep")
     if (!scalars.msFraming) setScalar("msFraming", "auto")
+    if (!scalars.msPose) setScalar("msPose", "follow")
     if (scalars.msFrontCount == null) setScalar("msFrontCount", "3")
     if (scalars.msSideCount == null) setScalar("msSideCount", "1")
     if (scalars.msBackCount == null) setScalar("msBackCount", "1")
@@ -118,6 +120,8 @@ export function ModelSetTool({ p }: Props) {
   const bgMode = MODEL_SET_BG_MODES.find((m) => m.value === String(scalars.msBgMode ?? "keep")) || MODEL_SET_BG_MODES[0]
   const framing =
     MODEL_SET_FRAMINGS.find((f) => f.value === String(scalars.msFraming ?? "auto")) || MODEL_SET_FRAMINGS[0]
+  const pose =
+    MODEL_SET_POSES.find((f) => f.value === String(scalars.msPose ?? "follow")) || MODEL_SET_POSES[0]
 
   /** 预览：该角度按当前张数实际会发出的所有视角（张数为 0 时按 1 张演示） */
   const peekViews = useMemo(
@@ -313,6 +317,38 @@ export function ModelSetTool({ p }: Props) {
                         {f.label}
                       </span>
                       <span className="mt-0.5 block text-[9px] leading-tight text-muted-foreground">{f.hint}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* 姿态：视角定朝向、姿态定四肢，两者分开控制 */}
+            <div className="rounded-xl border border-[#EEEDE6] bg-[#F7F6F1] p-2.5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="text-[13px] font-semibold text-foreground">姿态</div>
+                <span className="text-[10px] leading-snug text-muted-foreground">决定双脚、重心与双手怎么摆</span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {MODEL_SET_POSES.map((m) => {
+                  const active = pose.value === m.value
+                  return (
+                    <button
+                      key={m.value}
+                      type="button"
+                      title={m.prompt}
+                      onClick={() => setScalar("msPose", m.value)}
+                      className={cn(
+                        "rounded-lg border px-1 py-1.5 text-center transition-colors",
+                        active
+                          ? "border-[#D9C49A] bg-[#FBF7ED]"
+                          : "border-[#E7E6DF] bg-white hover:border-[#D9C49A]",
+                      )}
+                    >
+                      <span className={cn("block text-[10.5px] leading-tight", active ? "text-foreground" : "text-foreground/80")}>
+                        {m.label}
+                      </span>
+                      <span className="mt-0.5 block text-[9px] leading-tight text-muted-foreground">{m.hint}</span>
                     </button>
                   )
                 })}

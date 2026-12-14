@@ -508,6 +508,7 @@ export const TOOL_REGISTRY: AigcToolConfig[] = [
       { name: "msResolution", label: "清晰度", type: "select", defaultValue: "2k", options: [] },
       { name: "msBgMode", label: "背景方式", type: "select", defaultValue: "keep", options: [] },
       { name: "msFraming", label: "画面景别", type: "select", defaultValue: "auto", options: [] },
+      { name: "msPose", label: "姿态", type: "select", defaultValue: "follow", options: [] },
       { name: "msFrontCount", label: "正面张数", type: "select", defaultValue: "3", options: [] },
       { name: "msSideCount", label: "侧面张数", type: "select", defaultValue: "1", options: [] },
       { name: "msBackCount", label: "背面张数", type: "select", defaultValue: "1", options: [] },

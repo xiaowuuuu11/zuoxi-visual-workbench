@@ -1263,9 +1263,20 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
                 {TOOL_LABEL[activeGroup.toolKey] || activeGroup.toolKey || "未知功能"}
               </span>
             </div>
-            <span className="text-[11px] tabular-nums text-muted-foreground">
-              {formatHistoryTime(activeGroup.createdAt)}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] tabular-nums text-muted-foreground">
+                {formatHistoryTime(activeGroup.createdAt)}
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveGroupKey(null)}
+                title="返回列表"
+                aria-label="返回列表"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#E5E4DC] bg-white text-foreground/65 transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
           <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px]">
             <HistoryImagePane

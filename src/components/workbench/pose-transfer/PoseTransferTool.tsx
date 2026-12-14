@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
-import { ImagePlus, ZoomIn, Pencil, Trash2 } from "lucide-react"
+import { ZoomIn, Pencil, Trash2, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { UPLOAD_EMPTY_BLOCK, UPLOAD_DRAG_ACTIVE, UPLOAD_ICON, UPLOAD_TITLE, UPLOAD_LINK } from "@/components/workbench/common/uploadTheme"
+import { UPLOAD_EMPTY_BLOCK, UPLOAD_DRAG_ACTIVE, UPLOAD_PLUS, UPLOAD_CAPTION, UPLOAD_LINK } from "@/components/workbench/common/uploadTheme"
 import { DrawingCanvas } from "@/components/workbench/common/DrawingCanvas"
 import { ImageLightbox } from "@/components/workbench/common/ImageLightbox"
 import { AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
@@ -104,28 +104,16 @@ function DropUploadBox({
           onFile(e.dataTransfer.files?.[0] || null)
         }}
         className={cn(
-          "flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl px-3 transition-all",
+          // 空态统一：白底方块 + 居中蓝色加号
+          "flex aspect-square w-full cursor-pointer items-center justify-center rounded-xl transition-all",
           UPLOAD_EMPTY_BLOCK,
           dragOver && UPLOAD_DRAG_ACTIVE,
         )}
-        style={{ textAlign: "center" }}
       >
-        <ImagePlus className={cn("mb-1 h-7 w-7 shrink-0", UPLOAD_ICON)} strokeWidth={1.4} />
-        <div className={cn("text-center text-[13px] font-medium", UPLOAD_TITLE)}>点击或拖拽上传图片</div>
-        {hint && (
-          <div className="px-1 text-center text-[11px] leading-snug text-muted-foreground sm:text-xs">
-            {hint}
-          </div>
-        )}
-        {onPickLibrary && (
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); onPickLibrary() }}
-            className={cn("mt-0.5 text-center text-xs font-medium", UPLOAD_LINK)}
-          >
-            {libraryLabel}
-          </button>
-        )}
+        <Plus
+          className={cn("h-6 w-6 shrink-0 transition-transform", UPLOAD_PLUS, dragOver && "scale-110")}
+          strokeWidth={1.8}
+        />
         <input
           ref={inputRef}
           type="file"
@@ -133,6 +121,18 @@ function DropUploadBox({
           className="hidden"
           onChange={(e) => onFile(e.target.files?.[0] || null)}
         />
+      </div>
+      <div className="mt-1.5 text-center">
+        <div className={UPLOAD_CAPTION}>{hint ?? "点击或拖拽上传图片"}</div>
+        {onPickLibrary && (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onPickLibrary() }}
+            className={cn("mt-0.5 text-[11px] font-medium", UPLOAD_LINK)}
+          >
+            {libraryLabel}
+          </button>
+        )}
       </div>
     </div>
   )
@@ -197,29 +197,29 @@ function MultiDropUploadBox({
           type="button"
           onClick={() => inputRef.current?.click()}
           className={cn(
-            "flex aspect-square w-full cursor-pointer flex-col items-stretch justify-center gap-2 rounded-xl border border-dashed px-3 transition-all",
-            dragOver ? "border-primary bg-primary/5" : "border-border/50 bg-card/40 hover:border-primary/40 hover:bg-primary/[0.03]",
+            // 与其它上传位一致：白底方块 + 居中蓝色加号
+            "flex aspect-square w-full cursor-pointer items-center justify-center rounded-xl transition-all",
+            UPLOAD_EMPTY_BLOCK,
+            dragOver && UPLOAD_DRAG_ACTIVE,
           )}
-          style={{ textAlign: "center" }}
         >
-          <ImagePlus className={cn("mb-1 h-7 w-7 shrink-0", UPLOAD_ICON)} strokeWidth={1.4} />
-          <div className={cn("text-center text-[13px] font-medium", UPLOAD_TITLE)}>
-            {items.length === 0 ? "点击或拖拽上传姿势图" : "继续添加"}
-          </div>
-          {items.length === 0 && hint && (
-            <div className="px-1 text-center text-[11px] leading-snug text-muted-foreground sm:text-xs">
-              {hint}
-            </div>
-          )}
-          {items.length === 0 && onPickLibrary && (
+          <Plus className={cn("h-6 w-6 shrink-0", UPLOAD_PLUS)} strokeWidth={1.8} />
+        </button>
+      </div>
+      {items.length === 0 && (
+        <div className="mt-1.5 text-center">
+          <div className={UPLOAD_CAPTION}>{hint ?? "点击或拖拽上传姿势图"}</div>
+          {onPickLibrary && (
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onPickLibrary() }}
-              className={cn("mt-0.5 text-center text-xs font-medium", UPLOAD_LINK)}
-            >或从素材库导入</button>
+              className={cn("mt-0.5 text-[11px] font-medium", UPLOAD_LINK)}
+            >
+              或从素材库导入
+            </button>
           )}
-        </button>
-      </div>
+        </div>
+      )}
       <input
         ref={inputRef}
         type="file"

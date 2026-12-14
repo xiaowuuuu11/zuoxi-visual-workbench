@@ -1,12 +1,12 @@
 import { useRef, useState, useEffect } from "react"
 import { createPortal } from "react-dom"
-import { X, ImageOff, Pencil, ImagePlus, Trash2 } from "lucide-react"
+import { X, ImageOff, Pencil, Trash2, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
   UPLOAD_EMPTY_BLOCK,
   UPLOAD_DRAG_ACTIVE,
-  UPLOAD_ICON,
-  UPLOAD_TITLE,
+  UPLOAD_PLUS,
+  UPLOAD_CAPTION,
   UPLOAD_LINK,
 } from "./uploadTheme"
 import {
@@ -273,24 +273,16 @@ export function ImageUploader({
               if (f) acceptFile(f)
             }}
             className={cn(
-              "flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl px-3 transition-all",
+              // 空态统一：白底方块 + 居中蓝色加号；说明文字放到方块外面
+              "flex aspect-square w-full cursor-pointer items-center justify-center rounded-xl transition-all",
               UPLOAD_EMPTY_BLOCK,
               dragOver && UPLOAD_DRAG_ACTIVE,
             )}
-            style={{ textAlign: "center" }}
           >
-            <ImagePlus className={cn("mb-1 h-7 w-7 shrink-0", UPLOAD_ICON)} strokeWidth={1.4} />
-            <div className={cn("text-center text-[13px] font-medium", UPLOAD_TITLE)}>点击或拖拽上传图片</div>
-            <button
-              type="button"
-              className={cn("mt-0.5 text-center text-xs font-medium", UPLOAD_LINK)}
-              onClick={(e) => {
-                e.stopPropagation()
-                setPickerOpen(true)
-              }}
-            >
-              或从素材库导入
-            </button>
+            <Plus
+              className={cn("h-6 w-6 shrink-0 transition-transform", UPLOAD_PLUS, dragOver && "scale-110")}
+              strokeWidth={1.8}
+            />
             <input
               ref={inputRef}
               type="file"
@@ -302,6 +294,19 @@ export function ImageUploader({
                 e.target.value = ""
               }}
             />
+          </div>
+          <div className="mt-1.5 text-center">
+            <div className={UPLOAD_CAPTION}>点击或拖拽上传图片</div>
+            <button
+              type="button"
+              className={cn("mt-0.5 text-[11px] font-medium", UPLOAD_LINK)}
+              onClick={(e) => {
+                e.stopPropagation()
+                setPickerOpen(true)
+              }}
+            >
+              或从素材库导入
+            </button>
           </div>
         </div>
       )}

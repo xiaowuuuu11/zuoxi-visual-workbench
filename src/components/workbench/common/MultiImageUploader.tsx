@@ -9,10 +9,9 @@ import {
   UPLOAD_EMPTY_BLOCK,
   UPLOAD_DRAG_ACTIVE,
   UPLOAD_PLUS,
-  UPLOAD_ICON,
-  UPLOAD_TITLE,
-  UPLOAD_HINT,
+  UPLOAD_CAPTION,
   UPLOAD_LINK,
+  UPLOAD_TILE,
 } from "./uploadTheme"
 
 export interface SlotItem {
@@ -291,7 +290,6 @@ export function MultiImageUploader({
               )}
             >
               <Plus className={cn(tone === "cool" ? "h-4 w-4" : "h-5 w-5", UPLOAD_PLUS)} strokeWidth={1.7} />
-              <span className={cn("mt-0.5 text-[10px] font-medium", UPLOAD_HINT)}>参考图</span>
             </button>
           )}
           <input
@@ -356,8 +354,8 @@ export function MultiImageUploader({
       <div
         className={cn(
           "relative rounded-xl transition-all",
-          UPLOAD_EMPTY_BLOCK,
-          items.length > 0 && "bg-white/60",
+          // 空态：外层透明，只留里面那块白方块（与单图位一致，不会白底套白底）
+          items.length > 0 ? cn(UPLOAD_EMPTY_BLOCK, "bg-white/60") : "bg-transparent",
           fileDragOver && dragFromIdx == null && UPLOAD_DRAG_ACTIVE,
         )}
         onDragOver={(e) => {
@@ -383,34 +381,32 @@ export function MultiImageUploader({
         }}
       >
         {items.length === 0 ? (
-          // 空状态：格调大师版式——线描图标 + 主文案 + 格式说明 + 蓝色导入入口
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="flex min-h-[200px] w-full flex-col items-center justify-center gap-1.5 px-6 py-10"
-            style={{ textAlign: "center" }}
-          >
-            <ImagePlus className={cn("mb-2 h-9 w-9", UPLOAD_ICON)} strokeWidth={1.3} />
-            <div className={cn("text-center text-[15px] font-medium", UPLOAD_TITLE)}>
-              点击或拖拽上传图片
-            </div>
-            <div className={cn("max-w-[18rem] text-center text-[13px] leading-relaxed", UPLOAD_HINT)}>
-              支持 JPG / PNG / WEBP，单张不超过 10MB
-            </div>
+          // 空态统一：白底方块 + 居中蓝色加号（与「选择模特」等单图位一致），
+          // 说明文字与导入入口放在方块外面，不再塞成一大段文案。
+          <div className="flex flex-col items-center justify-center gap-2 px-4 py-8">
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              className={cn(UPLOAD_TILE, "cursor-pointer")}
+              aria-label="点击或拖拽上传图片"
+            >
+              <Plus className={cn("h-6 w-6 shrink-0", UPLOAD_PLUS)} strokeWidth={1.8} />
+            </button>
+            <div className={cn("text-center", UPLOAD_CAPTION)}>点击或拖拽上传图片</div>
             {onPickLibrary && (
-              <div
-                role="button"
+              <button
+                type="button"
                 onClick={(e) => {
                   e.stopPropagation()
                   onPickLibrary()
                 }}
-                className={cn("mt-1 text-center text-[13px] font-semibold", UPLOAD_LINK)}
+                className={cn("text-[11px] font-medium", UPLOAD_LINK)}
               >
                 或从{libraryLabel}导入
-              </div>
+              </button>
             )}
             {examples && examples.length > 0 && (
-              <div className="mt-3 w-full max-w-sm">
+              <div className="mt-2 w-full max-w-sm">
                 <div className="mb-1.5 text-center text-[11px] text-muted-foreground/70">
                   推荐示例
                 </div>
@@ -426,13 +422,16 @@ export function MultiImageUploader({
                 </div>
               </div>
             )}
-          </button>
+          </div>
         ) : (
           <div className="p-3">
-            <div className={cn(
-              "grid gap-2",
-              large ? "grid-cols-2" : "grid-cols-3 sm:grid-cols-4 md:grid-cols-5",
-            )}>
+            <div
+              className="grid gap-2"
+              style={{
+                // 按容器宽度自适应列数：窄面板里不再挤成 5 列导致缩略图重叠
+                gridTemplateColumns: `repeat(auto-fill, minmax(${large ? "116px" : "84px"}, 1fr))`,
+              }}
+            >
               {items.map((it, idx) => {
                 const isDragging = dragFromIdx === idx
                 const isOver = dragOverIdx === idx && dragFromIdx != null && dragFromIdx !== idx
@@ -481,7 +480,7 @@ export function MultiImageUploader({
                       endReorder()
                     }}
                     className={cn(
-                      "group relative aspect-square cursor-grab overflow-hidden rounded-xl bg-muted/30 ring-1 ring-border/50 active:cursor-grabbing",
+                      "group relative aspect-square min-w-0 cursor-grab overflow-hidden rounded-xl bg-muted/30 ring-1 ring-border/50 active:cursor-grabbing",
                       isDragging && "opacity-45 ring-2 ring-primary/50",
                       isOver && "ring-2 ring-primary scale-[1.03]",
                     )}
@@ -556,14 +555,15 @@ export function MultiImageUploader({
               {items.length < maxCount && (
                 <button
                   type="button"
+                  title="添加图片"
+                  aria-label="添加图片"
                   onClick={() => inputRef.current?.click()}
                   className={cn(
-                    "flex aspect-square flex-col items-center justify-center gap-1 rounded-xl transition-all",
+                    "flex aspect-square min-w-0 items-center justify-center rounded-xl transition-all",
                     UPLOAD_EMPTY_BLOCK,
                   )}
                 >
-                  <ImagePlus className={cn("h-5 w-5", UPLOAD_PLUS)} strokeWidth={1.6} />
-                  <span className={cn("text-[11px]", UPLOAD_HINT)}>添加</span>
+                  <Plus className={cn("h-5 w-5", UPLOAD_PLUS)} strokeWidth={1.8} />
                 </button>
               )}
             </div>

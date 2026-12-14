@@ -1212,6 +1212,10 @@ export function FreeformGenTool({ p }: Props) {
   const [resultUrl, setResultUrl] = useState<string | null>(null)
   const [resultOutputs, setResultOutputs] = useState<Array<{ url: string; status?: "pending" | "processing" | "done" }>>([])
   const [resultTaskId, setResultTaskId] = useState<string | null>(null)
+  /** 新建对话：进入空白欢迎态（和「格调大师」一样），此时不显示历史轮次 */
+  const [freshChat, setFreshChat] = useState(false)
+  /** 新会话的起始时间：只显示这之后产生的轮次，旧会话留在左侧列表里 */
+  const [chatStartedAt, setChatStartedAt] = useState<number | null>(null)
   const [jobDisplayStatus, setJobDisplayStatus] = useState("")
   const [unitPriceText, setUnitPriceText] = useState<string>("")
   /** 真实询价的数值单价（CNY/张），用于按张数算本次总消耗；非 RunningHub 渠道为 null */
@@ -1575,6 +1579,7 @@ export function FreeformGenTool({ p }: Props) {
     markPreviewTask(null)
 
     const applyImported = (files: File[]) => {
+      setFreshChat(false)
       updatePromptMentionIds([])
       newlyUploadedIdsRef.current.clear()
       const next = files.map((file) => ({
@@ -1700,6 +1705,9 @@ export function FreeformGenTool({ p }: Props) {
       if (!item || item.toolKey !== TOOL_KEY) return
 
       const restoreId = item.id
+      // 点开历史卡片：退出「新建对话」的空白欢迎态，回到会话视图
+      setFreshChat(false)
+      setChatStartedAt(null)
       try { p.markHistoryRead?.(restoreId) } catch { /* ignore */ }
       // 立刻锁定当前预览目标并作废上一次异步回填
       restoreSeqRef.current += 1
@@ -1953,6 +1961,7 @@ export function FreeformGenTool({ p }: Props) {
     const onNewTask = (ev: Event) => {
       const detail = (ev as CustomEvent<{ toolKey?: string }>).detail
       if (detail?.toolKey && detail.toolKey !== TOOL_KEY) return
+      setFreshChat(false)
       updatePromptMentionIds([])
       newlyUploadedIdsRef.current.clear()
       setItems((prev) => {
@@ -2303,6 +2312,8 @@ export function FreeformGenTool({ p }: Props) {
       setErrorMsg("请先填写提示词")
       return
     }
+    // 开始新一轮创作：退出「新建对话」的空白欢迎态
+    setFreshChat(false)
     if (!runExternal && (!runRhModel || !runModelSlug)) {
       setErrorMsg(rhModelsLoading ? "模型目录加载中，请稍候再试" : (rhModelsError || "无法获取 RunningHub AI 模型目录"))
       return
@@ -3057,7 +3068,7 @@ export function FreeformGenTool({ p }: Props) {
     }
   }
 
-  /** 新对话：只清当前输入与预览，不删历史生成结果 */
+  /** 新对话：清空当前输入与预览，回到「你好，想创作什么」欢迎态（历史记录保留在左侧） */
   const handleNewConversation = () => {
     setItems([])
     setPromptText("")
@@ -3067,6 +3078,11 @@ export function FreeformGenTool({ p }: Props) {
     setErrorMsg(null)
     setJobDisplayStatus("")
     markPreviewTask(null)
+    setFreshChat(true)
+    setChatStartedAt(Date.now())
+    // 回到顶部，欢迎态要露出来
+    feedFollowRef.current = false
+    if (feedRef.current) feedRef.current.scrollTop = 0
   }
 
   /** 点历史创作卡片：复用已有回填链路（提示词 + 参考图 + 参数 + 成片） */
@@ -3152,6 +3168,8 @@ export function FreeformGenTool({ p }: Props) {
         h.status === "running" || h.status === "queued" ||
         h.status === "failed" || h.status === "cancelled"
       ))
+      // 「新建对话」之后只看新会话的轮次
+      .filter((h) => chatStartedAt == null || (h.createdAt || 0) >= chatStartedAt)
       .slice()
       .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
       .slice(-20)
@@ -3180,7 +3198,7 @@ export function FreeformGenTool({ p }: Props) {
       if (target && !target.images.length) target.images = activeOutputs
     }
     return list
-  }, [p.genHistory, previewIsThisRun, resultTaskId, prompt, activeOutputs, currentTags])
+  }, [p.genHistory, previewIsThisRun, resultTaskId, prompt, activeOutputs, currentTags, chatStartedAt])
 
   /** 历史成片刷新后临时链会失效：从本地素材库把真图物化回来 */
   const [hydrated, setHydrated] = useState<Record<string, string[]>>({})
@@ -3507,13 +3525,14 @@ export function FreeformGenTool({ p }: Props) {
       <div className="flex min-w-0 flex-1 flex-col">
         <div ref={feedRef} className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[900px] px-8 py-8">
-            {turns.length === 0 ? (
+            {freshChat || turns.length === 0 ? (
+              // 欢迎态：新建对话后回到这里（与「格调大师」一致）
               <div className="flex min-h-[300px] flex-col items-center justify-center text-center">
                 <h1 className="text-[28px] font-light tracking-wide text-foreground/75">
-                  你，和我一起创作
+                  你好，想创作什么
                 </h1>
                 <p className="mt-3 text-[12px] text-muted-foreground">
-                  在下方输入创作想法、上传参考图，生成的人物图会出现在这里
+                  上传参考图、输入文字或 @ 主体，生成的作品会出现在这里
                 </p>
               </div>
             ) : (
@@ -3620,7 +3639,13 @@ export function FreeformGenTool({ p }: Props) {
                           title="删除这条创作"
                           onClick={() => {
                             p.deleteHistoryItem?.(t.id)
-                            if (t.id === resultTaskId) handleNewConversation()
+                            // 删掉的正是当前预览的那条：清掉预览区，但保留会话视图
+                            if (t.id === resultTaskId) {
+                              markPreviewTask(null)
+                              setResultUrl(null)
+                              setResultOutputs([])
+                              setErrorMsg(null)
+                            }
                           }}
                           className="hover:text-destructive"
                         >

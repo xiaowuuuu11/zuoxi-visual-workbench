@@ -1,13 +1,11 @@
 import { useRef, useState, useEffect } from "react"
-import { ImagePlus, ZoomIn, Pencil, Trash2, X, ImageOff, Plus } from "lucide-react"
+import { ZoomIn, Pencil, Trash2, X, ImageOff, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
   UPLOAD_EMPTY_BLOCK,
   UPLOAD_DRAG_ACTIVE,
   UPLOAD_PLUS,
-  UPLOAD_ICON,
-  UPLOAD_TITLE,
-  UPLOAD_HINT,
+  UPLOAD_CAPTION,
   UPLOAD_LINK,
 } from "./uploadTheme"
 import { listAssets, listUserLibraryAssets, isUserLibraryAsset, assetObjectUrl, type AssetCategory, type AssetRecord } from "@/lib/assetStore"
@@ -260,47 +258,21 @@ export function DropUploadBox({
             onFile(e.dataTransfer.files?.[0] || null)
           }}
           className={cn(
-            // 空态统一：白底实心圆角块 + 居中蓝色加号（不再用白色虚线框 + 黑加号）
-            "flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl px-3 transition-all",
+            // 空态统一：白底方块 + 居中蓝色加号；说明文字放到方块外面
+            "flex aspect-square w-full cursor-pointer items-center justify-center rounded-xl transition-all",
             UPLOAD_EMPTY_BLOCK,
-            compact && "gap-0 rounded-lg px-1",
+            compact && "rounded-lg",
             dragOver && UPLOAD_DRAG_ACTIVE,
           )}
-          style={{ textAlign: "center" }}
         >
-          {compact ? (
-            <Plus
-              className={cn(
-                "h-5 w-5 shrink-0 transition-transform",
-                UPLOAD_PLUS,
-                dragOver && "scale-110",
-              )}
-              strokeWidth={1.8}
-            />
-          ) : (
-            <>
-              <div className={cn("flex h-11 w-11 shrink-0 items-center justify-center", UPLOAD_ICON)}>
-                <ImagePlus className="h-7 w-7" strokeWidth={1.4} />
-              </div>
-              <div className={cn("text-center text-[13px] font-medium", UPLOAD_TITLE)}>
-                点击或拖拽上传图片
-              </div>
-              {hint && (
-                <div className={cn("px-1 text-center text-[11px] leading-snug", UPLOAD_HINT)}>
-                  {hint}
-                </div>
-              )}
-            </>
-          )}
-          {onPickLibrary && !compact && (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onPickLibrary() }}
-              className={cn("mt-0.5 text-center text-xs font-medium", UPLOAD_LINK)}
-            >
-              {libraryLabel}
-            </button>
-          )}
+          <Plus
+            className={cn(
+              "h-6 w-6 shrink-0 transition-transform",
+              UPLOAD_PLUS,
+              dragOver && "scale-110",
+            )}
+            strokeWidth={1.8}
+          />
           <input
             ref={inputRef}
             type="file"
@@ -309,6 +281,20 @@ export function DropUploadBox({
             onChange={(e) => onFile(e.target.files?.[0] || null)}
           />
         </div>
+        {!compact && (
+          <div className="mt-1.5 text-center">
+            <div className={UPLOAD_CAPTION}>{hint ?? "点击或拖拽上传图片"}</div>
+            {onPickLibrary && (
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); onPickLibrary() }}
+                className={cn("mt-0.5 text-[11px] font-medium", UPLOAD_LINK)}
+              >
+                {libraryLabel}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </>
   )

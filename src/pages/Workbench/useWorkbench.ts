@@ -3571,7 +3571,10 @@ export function useWorkbench() {
     setScalars(next)
 
     if (!previousVariant || !nextVariant || previousVariant === nextVariant) return
-    if (!['outfit-change', 'outdoor-shoot', 'face-upscale'].includes(toolKey)) return
+    // 只有「换装 / 外景」是真正的多表单变体，切换时才重建一套干净表单。
+    // 高清放大的「脸部肌肤增加真实肌理」只是一个勾选项，切它不能清掉已上传的图片，
+    // 所以这里不把 face-upscale 算进变体重置名单。
+    if (!['outfit-change', 'outdoor-shoot'].includes(toolKey)) return
     if (transferGuardRef.current?.targetKey === toolKey) return
     if (variantRestoreTimerRef.current != null) window.clearTimeout(variantRestoreTimerRef.current)
     variantRestoreTimerRef.current = window.setTimeout(() => {
@@ -3590,9 +3593,6 @@ export function useWorkbench() {
       } else if (toolKey === 'outdoor-shoot') {
         variantScalars.outdoorSceneMode = String(currentScalars.outdoorSceneMode || 'free')
         variantScalars.personMode = currentScalars.personMode === 'multi' ? 'multi' : 'single'
-      } else if (toolKey === 'face-upscale') {
-        variantScalars.mode = String(currentScalars.mode || 'upscale-only')
-        variantScalars.personKey = String(currentScalars.personKey || 'generic')
       }
 
       const nextSlots = makeSlotsFor(targetTool)

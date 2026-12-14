@@ -110,11 +110,6 @@ export function AssetPickerDialog({
                     )}
                   >
                     {url && <img src={url} alt="" className="h-full w-full object-cover" />}
-                    {it.name && (
-                      <div className="absolute inset-x-0 bottom-0 truncate bg-foreground/50 px-1 py-0.5 text-[10px] text-background">
-                        {it.name}
-                      </div>
-                    )}
                   </button>
                 )
               })}

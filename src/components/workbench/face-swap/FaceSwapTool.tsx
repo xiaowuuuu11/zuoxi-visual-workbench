@@ -57,6 +57,21 @@ export function FaceSwapTool({ p }: Props) {
     target: PickTarget
   }>({ open: false, category: null, target: null })
 
+  /** 右侧最近任务点选：只定位到中间对应卡片，不回填参数 */
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const [locateNonce, setLocateNonce] = useState(0)
+  const locateTask = (id: string) => {
+    setSelectedTaskId(id)
+    setLocateNonce((n) => n + 1)
+  }
+  // 新一轮生成开始后，旧的手动选中态让位给当前任务
+  useEffect(() => {
+    if (p.isGenerating) {
+      setSelectedTaskId(null)
+      setLocateNonce(0)
+    }
+  }, [p.isGenerating])
+
   const goToHistory = () =>
     window.dispatchEvent(new CustomEvent("switch-tool", { detail: { tool: "history", filter: "face-swap" } }))
 
@@ -318,7 +333,12 @@ export function FaceSwapTool({ p }: Props) {
             </button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            <BatchResultPanel p={p} filterToolKey="face-swap" />
+            <BatchResultPanel
+              p={p}
+              filterToolKey="face-swap"
+              selectedTaskId={selectedTaskId}
+              locateNonce={locateNonce}
+            />
           </div>
         </div>
 
@@ -327,6 +347,9 @@ export function FaceSwapTool({ p }: Props) {
           <RecentTasks
             p={p}
             filterToolKey="face-swap"
+            activeTaskIdOverride={selectedTaskId}
+            onSelectTask={locateTask}
+            onNewTask={() => setSelectedTaskId(null)}
             allowMultiRunning={(p.effectiveRuntimeMode || p.runtimeMode) === "cloud"}
             runningTaskIds={
               (p.effectiveRuntimeMode || p.runtimeMode) === "cloud"

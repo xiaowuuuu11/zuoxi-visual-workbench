@@ -28,7 +28,7 @@ import {
 /** 最近任务栏：优先从 IndexedDB（资产库）读，blob 封面 Comfy 离线也能显示；
  *  同时合并 genHistory 里的 running/failed 条目（这些只有内存里有）。
  *  runningTaskId：本地串行模块「真正在跑」的那一单；云端并发请传 allowMultiRunning。 */
-export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onViewAll, runningTaskId, runningTaskIds, allowMultiRunning }: {
+export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onViewAll, runningTaskId, runningTaskIds, allowMultiRunning, activeTaskIdOverride, onSelectTask, onNewTask }: {
   p: WorkbenchProps
   filterToolKey?: string
   /**
@@ -50,6 +50,11 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
   runningTaskIds?: string[] | null
   /** 云端并发（如一句话改图 RH）：允许多条 running 同时展示，不折叠成排队 */
   allowMultiRunning?: boolean
+  /** 外部手动选中的任务（点侧栏只定位、不整卡回填时用） */
+  activeTaskIdOverride?: string | null
+  /** 传了就替代默认的 handleRestoreHistory：换衣/换脸点侧栏只滚动定位 */
+  onSelectTask?: (id: string) => void
+  onNewTask?: () => void
 }) {
   const { genHistory, handleNewTask, handleRestoreHistory, activeTaskId } = p
   // 真实在跑 id：
@@ -746,7 +751,10 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
       {/* 继续创建 */}
       <button
         type="button"
-        onClick={handleNewTask}
+        onClick={() => {
+          onNewTask?.()
+          handleNewTask()
+        }}
         className="group flex aspect-square w-full shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border/70 text-muted-foreground transition-all hover:border-primary hover:bg-primary/5 hover:text-primary"
       >
         <Plus className="h-4 w-4" strokeWidth={1.8} />
@@ -761,7 +769,7 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
           </div>
         )}
         {items.map((item: LocalHistoryItem) => {
-          const active = item.id === activeTaskId
+          const active = item.id === (activeTaskIdOverride ?? activeTaskId)
           const queued = item.status === 'queued'
           const running = item.status === 'running'
           const failed = item.status === 'failed'
@@ -834,6 +842,10 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
               <button
                 type="button"
                 onClick={() => {
+                  if (onSelectTask) {
+                    onSelectTask(item.id)
+                    return
+                  }
                   // 优先用 genHistory 里同 id 的原始条目，避免侧栏 merge 把别人的成片粘过来
                   const live = (genHistory || []).find((h) => h.id === item.id)
                   const payload = live

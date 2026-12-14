@@ -4,6 +4,7 @@ import { ImageLightbox } from "@/components/workbench/common/ImageLightbox"
 import { TaskProgress } from "@/components/workbench/common/TaskProgress"
 import { proxiedImageUrl } from "@/lib/imageProxy"
 import { downloadImage } from "@/lib/download"
+import { cn } from "@/lib/utils"
 import type { WorkbenchProps } from "@/pages/Workbench/useWorkbench"
 import type { LocalHistoryItem } from "@/pages/Workbench/useWorkbench"
 import type { SnapshotImage } from "@/lib/assetStore"
@@ -11,6 +12,10 @@ import type { SnapshotImage } from "@/lib/assetStore"
 interface Props {
   p: WorkbenchProps
   filterToolKey?: string
+  /** 最近任务栏点选的任务：中间结果流高亮这张卡 */
+  selectedTaskId?: string | null
+  /** 每次点选自增，驱动滚动定位（同一张卡再点也能重新定位） */
+  locateNonce?: number
 }
 
 type Thumb = { label: string; url: string }
@@ -47,10 +52,11 @@ function useBlobUrls(items: Array<{ key: string; img?: SnapshotImage | null }>) 
 }
 
 /** 单条历史卡片：输入缩略图 + 批次 ID + 成片 + 备注名 + 重新生成/重新编辑 */
-function HistoryCard({ item, p, onRestore }: {
+function HistoryCard({ item, p, onRestore, highlighted }: {
   item: LocalHistoryItem
   p: WorkbenchProps
   onRestore: (it: LocalHistoryItem) => void
+  highlighted?: boolean
 }) {
   const [editingName, setEditingName] = useState(false)
   const [draftName, setDraftName] = useState(String(item.title || item.prompt || "未命名"))
@@ -86,7 +92,15 @@ function HistoryCard({ item, p, onRestore }: {
   }
 
   return (
-    <div className="rounded-xl border border-[#ECEBE4] bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+    <div
+      data-task-id={item.id}
+      className={cn(
+        "scroll-mt-6 rounded-xl border bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.03)]",
+        highlighted
+          ? "border-[#E8D9BC] ring-2 ring-[#E8D9BC]/70"
+          : "border-[#ECEBE4]",
+      )}
+    >
       {/* 输入缩略图 + 批次 ID */}
       <div className="mb-2 flex items-center gap-2">
         {thumbs.map((t) => (
@@ -185,8 +199,9 @@ function HistoryCard({ item, p, onRestore }: {
  * 中间批次结果卡片流：顶部复用「批量操作 / 日期筛选」，下面按历史任务倒序渲染卡片。
  * 当前正在生成的单张结果作为首卡显示（带进度），完成后进入历史卡片流。
  */
-export function BatchResultPanel({ p, filterToolKey }: Props) {
+export function BatchResultPanel({ p, filterToolKey, selectedTaskId, locateNonce }: Props) {
   const [lightboxOpen, setLightboxOpen] = useState(false)
+  const feedRef = useRef<HTMLDivElement>(null)
 
   const history = useMemo(() => {
     const list = [...(p.genHistory || [])]
@@ -194,6 +209,14 @@ export function BatchResultPanel({ p, filterToolKey }: Props) {
       .sort((a, b) => b.createdAt - a.createdAt)
     return list
   }, [p.genHistory, filterToolKey])
+
+  /** 点右侧最近任务：只滚动到对应卡片，不触发参数回填 */
+  useEffect(() => {
+    if (!locateNonce || !selectedTaskId) return
+    const el = feedRef.current?.querySelector<HTMLElement>(`[data-task-id="${selectedTaskId}"]`)
+    if (!el) return
+    el.scrollIntoView({ behavior: "smooth", block: "center" })
+  }, [locateNonce, selectedTaskId, history])
 
   const onRestore = (item: LocalHistoryItem) => {
     try { p.handleRestoreHistory?.(item) } catch { /* ignore */ }
@@ -214,7 +237,7 @@ export function BatchResultPanel({ p, filterToolKey }: Props) {
   const showCurrentCard = !running && Boolean(currentUrl) && p.previewMode !== 'history' && !historyHasCurrent
 
   return (
-    <div className="space-y-3">
+    <div ref={feedRef} className="space-y-3">
       {/* 生成中 / 当前结果 首卡 */}
       {running && (
         <div className="rounded-xl border border-[#ECEBE4] bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
@@ -272,7 +295,13 @@ export function BatchResultPanel({ p, filterToolKey }: Props) {
 
       {/* 历史批次卡片 */}
       {history.map((item) => (
-        <HistoryCard key={item.id} item={item} p={p} onRestore={onRestore} />
+        <HistoryCard
+          key={item.id}
+          item={item}
+          p={p}
+          onRestore={onRestore}
+          highlighted={item.id === selectedTaskId}
+        />
       ))}
 
       {!running && !currentUrl && history.length === 0 && (

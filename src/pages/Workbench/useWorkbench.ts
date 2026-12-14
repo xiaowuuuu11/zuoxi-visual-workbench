@@ -1132,6 +1132,20 @@ function inferExpectedResultCount(item: {
   imageDataUrls?: string[]
 }): number {
   const toolKey = item.toolKey || ''
+  // 模特套图：服装张数 × 三个角度张数之和
+  if (toolKey === 'model-set') {
+    const snap = item.paramsSnapshot
+    const garments = Math.max(
+      (snap?.multiUploadedFilenames?.garmentImages || []).length,
+      (snap?.multiUploadedImages?.garmentImages || []).length,
+    )
+    const s = (item.scalars || snap?.scalars || {}) as Record<string, unknown>
+    const per = ['msFrontCount', 'msSideCount', 'msBackCount']
+      .map((k) => Math.trunc(Number(s[k] ?? 0)) || 0)
+      .reduce((a, b) => a + b, 0)
+    const n = garments * per
+    if (n > 0) return Math.min(30, n)
+  }
   // 外景/换色：人物多图只是输入参考，成片永远 1 张
   if (toolKey === 'outdoor-shoot' || toolKey === 'color-swap' || toolKey === 'person-three-view' || toolKey === 'flat-to-3d') return 1
   const snap = item.paramsSnapshot
@@ -3641,6 +3655,7 @@ export function useWorkbench() {
       // 多张图：按当前工具进对应批量槽
       if (tool.toolKey === 'face-swap') void addMultiSlotFiles('poseBgImages', imgs)
       else if (tool.toolKey === 'outfit-change') void addMultiSlotFiles('personImages', imgs)
+      else if (tool.toolKey === 'model-set') void addMultiSlotFiles('garmentImages', imgs)
       else if (tool.toolKey === 'outdoor-shoot') {
         // 外景多人：多图优先进姿势批量槽；单人模式也落到 poseImages 由用户再调
         void addMultiSlotFiles('poseImages', imgs)
@@ -3665,6 +3680,15 @@ export function useWorkbench() {
     }
     if (tool.toolKey === 'outfit-change') {
       void addMultiSlotFiles('personImages', imgs)
+      return
+    }
+    if (tool.toolKey === 'model-set') {
+      // 单张拖入：先当服装；服装已有时补模特，最后仍回到服装批量槽
+      const garmentCount = (multiSlots.garmentImages || []).filter((i) => i?.file || i?.previewUrl).length
+      const modelReady = Boolean(slots.modelImage?.file || slots.modelImage?.previewUrl)
+      if (garmentCount === 0) void addMultiSlotFiles('garmentImages', imgs)
+      else if (!modelReady) handleSlotChange('modelImage', imgs[0])
+      else void addMultiSlotFiles('garmentImages', imgs)
       return
     }
     if (tool.toolKey === 'outdoor-shoot') {
@@ -3910,6 +3934,17 @@ export function useWorkbench() {
       const legacyGarment = hasSlotImage('topImage') || hasSlotImage('bottomImage')
       if (garments.length === 0 && !legacyGarment) return '服装图'
     }
+    // 模特套图：服装 / 模特由通用字段校验，这里兜住「三个角度都选了 0 张」与单次张数上限
+    if (tool.toolKey === 'model-set') {
+      const total = ['msFrontCount', 'msSideCount', 'msBackCount']
+        .map((k) => Math.trunc(Number(scalarMap[k] ?? 0)) || 0)
+        .reduce((a, b) => a + b, 0)
+      if (total <= 0) return '生成张数（请至少给一个角度设置张数）'
+      const garmentN = (multiMap.garmentImages || []).filter(
+        (i) => Boolean(i?.file) || Boolean(i?.previewUrl) || Boolean(i?.serverUrl) || i?.status === 'done',
+      ).length
+      if (garmentN * total > 30) return '生成张数（单次最多 30 张，请减少服装或张数）'
+    }
     // 外景图：主参考 + 替换人物必填（多人 2–3 张；人数看 personMode）
     // 固定背景：款式细节可选；多人使用 fixed-multi 云端工作流
     if (tool.toolKey === 'outdoor-shoot') {
@@ -3988,6 +4023,14 @@ export function useWorkbench() {
       const part = String(nextScalars.singlePart || 'top')
       const modeLabel = mode === 'multi' ? '多件换装' : part === 'bottom' ? '单件下装' : '单件上装'
       return personN > 1 ? `${modeLabel} · ${personN} 张` : modeLabel
+    }
+    if (toolKey === 'model-set') {
+      const garmentN = (nextMulti.garmentImages || []).filter((i) => i?.file || i?.previewUrl).length
+      const per = ['msFrontCount', 'msSideCount', 'msBackCount']
+        .map((k) => Math.trunc(Number(nextScalars[k] ?? 0)) || 0)
+        .reduce((a, b) => a + b, 0)
+      const total = garmentN * per
+      return total > 0 ? `模特套图 · ${total} 张` : '模特套图'
     }
     if (toolKey === 'outdoor-shoot') {
       const sceneMode = String(nextScalars.outdoorSceneMode || 'free').toLowerCase()
@@ -4351,7 +4394,10 @@ export function useWorkbench() {
       // 始终只使用国内站 RH 币 Key。工作流内部节点的钱包 Key 单独注入，不能混用。
       rhApiKey = getActiveKey(rhCfg)
       // 换衣/换脸现在走 AIGC 标准模型接口（国内站企业级-共享 API Key）
-      const creativeAigcTool = tool.toolKey === 'outfit-change' || tool.toolKey === 'face-swap'
+      const creativeAigcTool =
+        tool.toolKey === 'outfit-change' ||
+        tool.toolKey === 'face-swap' ||
+        tool.toolKey === 'model-set'
       if (creativeAigcTool) {
         if (!creativeAigcKey(rhCfg) && !getRhAccessToken()) {
           failAndRequeue(CREATIVE_AIGC_KEY_HINT)
@@ -4771,11 +4817,14 @@ export function useWorkbench() {
     }
 
     try {
-      // ===== 换衣 / 换脸（云端）：按所选 seedream 模型走已接好的 RunningHub AIGC 接口 =====
+      // ===== 换衣 / 换脸 / 模特套图（云端）：按所选 seedream 模型走已接好的 RunningHub AIGC 接口 =====
       // 旧链路是国内站 ComfyUI 工作流（rhWorkflows），模型下拉不参与请求；
       // 这里改走 /api/aigc/submit + poll，model 字段直接是所选模型的真实 slug，
       // 上传的槽位图按顺序进 imageUrls，与提示词里的 @图1 / @图2 / @图3 对应。
-      if (isRhTool && (runToolKey === 'outfit-change' || runToolKey === 'face-swap')) {
+      if (
+        isRhTool &&
+        (runToolKey === 'outfit-change' || runToolKey === 'face-swap' || runToolKey === 'model-set')
+      ) {
         runCtrl = new AbortController()
         // AIGC 是纯 API 调用，取消不了远端任务，所以只做耗时计时
         const startedAt = Date.now()
@@ -4787,7 +4836,7 @@ export function useWorkbench() {
         try {
         bindAbort(runCtrl)
         const plan = await buildCreativeAigcPlan({
-          toolKey: runToolKey as 'outfit-change' | 'face-swap',
+          toolKey: runToolKey as 'outfit-change' | 'face-swap' | 'model-set',
           slots: runSlots,
           multiSlots: runMulti,
           scalars: runScalars,
@@ -9636,6 +9685,7 @@ export function useWorkbench() {
         'freeform-gen',
         'product-shoot',
         'outfit-change',
+        'model-set',
         'face-swap',
         'face-upscale',
         'pose-transfer',
@@ -9743,6 +9793,7 @@ export function useWorkbench() {
         'freeform-gen',
         'product-shoot',
         'outfit-change',
+        'model-set',
         'face-swap',
         'face-upscale',
         'pose-transfer',

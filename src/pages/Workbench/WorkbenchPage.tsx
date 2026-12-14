@@ -3,6 +3,7 @@ import { TopBar } from "@/components/workbench/layout/TopBar"
 import { SideBar } from "@/components/workbench/layout/SideBar"
 import { FaceSwapTool } from "@/components/workbench/face-swap/FaceSwapTool"
 import { OutfitChangeTool } from "@/components/workbench/outfit-change/OutfitChangeTool"
+import { ModelSetTool } from "@/components/workbench/model-set/ModelSetTool"
 import { FreeformGenTool } from "@/components/workbench/freeform-gen/FreeformGenTool"
 import { FaceUpscaleTool } from "@/components/workbench/face-upscale/FaceUpscaleTool"
 import { RETOUCH_BOARDS } from "@/config/retouchBoards"
@@ -148,6 +149,8 @@ export function WorkbenchPage(p: WorkbenchProps) {
               <FaceSwapTool p={p} />
             ) : activeToolKey === "outfit-change" ? (
               <OutfitChangeTool p={p} />
+            ) : activeToolKey === "model-set" ? (
+              <ModelSetTool p={p} />
             ) : isFaceUpscale ? (
               <FaceUpscaleTool p={p} active />
             ) : activeToolKey === "freeform-gen" ? null : (

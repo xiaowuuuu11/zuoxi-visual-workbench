@@ -8,6 +8,7 @@ import { ensureImageWithinApiLimits } from "@/lib/imageCompress"
 import { resolveCreativeSlug, SEEDREAM_MODEL_DEFS } from "@/config/creativeModels"
 import { parseOutfitPerImageCount } from "@/config/outfitBatch"
 import { buildFacePrompt, faceImageRoles, type FaceImageRole } from "@/config/facePromptTemplate"
+import { buildModelSetPrompt, calcModelSetPlan, MODEL_SET_ANGLES } from "@/config/modelSet"
 import { CREATIVE_AIGC_REGION, creativeAigcKey, creativeResolutionParams, normalizeCreativeResolution } from "@/config/creativeApi"
 
 /**
@@ -22,7 +23,7 @@ type SlotLike = { file?: File | null; previewUrl?: string | null; serverUrl?: st
 type ItemLike = { file?: File | null; previewUrl?: string | null; serverUrl?: string | null; status?: string }
 
 export type CreativeAigcRequest = {
-  toolKey: "outfit-change" | "face-swap"
+  toolKey: "outfit-change" | "face-swap" | "model-set"
   slots: Record<string, SlotLike>
   multiSlots: Record<string, ItemLike[] | undefined>
   scalars: Record<string, string | boolean | number | undefined | null>
@@ -64,20 +65,49 @@ async function fileOf(item: ItemLike | SlotLike, fallbackName: string): Promise<
 export async function buildCreativeAigcPlan(req: CreativeAigcRequest): Promise<CreativeAigcPlan> {
   const { toolKey, slots, multiSlots, scalars, prompt } = req
   const modelId = scalarText(
-    toolKey === "outfit-change" ? (scalars.outfitModel || "seedream5.5") : (scalars.faceModel || "seedream5.5"),
+    toolKey === "outfit-change"
+      ? (scalars.outfitModel || "seedream5.5")
+      : toolKey === "model-set"
+        ? (scalars.msModel || "seedream5.5")
+        : (scalars.faceModel || "seedream5.5"),
   )
   const id = SEEDREAM_MODEL_DEFS.some((d) => d.id === modelId) ? modelId : "seedream5.5"
   const slug = resolveCreativeSlug(id, "image", SEEDREAM_MODEL_DEFS)
   const resolutionRaw = toolKey === "face-swap"
     ? scalarText(scalars.faceResolution || "2k")
-    : scalarText(scalars.outfitResolution || "2k")
+    : toolKey === "model-set"
+      ? scalarText(scalars.msResolution || "2k")
+      : scalarText(scalars.outfitResolution || "2k")
   // 1k / 1.5k / 2k / 4k 都要原样透传：官方价格表按输出像素分档，
-  // 压成 2k 会让 v5-pro 的 1K 档（¥0.27）永远选不到。
+  // 压成 2k 会让 v5-pro 的 1K 档永远选不到。
   const resolution = normalizeCreativeResolution(resolutionRaw)
-  const aspectRatio = scalarText(scalars.outfitAspectRatio || "3:4") || "3:4"
+  const aspectRatio = scalarText(
+    toolKey === "model-set" ? (scalars.msRatio || "3:4") : (scalars.outfitAspectRatio || "3:4"),
+  ) || "3:4"
 
   const jobs: CreativeAigcJob[] = []
-  if (toolKey === "outfit-change") {
+  if (toolKey === "model-set") {
+    // 每张服装图 = 一套套图；每套按「正面 / 侧面 / 背面」分别出图，张数为 0 的角度跳过。
+    // 图片顺序即 @图N：服装(图1) → 模特(图2) → 套图参考(图3)。
+    const garmentsItems = (multiSlots.garmentImages || []).filter((i) => i?.file || i?.previewUrl)
+    if (!garmentsItems.length) throw new Error("请先上传服装图")
+    const model = await fileOf(slots.modelImage, "model.png")
+    if (!model) throw new Error("请先上传模特图")
+    const setRef = await fileOf(slots.setRefImage, "setRef.png")
+    const plan = calcModelSetPlan(garmentsItems.length, scalars)
+    if (!plan.perGarment) throw new Error("请至少给一个角度设置张数")
+    for (const item of garmentsItems) {
+      const garment = await fileOf(item, "garment.png")
+      if (!garment) continue
+      const files = [garment, model, ...(setRef ? [setRef] : [])]
+      for (const angle of MODEL_SET_ANGLES) {
+        const n = plan.counts[angle.key]
+        for (let i = 0; i < n; i++) {
+          jobs.push({ files, prompt: buildModelSetPrompt(scalars, angle, Boolean(setRef)) })
+        }
+      }
+    }
+  } else if (toolKey === "outfit-change") {
     const refs = (multiSlots.personImages || []).filter((i) => i?.file || i?.previewUrl)
     if (!refs.length) throw new Error("请先上传参考图")
     // 顺序即提示词里的 @图N：参考图(图1) → 服装多图(图2..图N) → 模特图(最后一个编号)。

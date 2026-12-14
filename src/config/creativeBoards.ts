@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react"
-import { Shirt, Repeat2, Sparkles } from "lucide-react"
+import { Shirt, Repeat2, Sparkles, Images } from "lucide-react"
 import coverOutfitChange from "@/assets/home-covers/outfit-change.jpg"
 import coverFaceSwap from "@/assets/home-covers/face-swap.jpg"
 import coverFreeformGen from "@/assets/home-covers/freeform-gen.jpg"
@@ -30,6 +30,16 @@ export const CREATIVE_BOARDS: CreativeBoard[] = [
     icon: Shirt,
     cover: coverOutfitChange,
     steps: ["上传人物图", "选择服装参考", "一键生成"],
+  },
+  {
+    key: "model-set",
+    name: "模特套图",
+    enName: "MODEL SET",
+    desc: "一张服装图配一个模特，按正面 / 侧面 / 背面批量出一整套模特图。",
+    toolKey: "model-set",
+    icon: Images,
+    cover: coverOutfitChange,
+    steps: ["上传服装", "选择模特与角度", "批量出套图"],
   },
   {
     key: "face-bg",

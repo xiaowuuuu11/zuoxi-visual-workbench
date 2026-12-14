@@ -76,8 +76,19 @@ function HistoryCard({ item, p, onRestore, highlighted, running, toolLabel, elap
   const snap = item.paramsSnapshot
   const thumbInputs = [
     { key: "ref", img: (snap?.multiUploadedImages?.personImages || [])[0] as SnapshotImage | undefined, label: "参考图" },
-    { key: "model", img: (snap?.multiUploadedImages?.poseImages || [])[0] as SnapshotImage | undefined, label: "模特图" },
-    { key: "garment", img: snap?.uploadedImages?.topImage as SnapshotImage | undefined, label: "服装图" },
+    {
+      key: "model",
+      img: (((snap?.multiUploadedImages?.poseImages || [])[0]
+        || snap?.uploadedImages?.modelImage) as SnapshotImage | undefined),
+      label: "模特图",
+    },
+    // 服装图：模特套图是多图（garmentImages），换装历史任务仍在 topImage
+    {
+      key: "garment",
+      img: ((snap?.multiUploadedImages?.garmentImages || [])[0]
+        || snap?.uploadedImages?.topImage) as SnapshotImage | undefined,
+      label: "服装图",
+    },
   ]
   const blobUrls = useBlobUrls(thumbInputs.map((t) => ({ key: t.key, img: t.img })))
   const thumbs: Thumb[] = thumbInputs

@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react"
-import { Sparkles, Library, Repeat2, Scissors, ImagePlus } from "lucide-react"
+import { Sparkles, Library, Repeat2, Scissors, ImagePlus, Images } from "lucide-react"
 import {
   buildFaceUpscaleLocalWorkflow,
   FACE_UPSCALE_LOCAL_META,
@@ -475,6 +475,49 @@ export const TOOL_REGISTRY: AigcToolConfig[] = [
     buildPrompt: () => "",
   },
 
+  {
+    // 模特套图：纯 AIGC（走 creativeAigc 计划），没有国内站工作流，也没有本机 ComfyUI 工作流；
+    // 本地模式会被 getUnsupportedPathAlert 拦下并提示切到云端。
+    toolKey: "model-set",
+    name: "模特套图",
+    description: "一张服装图 + 一个模特，按正面 / 侧面 / 背面批量出一整套模特图",
+    icon: Images,
+    enabled: true,
+    backend: "runninghub",
+    model: "",
+    outputType: "image",
+    aspectRatioDefault: "3:4",
+    resolutionDefault: "2K",
+    fields: [
+      {
+        key: "garmentImages",
+        label: "选择服装",
+        type: "images",
+        required: true,
+        maxCount: 8,
+        description: "可上传多张同款服装图（正面 / 背面 / 细节），每张分别创建一个套图任务",
+      },
+      { key: "modelImage", label: "选择模特", type: "image", required: true, description: "模特形象图，决定人物长相与身形" },
+      { key: "setRefImage", label: "上传套图参考图", type: "image", required: false, description: "可选：参考这套图的构图、配色与画面风格" },
+      { key: "prompt", label: "补充要求", type: "text", required: false, placeholder: "例如模特姿势幅度大一些" },
+    ],
+    scalarControls: [
+      { name: "msModel", label: "模型", type: "select", defaultValue: "seedream5.5", options: [] },
+      { name: "msRatio", label: "比例", type: "select", defaultValue: "3:4", options: [] },
+      { name: "msResolution", label: "清晰度", type: "select", defaultValue: "2k", options: [] },
+      { name: "msGarmentType", label: "服装类型", type: "select", defaultValue: "套装", options: [] },
+      { name: "msGarmentGender", label: "服装性别", type: "select", defaultValue: "女装", options: [] },
+      { name: "msGarmentAge", label: "服装年龄", type: "select", defaultValue: "青年", options: [] },
+      { name: "msModelGender", label: "模特性别", type: "select", defaultValue: "女", options: [] },
+      { name: "msModelAge", label: "模特年龄", type: "select", defaultValue: "青年", options: [] },
+      { name: "msBgMode", label: "背景方式", type: "select", defaultValue: "keep", options: [] },
+      { name: "msFrontCount", label: "正面张数", type: "select", defaultValue: "3", options: [] },
+      { name: "msSideCount", label: "侧面张数", type: "select", defaultValue: "1", options: [] },
+      { name: "msBackCount", label: "背面张数", type: "select", defaultValue: "1", options: [] },
+    ],
+    // 提示词由 config/modelSet.ts 按「角度 + 服装/模特属性 + 背景方式」逐张生成
+    buildPrompt: () => "",
+  },
 
 ]
 

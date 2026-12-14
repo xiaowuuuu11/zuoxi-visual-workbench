@@ -182,6 +182,17 @@ function amountOfTask(h: Record<string, unknown>, count: number): number | null 
   return fallback == null ? null : roundMoney(fallback * Math.max(1, count))
 }
 
+/** 模型名：任务自身没记录时，回退到该工具记住的实时报价里的 model */
+function modelOfTask(h: Record<string, unknown>): string | undefined {
+  const scalars = h.scalars && typeof h.scalars === "object"
+    ? (h.scalars as Record<string, unknown>)
+    : null
+  const direct = h.aigcModel ?? h.model ?? h.modelSlug ?? scalars?.modelSlug
+  if (typeof direct === "string" && direct.trim()) return direct.trim()
+  const quote = readQuote(String(h.toolKey || ""))
+  return quote?.model && String(quote.model).trim() ? String(quote.model).trim() : undefined
+}
+
 function buildRecord(
   h: Record<string, unknown>,
   status: UsageStatus,
@@ -199,7 +210,7 @@ function buildRecord(
     amount,
     // 失败任务按「尝试张数」记 1，避免全 0 看着像没跑
     count: status === "succeeded" ? count || 1 : failed ? count || 1 : count,
-    model: typeof h.aigcModel === "string" ? h.aigcModel : undefined,
+    model: modelOfTask(h),
     note: typeof h.statusMessage === "string" && h.statusMessage ? h.statusMessage : undefined,
     createdAt: Number(h.createdAt) || now,
     updatedAt: now,
@@ -252,7 +263,7 @@ export function logUsageTask(input: {
     status: input.status,
     amount,
     count,
-    model: existing?.model,
+    model: existing?.model || readQuote(toolKey)?.model || undefined,
     note: input.note,
     createdAt: existing?.createdAt || Number(input.createdAt) || now,
     updatedAt: now,
@@ -329,14 +340,20 @@ export function backfillUsageFromHistory(): void {
         changed = true
         continue
       }
-      // 修正旧记录：之前把本机/外部渠道金额硬记成 0 或 null，现在按
-      // 真实扣费 > 任务单价快照 > 记住的报价 重新算一次。
+      // 修正旧记录：金额按 真实扣费 > 任务单价快照 > 记住的报价 重算；
+      // 模型名在历史没存时从该工具记住的报价里补回来。
+      const patch: Partial<UsageRecord> = {}
       if (existing.amount === 0 || existing.amount == null) {
         const nextAmount = amountOfTask(h, countOfTask(h))
-        if (nextAmount != null && nextAmount !== existing.amount) {
-          byId.set(id, { ...existing, amount: nextAmount, updatedAt: now })
-          changed = true
-        }
+        if (nextAmount != null && nextAmount !== existing.amount) patch.amount = nextAmount
+      }
+      if (!existing.model) {
+        const nextModel = modelOfTask(h)
+        if (nextModel) patch.model = nextModel
+      }
+      if (Object.keys(patch).length) {
+        byId.set(id, { ...existing, ...patch, updatedAt: now })
+        changed = true
       }
     }
     if (changed) writeUsageLog(Array.from(byId.values()))

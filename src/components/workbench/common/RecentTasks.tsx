@@ -882,13 +882,6 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
                           : "border-border hover:border-primary/60",
                 )}
               >
-                {item.unread && item.status === 'succeeded' && (
-                  <span
-                    className="absolute right-2 top-2 z-10 h-3 w-3 rounded-full bg-emerald-500 shadow-[0_0_0_3px_hsl(var(--card)/0.9),0_2px_8px_rgb(16_185_129/0.6)]"
-                    title="新完成任务"
-                    aria-label="新完成任务"
-                  />
-                )}
                 <div className="relative aspect-square w-full">
                   {cover ? (
                     <img

@@ -124,7 +124,6 @@ export function WorkbenchPage(p: WorkbenchProps) {
           onSelect={(key) => p.switchTool(resolveKey(key))}
           mobileOpen={sidebarOpen}
           onCloseMobile={() => setSidebarOpen(false)}
-          unreadByTool={p.unreadByTool}
         />
         <main className="flex-1 min-w-0 px-4 py-5 lg:px-6 lg:py-6" style={{ contain: "layout style" }}>
           <div className="w-full space-y-5">

@@ -14,8 +14,6 @@ interface SideBarProps {
   onSelect: (key: string) => void
   mobileOpen?: boolean
   onCloseMobile?: () => void
-  /** 各工具「完成未查看」数量，显示在菜单角标 */
-  unreadByTool?: Record<string, number>
 }
 
 /**
@@ -58,7 +56,7 @@ const NAV_GROUPS = [
   },
 ]
 
-export function SideBar({ activeKey, onSelect, mobileOpen, onCloseMobile, unreadByTool }: SideBarProps) {
+export function SideBar({ activeKey, onSelect, mobileOpen, onCloseMobile }: SideBarProps) {
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try { return localStorage.getItem(COLLAPSE_KEY) === "1" } catch { return false }
   })
@@ -110,8 +108,6 @@ export function SideBar({ activeKey, onSelect, mobileOpen, onCloseMobile, unread
                 const toolKey = "toolKey" in item ? (item as { toolKey?: string }).toolKey : undefined
                 const isActive = activeKey === item.key || (toolKey != null && activeKey === toolKey)
                 const Icon = item.Icon
-                const unreadN = toolKey ? Math.max(0, Number(unreadByTool?.[toolKey] || 0)) : 0
-                const unreadLabel = unreadN > 99 ? "99+" : String(unreadN)
                 return (
                   <button
                     key={item.key}
@@ -119,7 +115,7 @@ export function SideBar({ activeKey, onSelect, mobileOpen, onCloseMobile, unread
                       onSelect(item.key)
                       onCloseMobile?.()
                     }}
-                    title={collapsed ? (unreadN > 0 ? `${item.label}（${unreadN} 个新完成）` : item.label) : undefined}
+                    title={collapsed ? item.label : undefined}
                     className={cn(
                       "group relative flex w-full items-center gap-2 rounded-lg border border-transparent px-2.5 py-[7px] text-left text-[13px] font-normal transition-colors",
                       collapsed && "lg:justify-center lg:px-0",
@@ -133,27 +129,8 @@ export function SideBar({ activeKey, onSelect, mobileOpen, onCloseMobile, unread
                         className={cn("h-4 w-4", isActive ? "text-[#B98A3E]" : "text-foreground/60")}
                         strokeWidth={1.7}
                       />
-                      {collapsed && unreadN > 0 && (
-                        <span className="absolute -right-1.5 -top-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-emerald-500 px-1 text-[9px] font-bold leading-none text-white shadow-sm ring-2 ring-card">
-                          {unreadLabel}
-                        </span>
-                      )}
                     </span>
                     {!collapsed && <span className="truncate">{item.label}</span>}
-                    {!collapsed && unreadN > 0 && (
-                      <span className={cn(
-                        "ml-auto flex min-w-[18px] items-center justify-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none shadow-sm",
-                        isActive
-                          ? "bg-white text-emerald-700 ring-1 ring-emerald-600/20"
-                          : "bg-emerald-500 text-white ring-1 ring-emerald-600/20",
-                      )} title={`${unreadLabel} 个新完成任务`}>
-                        <span className={cn(
-                          "h-1.5 w-1.5 rounded-full",
-                          isActive ? "bg-emerald-500" : "bg-white",
-                        )} aria-hidden />
-                        <span>{unreadLabel}</span>
-                      </span>
-                    )}
                   </button>
                 )
               })}

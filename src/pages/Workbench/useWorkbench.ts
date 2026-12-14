@@ -4842,7 +4842,7 @@ export function useWorkbench() {
           paramsSnapshot: baseSnap,
           coverUrl: finalImages[0] || null,
           coverDataUrl: null,
-          title: `${plan.modelId} · ${finalImages.length} 张`,
+          title: `${runLabel} · ${finalImages.length} 张`,
           status: 'succeeded' as const,
           statusMessage: undefined,
           hasResult: true,
@@ -10474,17 +10474,6 @@ export function useWorkbench() {
     effectiveComfyUrl,
     effectiveApiKey,
     genHistory, historyLoading, resumingJobIds,
-    /** 各工具未读完成数，侧栏角标用 */
-    unreadByTool: (() => {
-      const map: Record<string, number> = {}
-      for (const h of genHistory) {
-        if (!h?.unread || h.status !== 'succeeded') continue
-        const k = h.toolKey || ''
-        if (!k) continue
-        map[k] = (map[k] || 0) + 1
-      }
-      return map
-    })(),
     markHistoryRead,
     handleUpdateHistory: (id: string, u: { favorite?: boolean; rating?: number }) => handleUpdateHistory(id, u),
     handleDeleteHistory,

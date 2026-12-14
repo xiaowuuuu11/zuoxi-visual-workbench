@@ -1289,10 +1289,10 @@ export function useWorkbench() {
       const knownTool = getTool(fromQuery)
       // 已启用 / 即将上线 / 暂时下线：都允许进对应页（未启用走预告页）
       if (knownTool) return knownTool.toolKey
-      // 旧 RunningHub 入口已下线，统一落到平台设置
+      // 旧 RunningHub 入口已下线，统一落到平台设置；素材库已隐藏，落到历史记录
       if (fromQuery === 'runninghub') return PLATFORM_SETTINGS_KEY
+      if (fromQuery === ASSET_LIBRARY_KEY) return HISTORY_KEY
       const resourceKeys = new Set([
-        'asset-library',
         'history',
         'usage',
         'account',
@@ -10074,9 +10074,11 @@ export function useWorkbench() {
   }
 
   function switchTool(key: string) {
-    // 旧 RunningHub / API 设置入口都已下线，统一落到平台设置
+    // 素材库入口已隐藏：统一落到历史记录；旧 RunningHub / API 设置 → 平台设置
     const nextKey =
-      key === 'runninghub' || key === 'api-settings' ? PLATFORM_SETTINGS_KEY : key
+      key === ASSET_LIBRARY_KEY ? HISTORY_KEY
+      : key === 'runninghub' || key === 'api-settings' ? PLATFORM_SETTINGS_KEY
+      : key
     setActiveToolKey(nextKey)
     try {
       const next = new URLSearchParams(searchParams)
@@ -10099,8 +10101,11 @@ export function useWorkbench() {
       setActiveToolKey(PLATFORM_SETTINGS_KEY)
       return
     }
+    if (fromQuery === ASSET_LIBRARY_KEY) {
+      setActiveToolKey(HISTORY_KEY)
+      return
+    }
     const resourceKeys = new Set([
-      'asset-library',
       'history',
       'usage',
       'account',

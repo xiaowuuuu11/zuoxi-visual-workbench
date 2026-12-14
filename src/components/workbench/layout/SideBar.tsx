@@ -2,7 +2,7 @@ import { useState, useEffect } from "react"
 import { cn } from "@/lib/utils"
 import { CREATIVE_BOARDS } from "@/config/creativeBoards"
 import {
-  LayoutGrid, Library, FolderOpen, ReceiptText,
+  LayoutGrid, Library, ReceiptText,
   PanelLeftClose, PanelLeftOpen, SlidersHorizontal, UserRound,
 } from "lucide-react"
 
@@ -18,7 +18,7 @@ interface SideBarProps {
 }
 
 /**
- * 侧栏只暴露三大创作板块 + 必要的基础入口（素材库/历史/设置）。
+ * 侧栏只暴露三大创作板块 + 必要的基础入口（历史/消耗/设置）。
  * 其余工具能力仍保留在代码与路由里，但不再出现在导航中。
  */
 const NAV_GROUPS = [
@@ -34,7 +34,6 @@ const NAV_GROUPS = [
   {
     title: "我的资源",
     items: [
-      { key: "asset-library", label: "素材库", Icon: FolderOpen },
       { key: "history", label: "历史记录", Icon: Library },
       { key: "usage", label: "消耗记录", Icon: ReceiptText },
     ],

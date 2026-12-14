@@ -28,8 +28,14 @@ const USAGE_KEY = "usage"
 const ACCOUNT_KEY = "account"
 const RH_KEY = "runninghub"
 const PLATFORM_SETTINGS_KEY = "platform-settings"
-/** 旧「API 设置」入口已下线，统一落到平台设置 */
-const LEGACY_KEYS = new Set(["api-settings", RH_KEY])
+/** 已隐藏的入口统一改道：素材库 → 历史记录；旧 API/RunningHub → 平台设置 */
+const HIDDEN_KEY_REDIRECTS: Record<string, string> = {
+  "api-settings": PLATFORM_SETTINGS_KEY,
+  [RH_KEY]: PLATFORM_SETTINGS_KEY,
+  [LIBRARY_KEY]: HISTORY_KEY,
+}
+const LEGACY_KEYS = new Set(Object.keys(HIDDEN_KEY_REDIRECTS))
+const resolveKey = (key: string) => HIDDEN_KEY_REDIRECTS[key] ?? key
 
 export function WorkbenchPage(p: WorkbenchProps) {
   const [historyFilter, setHistoryFilter] = useState<string | null>(null)
@@ -40,27 +46,27 @@ export function WorkbenchPage(p: WorkbenchProps) {
       const detail = (e as CustomEvent).detail
       if (typeof detail === "string") {
         setHistoryFilter(null)
-        p.switchTool(LEGACY_KEYS.has(detail) ? PLATFORM_SETTINGS_KEY : detail)
+        p.switchTool(resolveKey(detail))
       } else if (detail && typeof detail === "object") {
         const key = (detail as any).tool
         const filter = (detail as any).filter
         if (key === "history") setHistoryFilter(filter || null)
         else setHistoryFilter(null)
-        if (key) p.switchTool(LEGACY_KEYS.has(key) ? PLATFORM_SETTINGS_KEY : key)
+        if (key) p.switchTool(resolveKey(key))
       }
     }
     window.addEventListener('switch-tool', handler)
     return () => window.removeEventListener('switch-tool', handler)
   }, [p])
 
-  // 兼容书签/旧状态：RunningHub 与 API 设置入口都已下线，统一落到平台设置
+  // 兼容书签/旧状态：已隐藏入口不再呈现，统一改道
   useEffect(() => {
-    if (LEGACY_KEYS.has(p.activeToolKey)) p.switchTool(PLATFORM_SETTINGS_KEY)
+    if (LEGACY_KEYS.has(p.activeToolKey)) p.switchTool(resolveKey(p.activeToolKey))
   }, [p.activeToolKey, p])
 
   const { activeToolKey, handleReuseAssetParams, sidebarOpen, setSidebarOpen } = p
 
-  const activeKey = LEGACY_KEYS.has(activeToolKey) ? PLATFORM_SETTINGS_KEY : activeToolKey
+  const activeKey = resolveKey(activeToolKey)
   const isHistory = activeKey === HISTORY_KEY
   const isLibrary = activeKey === LIBRARY_KEY
   const isUsage = activeKey === USAGE_KEY
@@ -114,7 +120,7 @@ export function WorkbenchPage(p: WorkbenchProps) {
       <div className="flex">
         <SideBar
           activeKey={activeKey}
-          onSelect={(key) => p.switchTool(LEGACY_KEYS.has(key) ? PLATFORM_SETTINGS_KEY : key)}
+          onSelect={(key) => p.switchTool(resolveKey(key))}
           mobileOpen={sidebarOpen}
           onCloseMobile={() => setSidebarOpen(false)}
           unreadByTool={p.unreadByTool}

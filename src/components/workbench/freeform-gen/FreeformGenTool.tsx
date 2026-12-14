@@ -1216,6 +1216,12 @@ export function FreeformGenTool({ p }: Props) {
   const [freshChat, setFreshChat] = useState(false)
   /** 新会话的起始时间：只显示这之后产生的轮次，旧会话留在左侧列表里 */
   const [chatStartedAt, setChatStartedAt] = useState<number | null>(null)
+  /** 点左侧历史卡片后要定位到的轮次 id */
+  const [scrollTargetId, setScrollTargetId] = useState<string | null>(null)
+  /** 正在高亮的轮次（定位后闪一下，提示用户到了哪一条） */
+  const [highlightTurnId, setHighlightTurnId] = useState<string | null>(null)
+  /** 左侧历史列表里被点开的那条（显示「当前」角标） */
+  const [activeCardId, setActiveCardId] = useState<string | null>(null)
   const [jobDisplayStatus, setJobDisplayStatus] = useState("")
   const [unitPriceText, setUnitPriceText] = useState<string>("")
   /** 真实询价的数值单价（CNY/张），用于按张数算本次总消耗；非 RunningHub 渠道为 null */
@@ -2314,6 +2320,7 @@ export function FreeformGenTool({ p }: Props) {
     }
     // 开始新一轮创作：退出「新建对话」的空白欢迎态
     setFreshChat(false)
+    setActiveCardId(null)
     if (!runExternal && (!runRhModel || !runModelSlug)) {
       setErrorMsg(rhModelsLoading ? "模型目录加载中，请稍候再试" : (rhModelsError || "无法获取 RunningHub AI 模型目录"))
       return
@@ -3090,12 +3097,30 @@ export function FreeformGenTool({ p }: Props) {
     window.dispatchEvent(new CustomEvent("workbench-restore-history", { detail: item }))
   }
 
-  /** 编辑这一轮：把提示词 + 当时上传的参考图一起回填到输入框，便于在原图上继续改。
-   *  只回填输入（不动结果预览/参数），与「复用」的整卡恢复区分开。 */
+  /** 点左侧「历史创作」：只滚动定位到会话里对应的那一轮，不回填提示词与参数
+   *  （回填参数是每一轮下面「重新编辑」按钮的行为） */
+  const scrollToHistoryTask = (taskId: string) => {
+    setFreshChat(false)
+    setActiveCardId(taskId)
+    setScrollTargetId(taskId)
+    // 手动定位时不要被「自动滚到底部」抢走
+    feedFollowRef.current = false
+    suppressAutoFollowRef.current = true
+  }
+
+  /** 重新编辑这一轮：把提示词、当时上传的参考图和生成参数一起回填到输入区。
+   *  不动结果预览；左侧历史卡片点击只做定位，不走到这里。 */
   const editTurn = (t: ChatTurn) => {
     setPromptText(t.prompt)
     const hist = (p.genHistory || []).find((h) => h.id === t.id)
     if (!hist) return
+    // 重新编辑：连同当时的模型/分辨率/比例/张数一起回填
+    applyScalarsToForm(hist.scalars || hist.paramsSnapshot?.scalars, {
+      setModelFamily,
+      setRes,
+      setRatio,
+      setImageCount,
+    })
     void (async () => {
       const nextItems = await loadFreeformRefItems(hist.id, hist.paramsSnapshot)
       if (!nextItems.length) return
@@ -3172,7 +3197,6 @@ export function FreeformGenTool({ p }: Props) {
       .filter((h) => chatStartedAt == null || (h.createdAt || 0) >= chatStartedAt)
       .slice()
       .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
-      .slice(-20)
       .map<ChatTurn>((h) => ({
         id: h.id,
         prompt: h.prompt || "图片创作",
@@ -3199,6 +3223,26 @@ export function FreeformGenTool({ p }: Props) {
     }
     return list
   }, [p.genHistory, previewIsThisRun, resultTaskId, prompt, activeOutputs, currentTags, chatStartedAt])
+
+  /** 定位到指定轮次：平滑滚动 + 短暂高亮 */
+  useEffect(() => {
+    if (!scrollTargetId) return
+    const el = feedRef.current?.querySelector<HTMLElement>(`[data-turn-id="${scrollTargetId}"]`)
+    if (!el) {
+      // 当前会话里没有这一轮（可能是「新建对话」之后翻到旧记录）：解除会话过滤后重试
+      if (chatStartedAt != null) {
+        setChatStartedAt(null)
+        return
+      }
+      setScrollTargetId(null)
+      return
+    }
+    el.scrollIntoView({ behavior: "smooth", block: "center" })
+    setHighlightTurnId(scrollTargetId)
+    setScrollTargetId(null)
+    const timer = window.setTimeout(() => setHighlightTurnId(null), 1800)
+    return () => window.clearTimeout(timer)
+  }, [scrollTargetId, turns.length, chatStartedAt])
 
   /** 历史成片刷新后临时链会失效：从本地素材库把真图物化回来 */
   const [hydrated, setHydrated] = useState<Record<string, string[]>>({})
@@ -3263,6 +3307,8 @@ export function FreeformGenTool({ p }: Props) {
   const asideListRef = useRef<HTMLDivElement>(null)
   /** 是否自动跟随到底部：用户主动往上翻时暂停，翻回底部附近自动恢复 */
   const feedFollowRef = useRef(true)
+  /** 点左侧历史卡片定位时，跳过随后因解除会话过滤触发的一次自动回底 */
+  const suppressAutoFollowRef = useRef(false)
   /** 上一次由我们设置的 scrollTop，用来区分「用户自己滚」和「内容变高」 */
   const feedSetTopRef = useRef(-1)
 
@@ -3294,8 +3340,13 @@ export function FreeformGenTool({ p }: Props) {
   useEffect(() => {
     const el = feedRef.current
     if (!el) return
-    feedFollowRef.current = true
-    feedSetTopRef.current = -1
+    if (suppressAutoFollowRef.current) {
+      // 本轮变化是「点历史卡片 → 解除会话过滤」引起的，交给定位 effect 滚动
+      suppressAutoFollowRef.current = false
+    } else {
+      feedFollowRef.current = true
+      feedSetTopRef.current = -1
+    }
     const inner = el.firstElementChild as HTMLElement | null
     const stick = () => {
       if (feedFollowRef.current) feedToBottom()
@@ -3467,7 +3518,7 @@ export function FreeformGenTool({ p }: Props) {
           )}
           {historyCards.map((h) => {
             const cover = h.imageDataUrls?.[0] || h.images?.[0] || h.coverDataUrl || h.coverUrl || null
-            const active = h.id === resultTaskId
+            const active = h.id === (activeCardId ?? resultTaskId)
             const statusText = h.status === "running" || h.status === "queued"
               ? "生成中"
               : h.status === "failed" ? "失败"
@@ -3476,7 +3527,7 @@ export function FreeformGenTool({ p }: Props) {
               <button
                 key={h.id}
                 type="button"
-                onClick={() => openHistoryCard(h)}
+                onClick={() => scrollToHistoryTask(h.id)}
                 className={cn(
                   "w-full rounded-xl border px-3 py-2.5 text-left transition-colors",
                   active
@@ -3538,7 +3589,14 @@ export function FreeformGenTool({ p }: Props) {
             ) : (
               <div className="space-y-10 pb-6">
                 {turns.map((t) => (
-                  <div key={t.id} className="space-y-3">
+                  <div
+                    key={t.id}
+                    data-turn-id={t.id}
+                    className={cn(
+                      "scroll-mt-6 space-y-3 rounded-2xl transition-colors",
+                      highlightTurnId === t.id && "bg-[#FBF7EC] ring-1 ring-[#E8D9BC]",
+                    )}
+                  >
                     {/* 一行提示词：账号头像 + 参考图缩略 + 文案 + 参数标签 */}
                     <div className="flex flex-wrap items-center gap-2">
                       <span
@@ -3606,7 +3664,7 @@ export function FreeformGenTool({ p }: Props) {
                           <span>备注：未命名</span>
                           <button
                             type="button"
-                            title="编辑：回填提示词和参考图到输入框"
+                            title="重新编辑：回填提示词、参考图和当时的生成参数"
                             onClick={() => editTurn(t)}
                             className="hover:text-[#3B76E8]"
                           >

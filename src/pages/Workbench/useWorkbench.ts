@@ -3899,29 +3899,21 @@ export function useWorkbench() {
         return f.label
       }
     }
-    // 换装：待换装图批量必填；单件只要求对应部位；多件要求上衣+下装
+    // 换装：参考图（personImages，@图1）必填；服装位为多图 garmentImages（@图2…）。
+    // 已走 AIGC API：服装按上传顺序进 imageUrls，不再校验旧的 topImage / bottomImage 单槽
+    // （仅作为历史任务快照的兼容回退，避免老记录一生成就报「请先填写：上衣」）。
     if (tool.toolKey === 'outfit-change') {
       // 有 file / 有效预览 / 本地 Comfy 文件名 都算已上传（生成前会再补成 File）
-      const people = (multiMap.personImages || []).filter(
-        (i) =>
-          Boolean(i?.file && i.file.size >= 32) ||
-          Boolean(i?.previewUrl) ||
-          Boolean(i?.serverUrl) ||
-          i?.status === 'done',
-      )
-      if (people.length === 0) return '待换装图片'
-      const mode = String(scalarMap.outfitMode || 'single')
-      const part = String(scalarMap.singlePart || 'top')
-      if (mode === 'multi') {
-        if (!hasSlotImage('topImage')) return '上衣'
-        if (!hasSlotImage('bottomImage')) return '下装'
-      } else {
-        if (part === 'bottom') {
-          if (!hasSlotImage('bottomImage')) return '下装'
-        } else {
-          if (!hasSlotImage('topImage')) return '上衣'
-        }
-      }
+      const ready = (i?: SlotItem | null) =>
+        Boolean(i?.file && i.file.size >= 32) ||
+        Boolean(i?.previewUrl) ||
+        Boolean(i?.serverUrl) ||
+        i?.status === 'done'
+      const people = (multiMap.personImages || []).filter(ready)
+      if (people.length === 0) return '参考图'
+      const garments = (multiMap.garmentImages || []).filter(ready)
+      const legacyGarment = hasSlotImage('topImage') || hasSlotImage('bottomImage')
+      if (garments.length === 0 && !legacyGarment) return '服装图'
     }
     // 外景图：主参考 + 替换人物必填（多人 2–3 张；人数看 personMode）
     // 固定背景：款式细节可选；多人使用 fixed-multi 云端工作流

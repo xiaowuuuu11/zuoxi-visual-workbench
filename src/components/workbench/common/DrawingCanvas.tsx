@@ -86,6 +86,8 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const overlayRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
+  /** 画笔光标的圆圈（跟随指针显示当前笔刷大小） */
+  const cursorRef = useRef<HTMLDivElement>(null)
   /** 未涂抹的原图：橡皮擦只从这里恢复，不影响底图 */
   const baseRef = useRef<HTMLCanvasElement | null>(null)
 
@@ -308,6 +310,28 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
     ctx.stroke()
   }, [mode, cropBox, showFull, size, zoom])
 
+  /* ---------------- 画笔光标 ---------------- */
+  /** 把圆圈移到指针位置（相对画布显示坐标，已含缩放） */
+  const placeCursor = (clientX: number, clientY: number) => {
+    const el = cursorRef.current
+    const canvas = canvasRef.current
+    if (!el || !canvas) return
+    const rect = canvas.getBoundingClientRect()
+    const half = el.offsetWidth / 2
+    el.style.transform = `translate3d(${clientX - rect.left - half}px, ${clientY - rect.top - half}px, 0)`
+    el.style.opacity = "1"
+  }
+
+  const hideCursor = () => {
+    const el = cursorRef.current
+    if (el) el.style.opacity = "0"
+  }
+
+  // 笔刷大小 / 缩放 / 模式变化后，旧位置不再准确，先隐藏等下一次移动
+  useEffect(() => {
+    hideCursor()
+  }, [brushSize, zoom, mode])
+
   /* ---------------- 坐标 ---------------- */
   const getPos = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current!
@@ -402,6 +426,7 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
     const canvas = canvasRef.current
     if (!canvas || !ready) return
     canvas.setPointerCapture(e.pointerId)
+    placeCursor(e.clientX, e.clientY)
     if (e.button === 1 || (e.button === 0 && spaceRef.current)) {
       const stage = stageRef.current
       if (stage) panRef.current = { x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop }
@@ -421,6 +446,8 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
   }
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    // 画笔圆圈跟着指针走（涂抹模式）
+    if (mode === "paint") placeCursor(e.clientX, e.clientY)
     if (panRef.current && stageRef.current) {
       const stage = stageRef.current
       stage.scrollLeft = panRef.current.left - (e.clientX - panRef.current.x)
@@ -645,14 +672,29 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
                 onPointerMove={onPointerMove}
                 onPointerUp={endStroke}
                 onPointerCancel={endStroke}
+                onPointerLeave={hideCursor}
                 className="absolute left-0 top-0 rounded-[2px] shadow-[0_6px_24px_rgba(16,20,28,0.18)] touch-none"
                 style={{
                   width: dispW,
                   height: dispH,
                   filter: cssFilter,
-                  cursor: mode === "crop" ? "crosshair" : "crosshair",
+                  // 涂抹模式隐藏系统十字光标，改用圆圈指示笔刷大小
+                  cursor: mode === "crop" ? "crosshair" : "none",
                 }}
               />
+              {mode === "paint" && (
+                <div
+                  ref={cursorRef}
+                  aria-hidden
+                  className="pointer-events-none absolute left-0 top-0 z-20 rounded-full border border-white opacity-0 transition-opacity duration-100"
+                  style={{
+                    width: Math.max(6, brushSize * zoom),
+                    height: Math.max(6, brushSize * zoom),
+                    boxShadow:
+                      "0 0 0 1px rgba(15,20,30,0.55), inset 0 0 0 1px rgba(15,20,30,0.35)",
+                  }}
+                />
+              )}
               <canvas
                 ref={overlayRef}
                 className="pointer-events-none absolute left-0 top-0"

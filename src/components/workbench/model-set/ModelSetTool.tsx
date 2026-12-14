@@ -47,6 +47,8 @@ export function ModelSetTool({ p }: Props) {
   }>({ open: false, target: null })
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [locateNonce, setLocateNonce] = useState(0)
+  /** 「查看本次提示词」里预览哪个角度（侧面/背面才是真正有争议的那两张） */
+  const [peekAngle, setPeekAngle] = useState<"front" | "side" | "back">("front")
 
   useEffect(() => {
     if (p.isGenerating) {
@@ -230,7 +232,7 @@ export function ModelSetTool({ p }: Props) {
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="text-[13px] font-semibold text-foreground">选择生成图角度</div>
                 <span className="text-[10px] leading-snug text-muted-foreground">
-                  以模特图机位为准，别的角度请换对应机位图
+                  同一模特原地转身，人的身份以模特图为准
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-1.5">
@@ -260,18 +262,47 @@ export function ModelSetTool({ p }: Props) {
                   )
                 })}
               </div>
+              {plan.counts.side + plan.counts.back > 0 && (
+                <p className="mt-2 text-[10px] leading-snug text-muted-foreground">
+                  侧/背由模型在同一机位下原地转身，脸与发型按模特图锁定；手上有该角度的模特图或服装背面图时，换上去会明显更准。
+                </p>
+              )}
             </div>
 
             {/* 提示词透明化：把「到底给模型发了什么」直接摊给用户看 */}
             <details className="rounded-xl border border-[#EEEDE6] bg-[#F7F6F1] px-2.5 py-2">
               <summary className="cursor-pointer select-none text-[12px] font-medium text-foreground/70">
-                查看本次提示词（以正面为例）
+                查看本次提示词
               </summary>
+              <div className="mt-2 flex gap-1">
+                {MODEL_SET_ANGLES.map((a) => (
+                  <button
+                    key={a.key}
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      setPeekAngle(a.key)
+                    }}
+                    className={cn(
+                      "rounded-md border px-1.5 py-0.5 text-[10px] transition-colors",
+                      peekAngle === a.key
+                        ? "border-[#D9C49A] bg-[#FBF7ED] text-[#8A6A32]"
+                        : "border-[#E7E6DF] bg-white text-muted-foreground hover:border-[#D9C49A]",
+                    )}
+                  >
+                    {a.label}
+                  </button>
+                ))}
+              </div>
               <pre className="mt-2 max-h-44 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-[#E7E6DF] bg-white p-2 text-[10px] leading-[1.6] text-foreground/75">
-{buildModelSetPrompt(scalars, MODEL_SET_ANGLES[0], hasSetRef)}
+{buildModelSetPrompt(
+  scalars,
+  MODEL_SET_ANGLES.find((a) => a.key === peekAngle) || MODEL_SET_ANGLES[0],
+  hasSetRef,
+)}
               </pre>
               <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
-                图序固定：@图1 模特图（底图，锁定构图/姿势）→ @图2 服装 → @图3 套图参考（若上传）。
+                图序固定：@图1 模特图（定人物与影棚）→ @图2 服装 → @图3 套图参考（若上传）。除角度段外，三个角度共用同一段提示词。
               </p>
             </details>
           </div>

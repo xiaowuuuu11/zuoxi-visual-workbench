@@ -19,6 +19,26 @@ const MIN_ZOOM = 0.05
 const MAX_ZOOM = 6
 const GOLD = "#C0A16B"
 
+/* ---------------- 笔刷默认值 ---------------- */
+/** 笔刷上限 / 下限（下限用于自适应时的最小值） */
+const BRUSH_MAX = 160
+const BRUSH_MIN_AUTO = 48
+/** 默认笔刷按图片短边的比例取，避免大图进去笔刷细得像根针 */
+const BRUSH_RATIO = 0.045
+/** 用户手动调过的笔刷大小，记住下次直接沿用 */
+const BRUSH_STORE_KEY = "drawing-brush-size"
+
+/** 读取上次手动设置的笔刷（没有 / 读到脏值都返回 null） */
+function readStoredBrush(): number | null {
+  try {
+    const v = Number(window.localStorage.getItem(BRUSH_STORE_KEY))
+    if (Number.isFinite(v) && v >= 4) return Math.min(BRUSH_MAX, Math.max(4, Math.round(v)))
+  } catch {
+    /* 隐私模式下取不到，忽略 */
+  }
+  return null
+}
+
 /** 统一的滑杆外观：浅灰轨道 + 金色圆点（覆盖全局深色轨道） */
 const RANGE_CLS = cn(
   "mt-1 w-full cursor-pointer appearance-none bg-transparent",
@@ -96,7 +116,9 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
   const [mode, setMode] = useState<Mode>("crop")
   const [brushKind, setBrushKind] = useState<BrushKind>("paint")
   const [paintColor, setPaintColor] = useState("#ffffff")
-  const [brushSize, setBrushSize] = useState(32)
+  const [brushSize, setBrushSize] = useState<number>(() => readStoredBrush() ?? 72)
+  /** 本次是否手动拖过滑杆：调过之后就不再被「按图片尺寸自适应」覆盖 */
+  const brushTouchedRef = useRef(false)
   const [cropBox, setCropBox] = useState<Box | null>(null)
   const [ratioIdx, setRatioIdx] = useState(0)
   const [showFull, setShowFull] = useState(true)
@@ -175,6 +197,11 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
       setCanUndo(false)
       setCanRedo(false)
       setSize({ w, h })
+      // 笔刷粗细按图片短边自适应：2000px 的图上 32px 笔刷只占 1.6%，涂起来太细
+      if (!brushTouchedRef.current && readStoredBrush() == null) {
+        const short = Math.min(w, h)
+        setBrushSize(Math.min(BRUSH_MAX, Math.max(BRUSH_MIN_AUTO, Math.round(short * BRUSH_RATIO))))
+      }
       setCropBox(null)
       setRatioIdx(0)
       setAdjust(DEFAULT_ADJUST)
@@ -877,9 +904,18 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
                   <input
                     type="range"
                     min={4}
-                    max={160}
+                    max={BRUSH_MAX}
                     value={brushSize}
-                    onChange={(e) => setBrushSize(Number(e.target.value))}
+                    onChange={(e) => {
+                      const v = Number(e.target.value)
+                      brushTouchedRef.current = true
+                      setBrushSize(v)
+                      try {
+                        window.localStorage.setItem(BRUSH_STORE_KEY, String(v))
+                      } catch {
+                        /* 存不进去也不影响本次使用 */
+                      }
+                    }}
                     className={RANGE_CLS}
                   />
                 </section>

@@ -421,7 +421,6 @@ const RES_OPTIONS = [
 
 /** 内置 RunningHub 低价渠道（不占用 API 设置里的自定义平台） */
 export const RH_CHANNEL_ID = "__rh_builtin__"
-const FREEFORM_CHANNEL_KEY = "workbench_freeform_api_channel"
 
 /** 自定义渠道模型展示名（尽量可读） */
 function prettyModelLabel(id: string): string {
@@ -464,19 +463,7 @@ function parseUnitPriceText(text: string): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-function readSavedChannelId(): string {
-  try {
-    return localStorage.getItem(FREEFORM_CHANNEL_KEY) || RH_CHANNEL_ID
-  } catch {
-    return RH_CHANNEL_ID
-  }
-}
-
-function writeSavedChannelId(id: string) {
-  try {
-    localStorage.setItem(FREEFORM_CHANNEL_KEY, id)
-  } catch { /* ignore */ }
-}
+/** 渠道已固定为内置 RunningHub，旧的自定义渠道选择逻辑不再使用 */
 
 function providerReady(p: Provider | null | undefined): boolean {
   if (!p) return false
@@ -1094,77 +1081,19 @@ export function FreeformGenTool({ p }: Props) {
     undoPromptRef.current = fn
   }, [])
 
-  // API 渠道：默认内置 RunningHub；用户手动切换后才记住
-  // 不要跟随工作台「当前 API 平台」——那会把默认渠道带成优创等外部平台
-  const [channelId, setChannelIdState] = useState<string>(() => {
-    const saved = readSavedChannelId()
-    // 仅当本地明确存过且仍是可用平台时沿用；否则固定 RunningHub
-    if (saved && saved !== RH_CHANNEL_ID) {
-      try {
-        const list = ((p as any)?.providerList as Provider[] | undefined) || loadProviders()
-        if (list.some((x) => x.id === saved && providerReady(x))) return saved
-      } catch { /* ignore */ }
-    }
-    return RH_CHANNEL_ID
-  })
-  const [providerTick, setProviderTick] = useState(0)
-  useEffect(() => {
-    const refresh = () => setProviderTick((n) => n + 1)
-    const onStorage = (e: StorageEvent) => {
-      if (!e.key || e.key === "workbench_api_providers_v1") refresh()
-    }
-    window.addEventListener("storage", onStorage)
-    const t = window.setInterval(refresh, 2500)
-    return () => {
-      window.removeEventListener("storage", onStorage)
-      window.clearInterval(t)
-    }
-  }, [])
+  // 渠道固定 RunningHub AI：旧版的「API 渠道」切换已废弃，不再跟随外部平台设置
+  const channelId = RH_CHANNEL_ID
+  const isExternalChannel = false
   const channelProviders = useMemo(() => {
-    void providerTick
-    // 优先用工作台实时列表，否则读本地
+    // 仅用于兜底读取平台信息；正常走 RunningHub 内置渠道，不会用到
     const fromP = ((p as any)?.providerList as Provider[] | undefined) || null
     const list = Array.isArray(fromP) && fromP.length ? fromP : loadProviders()
     return list.filter((x) => x && x.id)
-  }, [p, providerTick])
-  const channelOptions = useMemo(() => {
-    const shortName = (raw: string) => {
-      const s = String(raw || "").trim()
-      if (!s) return "未命名"
-      const lower = s.toLowerCase()
-      if (lower.includes("runninghub") || s.includes("瑞幸") || s.includes("跑通")) return "RunningHub"
-      if (s.includes("优创") || lower.includes("youchuang") || lower.includes("you chuang")) return "优创"
-      // 去掉常见后缀，只留品牌短名
-      return s
-        .replace(/(内置|平台|渠道|API|api|设置|配置)/g, "")
-        .replace(/[-_\s]+$/g, "")
-        .trim() || s
-    }
-    const opts: Array<{ id: string; label: string; ready: boolean }> = [
-      { id: RH_CHANNEL_ID, label: "RunningHub AI", ready: true },
-    ]
-    for (const prov of channelProviders) {
-      opts.push({
-        id: prov.id,
-        label: shortName(prov.name || ""),
-        ready: providerReady(prov),
-      })
-    }
-    return opts
-  }, [channelProviders])
+  }, [p])
   const activeChannelProvider = useMemo(
     () => channelProviders.find((x) => x.id === channelId) || null,
     [channelProviders, channelId],
   )
-  const isExternalChannel = channelId !== RH_CHANNEL_ID
-  const setChannelId = useCallback((id: string) => {
-    setChannelIdState(id)
-    writeSavedChannelId(id)
-    // 同步工作台全局 activeProvider（Comfy 等其它页也能感知）
-    try {
-      if (id !== RH_CHANNEL_ID) (p as any)?.setActiveProviderId?.(id)
-    } catch { /* ignore */ }
-  }, [p])
 
   // 内置渠道默认：seedream5.5（CN 站标准模型，1K/1.5K ¥0.13、2K ¥0.23 + 输入图 ¥0.05）
   const [modelFamily, setModelFamily] = useState<ModelFamily>(
@@ -2706,7 +2635,6 @@ export function FreeformGenTool({ p }: Props) {
                 if (idx >= 0 && list[idx].protocol !== extRes.usedProtocol) {
                   list[idx] = { ...list[idx], protocol: extRes.usedProtocol }
                   saveProviders(list)
-                  setProviderTick((n) => n + 1)
                 }
               } catch { /* ignore */ }
             }
@@ -3871,21 +3799,14 @@ export function FreeformGenTool({ p }: Props) {
             {/* 底部一排下拉 + 右下圆形发送 */}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <Select value={channelId} onValueChange={setChannelId}>
-                  <SelectTrigger
-                    title={`当前渠道：${channelOptions.find((c) => c.id === channelId)?.label || ""}`}
-                    className="h-8 w-auto gap-1 rounded-full border border-[#CFDCF5] bg-white px-2.5 text-[11px] [&>span]:font-medium [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:text-[#5B8DEF]"
-                  >
-                    <span className="text-[#3B76E8]">图片生成</span>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {channelOptions.map((c) => (
-                      <SelectItem key={c.id} value={c.id} disabled={c.id !== RH_CHANNEL_ID && !c.ready}>
-                        {c.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                {/* 生成类型：目前只有「图片生成」，渠道固定 RunningHub AI */}
+                <span
+                  title="生成类型：图片生成 · 渠道 RunningHub AI"
+                  className="flex h-8 items-center gap-1 rounded-full border border-[#CFDCF5] bg-white px-2.5 text-[11px] font-medium text-[#3B76E8]"
+                >
+                  <ImagePlus className="h-3.5 w-3.5" />
+                  图片生成
+                </span>
 
                 <div className="w-auto min-w-[118px]">
                   {isExternalChannel ? (

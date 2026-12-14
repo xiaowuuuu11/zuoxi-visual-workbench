@@ -8,7 +8,7 @@ import { ensureImageWithinApiLimits } from "@/lib/imageCompress"
 import { resolveCreativeSlug, SEEDREAM_MODEL_DEFS } from "@/config/creativeModels"
 import { parseOutfitPerImageCount } from "@/config/outfitBatch"
 import { buildFacePrompt, faceImageRoles, type FaceImageRole } from "@/config/facePromptTemplate"
-import { buildModelSetPrompt, calcModelSetPlan, MODEL_SET_ANGLES } from "@/config/modelSet"
+import { buildModelSetPrompt, calcModelSetPlan, MODEL_SET_ANGLES, modelSetViewFor } from "@/config/modelSet"
 import { CREATIVE_AIGC_REGION, creativeAigcKey, creativeResolutionParams, normalizeCreativeResolution } from "@/config/creativeApi"
 
 /**
@@ -105,7 +105,10 @@ export async function buildCreativeAigcPlan(req: CreativeAigcRequest): Promise<C
       for (const angle of MODEL_SET_ANGLES) {
         const n = plan.counts[angle.key]
         for (let i = 0; i < n; i++) {
-          jobs.push({ files, prompt: buildModelSetPrompt(scalars, angle, Boolean(setRef)) })
+          // 同一档张数按视角枚举展开：侧面第 2 张是 90°，背面第 2 张是背身回眸，
+          // 不是把同一个视角重复请求两遍（否则两张大差不差，等于白花钱）。
+          const view = modelSetViewFor(angle.key, i)
+          jobs.push({ files, prompt: buildModelSetPrompt(scalars, view, Boolean(setRef)) })
         }
       }
     }

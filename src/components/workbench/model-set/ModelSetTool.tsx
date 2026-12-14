@@ -20,8 +20,11 @@ import {
   MODEL_SET_BG_MODES,
   MODEL_SET_COUNT_OPTIONS,
   MODEL_SET_MAX_GARMENTS,
+  MODEL_SET_VIEWPOINTS,
   buildModelSetPrompt,
   calcModelSetPlan,
+  modelSetViewsFor,
+  type ModelSetAngleKey,
 } from "@/config/modelSet"
 import { cn } from "@/lib/utils"
 import type { WorkbenchProps } from "@/pages/Workbench/useWorkbench"
@@ -48,7 +51,7 @@ export function ModelSetTool({ p }: Props) {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [locateNonce, setLocateNonce] = useState(0)
   /** 「查看本次提示词」里预览哪个角度（侧面/背面才是真正有争议的那两张） */
-  const [peekAngle, setPeekAngle] = useState<"front" | "side" | "back">("front")
+  const [peekAngle, setPeekAngle] = useState<ModelSetAngleKey>("front")
 
   useEffect(() => {
     if (p.isGenerating) {
@@ -101,6 +104,22 @@ export function ModelSetTool({ p }: Props) {
   const priceAmount = priceLabel ? priceLabel.split("/")[0].trim() : null
 
   const bgMode = MODEL_SET_BG_MODES.find((m) => m.value === String(scalars.msBgMode ?? "keep")) || MODEL_SET_BG_MODES[0]
+
+  /** 预览：该角度按当前张数实际会发出的所有视角（张数为 0 时按 1 张演示） */
+  const peekViews = useMemo(
+    () => modelSetViewsFor(peekAngle, Math.max(1, plan.counts[peekAngle] || 0)),
+    [peekAngle, plan.counts],
+  )
+  const promptPreview = useMemo(
+    () =>
+      peekViews
+        .map((v, i) => {
+          const head = peekViews.length > 1 ? `—— 第 ${i + 1} 张 · ${v.label} ——\n` : ""
+          return `${head}${buildModelSetPrompt(scalars, v, hasSetRef)}`
+        })
+        .join("\n\n"),
+    [peekViews, scalars, hasSetRef],
+  )
 
   const locateTask = (id: string) => {
     setSelectedTaskId(id)
@@ -242,11 +261,11 @@ export function ModelSetTool({ p }: Props) {
                   ) as "msFrontCount" | "msSideCount" | "msBackCount"
                   const value = String(scalars[key] ?? "0")
                   return (
-                    <div
-                      key={angle.key}
-                      className="rounded-lg border border-[#E7E6DF] bg-white px-1.5 py-1.5"
-                      title={angle.prompt}
-                    >
+                  <div
+                    key={angle.key}
+                    className="rounded-lg border border-[#E7E6DF] bg-white px-1.5 py-1.5"
+                    title={MODEL_SET_VIEWPOINTS[angle.key].map((v) => v.label).join(" / ")}
+                  >
                       <div className="mb-1 text-[10.5px] text-muted-foreground">{angle.label}</div>
                       <Select value={value} onValueChange={(v) => setCount(key, v)}>
                         <SelectTrigger className="h-6 w-full rounded-md border-[#E5E4DC] bg-white px-1.5 text-[10px] [&>svg]:h-3 [&>svg]:w-3">
@@ -264,7 +283,9 @@ export function ModelSetTool({ p }: Props) {
               </div>
               {plan.counts.side + plan.counts.back > 0 && (
                 <p className="mt-2 text-[10px] leading-snug text-muted-foreground">
-                  侧/背由模型在同一机位下原地转身，脸与发型按模特图锁定；手上有该角度的模特图或服装背面图时，换上去会明显更准。
+                  {plan.counts.side >= 2 || plan.counts.back >= 2
+                    ? "同档多张按视角递进：侧面 2 张 = 45° + 90°，背面 2 张 = 正背面 + 背身回眸；人物与背景始终以模特图为准。"
+                    : "侧/背由模型在同一机位下原地转身，脸与发型按模特图锁定；有该视角的模特图时换上去会更准。"}
                 </p>
               )}
             </div>
@@ -294,15 +315,13 @@ export function ModelSetTool({ p }: Props) {
                   </button>
                 ))}
               </div>
-              <pre className="mt-2 max-h-44 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-[#E7E6DF] bg-white p-2 text-[10px] leading-[1.6] text-foreground/75">
-{buildModelSetPrompt(
-  scalars,
-  MODEL_SET_ANGLES.find((a) => a.key === peekAngle) || MODEL_SET_ANGLES[0],
-  hasSetRef,
-)}
-              </pre>
+              <div className="mt-2 max-h-44 overflow-auto rounded-lg border border-[#E7E6DF] bg-white p-2">
+                <div className="whitespace-pre-wrap break-words text-[10px] leading-[1.6] text-foreground/75">
+                  {promptPreview}
+                </div>
+              </div>
               <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
-                图序固定：@图1 模特图（定人物与影棚）→ @图2 服装 → @图3 套图参考（若上传）。除角度段外，三个角度共用同一段提示词。
+                图序固定：@图1 模特图（定人物与影棚）→ @图2 服装 → @图3 套图参考（若上传）。三档共用同一段一致性约束，只替换【本次画面】里的视角段。
               </p>
             </details>
           </div>

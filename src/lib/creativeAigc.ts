@@ -193,6 +193,24 @@ export async function buildCreativeAigcPlan(req: CreativeAigcRequest): Promise<C
   return { modelId: id, slug, resolution, aspectRatio, jobs }
 }
 
+/** 槽位文件名 → 用户看得懂的槽位名，报错时要指出是哪一张图坏了 */
+const SLOT_LABELS: Record<string, string> = {
+  model: "模特图",
+  modelImage: "模特图",
+  personImage: "模特图",
+  garment: "服装图",
+  setRef: "套图参考图",
+  poseRef: "姿态参考图",
+  backgroundImage: "背景图",
+  reference: "参考图",
+  original: "原图",
+}
+
+function slotLabelOf(name: string): string {
+  const base = (name || "").replace(/\.[a-zA-Z0-9]+$/, "")
+  return SLOT_LABELS[base] || "参考图"
+}
+
 /** 去重上传所有槽位图片，返回 File → 可访问 URL */
 export async function uploadCreativeAigcFiles(
   jobs: CreativeAigcJob[],
@@ -208,16 +226,26 @@ export async function uploadCreativeAigcFiles(
   const urls = new Map<File, string>()
   for (let i = 0; i < unique.length; i++) {
     if (signal.aborted) throw new DOMException("aborted", "AbortError")
-    const prepared = await ensureImageWithinApiLimits(unique[i], {
-      nameHint: unique[i].name || `creative-${i + 1}.png`,
-    })
+    const file = unique[i]
+    const label = slotLabelOf(file.name)
+    // 这一步是浏览器内解码 + 压缩：失败通常意味着这张图本身浏览器都读不出来
+    // （远程链接过期、webp/avif 异常、下载回来的是 HTML 错误页），必须点名是哪张。
+    let prepared: File
+    try {
+      prepared = await ensureImageWithinApiLimits(file, { nameHint: file.name || `creative-${i + 1}.png` })
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : String(err)
+      throw new Error(`图片读取失败：${label}（${file.name || "未命名"}）${
+        raw && raw !== "图片读取失败" ? `，${raw}` : "，浏览器无法解码这张图，请重新上传 JPG/PNG"
+      }`)
+    }
     const res = await uploadAigcMedia(prepared, "image", {
       region: CREATIVE_AIGC_REGION,
       apiKey: creativeAigcKey(),
     })
     const url = String(res?.downloadUrl || "").trim()
-    if (!url) throw new Error("参考图上传失败，请重试")
-    urls.set(unique[i], url)
+    if (!url) throw new Error(`参考图上传失败：${label} 没有拿到下载地址，请重新上传后再试`)
+    urls.set(file, url)
     onProgress?.(i + 1, unique.length)
   }
   return urls

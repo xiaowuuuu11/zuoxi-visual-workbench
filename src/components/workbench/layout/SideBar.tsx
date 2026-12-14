@@ -4,7 +4,7 @@ import { CREATIVE_BOARDS } from "@/config/creativeBoards"
 import { RETOUCH_BOARDS } from "@/config/retouchBoards"
 import {
   LayoutGrid, Library, ReceiptText,
-  PanelLeftClose, PanelLeftOpen, SlidersHorizontal, UserRound,
+  PanelLeftClose, PanelLeftOpen, UserRound,
 } from "lucide-react"
 
 const COLLAPSE_KEY = "workbench_sidebar_collapsed"
@@ -19,8 +19,9 @@ interface SideBarProps {
 }
 
 /**
- * 侧栏暴露创作板块 + 修图板块 + 必要的基础入口（历史/消耗/设置）。
+ * 侧栏暴露创作板块 + 修图板块 + 必要的基础入口（历史/消耗/账号）。
  * 其余工具能力仍保留在代码与路由里，但不再出现在导航中。
+ * 平台外观设置已隐藏，深浅色改用顶栏开关。
  */
 const NAV_GROUPS = [
   {
@@ -51,9 +52,8 @@ const NAV_GROUPS = [
   {
     title: "设置",
     items: [
-      // API 全部内置，不再暴露密钥配置入口
+      // API 全部内置，外观改用顶栏开关，平台设置入口已隐藏
       { key: "account", label: "账号管理", Icon: UserRound },
-      { key: "platform-settings", label: "平台设置", Icon: SlidersHorizontal },
     ],
   },
 ]

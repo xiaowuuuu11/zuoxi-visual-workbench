@@ -8,7 +8,6 @@ import { FaceUpscaleTool } from "@/components/workbench/face-upscale/FaceUpscale
 import { RETOUCH_BOARDS } from "@/config/retouchBoards"
 import { RetouchComingSoon } from "@/components/workbench/retouch/RetouchComingSoon"
 import { AssetView, HistoryView } from "@/components/workbench/library/AssetLibrary"
-import { PlatformSettings } from "@/components/workbench/settings/PlatformSettings"
 import { UsageRecords } from "@/components/workbench/usage/UsageRecords"
 import { AccountSettings } from "@/components/workbench/account/AccountSettings"
 import { LoginScreen } from "@/components/workbench/account/LoginScreen"
@@ -31,11 +30,12 @@ const USAGE_KEY = "usage"
 const ACCOUNT_KEY = "account"
 const RH_KEY = "runninghub"
 const PLATFORM_SETTINGS_KEY = "platform-settings"
-/** 已隐藏的入口统一改道：素材库 → 历史记录；旧 API/RunningHub → 平台设置 */
+/** 已隐藏的入口统一改道：素材库 → 历史记录；旧 API/RunningHub/平台设置 → 账号管理 */
 const HIDDEN_KEY_REDIRECTS: Record<string, string> = {
-  "api-settings": PLATFORM_SETTINGS_KEY,
-  [RH_KEY]: PLATFORM_SETTINGS_KEY,
+  "api-settings": ACCOUNT_KEY,
+  [RH_KEY]: ACCOUNT_KEY,
   [LIBRARY_KEY]: HISTORY_KEY,
+  [PLATFORM_SETTINGS_KEY]: ACCOUNT_KEY,
 }
 const LEGACY_KEYS = new Set(Object.keys(HIDDEN_KEY_REDIRECTS))
 const resolveKey = (key: string) => HIDDEN_KEY_REDIRECTS[key] ?? key
@@ -51,8 +51,7 @@ export function WorkbenchPage(p: WorkbenchProps) {
         setHistoryFilter(null)
         p.switchTool(resolveKey(detail))
       } else if (detail && typeof detail === "object") {
-        const key = (detail as any).tool
-        const filter = (detail as any).filter
+        const { tool: key, filter } = detail as { tool?: string; filter?: string | null }
         if (key === "history") setHistoryFilter(filter || null)
         else setHistoryFilter(null)
         if (key) p.switchTool(resolveKey(key))
@@ -74,7 +73,6 @@ export function WorkbenchPage(p: WorkbenchProps) {
   const isLibrary = activeKey === LIBRARY_KEY
   const isUsage = activeKey === USAGE_KEY
   const isAccount = activeKey === ACCOUNT_KEY
-  const isPlatformSettings = activeKey === PLATFORM_SETTINGS_KEY
   const isFaceUpscale = activeKey === "face-upscale"
   const retouchComingSoon = RETOUCH_BOARDS.find(
     (b) => b.key === activeKey && b.key !== "face-upscale",
@@ -134,15 +132,6 @@ export function WorkbenchPage(p: WorkbenchProps) {
         />
         <main className="flex-1 min-w-0 px-4 py-5 lg:px-6 lg:py-6" style={{ contain: "layout style" }}>
           <div className="w-full space-y-5">
-            {isPlatformSettings && (
-              <div className="rounded-2xl border border-border/60 bg-card/80 p-5 shadow-[var(--elev-raised)] backdrop-blur-md">
-                <h1 className="mb-4 text-2xl font-bold text-foreground">
-                  <span className="text-primary">平台</span> 设置
-                </h1>
-                <PlatformSettings />
-              </div>
-            )}
-
             {/* 自由创作保留挂载，切换功能页时不丢失提示词、参考图和生成状态 */}
             <div className={activeToolKey === "freeform-gen" ? "block" : "hidden"} aria-hidden={activeToolKey !== "freeform-gen"}>
               <FreeformGenTool p={p} />
@@ -162,7 +151,7 @@ export function WorkbenchPage(p: WorkbenchProps) {
               </div>
             ) : isAccount ? (
               <AccountSettings />
-            ) : isPlatformSettings ? null : retouchComingSoon ? (
+            ) : retouchComingSoon ? (
               <RetouchComingSoon item={retouchComingSoon} />
             ) : activeToolKey === "face-swap" ? (
               <FaceSwapTool p={p} />

@@ -362,12 +362,12 @@ export function PromptTemplateEditor({
       {picker && (
         <div
           style={{ left: picker.left, top: picker.top }}
-          className="absolute z-30 w-[184px] rounded-lg border border-[#E5E4DC] bg-white p-1 shadow-[0_8px_24px_rgba(16,20,28,0.14)]"
+          className="absolute z-30 w-[184px] rounded-[10px] border border-[#E5E4DC] bg-[var(--select-bg)] p-1 shadow-[var(--elev-raised)]"
           onMouseDown={(e) => e.preventDefault()}
         >
-          <div className="px-1.5 pb-1 pt-0.5 text-[10px] text-muted-foreground">插入图片引用</div>
+          <div className="px-2 pb-1 pt-1 text-[11px] text-muted-foreground">插入图片引用</div>
           {pickerRefs.length === 0 ? (
-            <div className="px-1.5 py-1 text-[11px] text-muted-foreground">先上传图片再引用</div>
+            <div className="px-2 py-1.5 text-[12px] text-muted-foreground">先上传图片再引用</div>
           ) : (
             <div className="max-h-[132px] overflow-y-auto">
               {pickerRefs.map((n) => (
@@ -375,7 +375,7 @@ export function PromptTemplateEditor({
                   key={n}
                   type="button"
                   onMouseDown={(e) => { e.preventDefault(); insertRef(n) }}
-                  className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-[11px] text-foreground/80 hover:bg-[#F5F1E8]"
+                  className="flex w-full items-center gap-2 rounded-[7px] px-2 py-[6px] text-left text-[13px] leading-[1.5] text-[var(--select-fg)] transition-colors hover:bg-[var(--select-hover)]"
                 >
                   {refImages?.[n] ? (
                     <img src={refImages[n]} alt="" className="h-4 w-4 shrink-0 rounded-full object-cover" />

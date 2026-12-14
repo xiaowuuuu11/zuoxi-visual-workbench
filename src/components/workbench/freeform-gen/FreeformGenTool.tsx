@@ -199,16 +199,18 @@ function SearchableSelect({
                       onChange(opt.value)
                       setOpen(false)
                     }}
-                    className="cursor-pointer items-center py-1.5"
+                    className="cursor-pointer items-center"
                     title={opt.fullId || opt.value}
                   >
-                    <Check
+                    <span
                       className={cn(
-                        "mr-2 h-4 w-4 shrink-0",
-                        active ? "opacity-100 text-primary" : "opacity-0",
+                        "mr-2 flex h-3 w-3 shrink-0 items-center justify-center",
+                        !active && "opacity-0",
                       )}
-                    />
-                    <span className="min-w-0 flex-1"><span className="block break-words leading-5">{opt.label}</span>{opt.secondary && <span className="block break-all text-xs font-normal text-muted-foreground">{opt.secondary}</span>}</span>
+                    >
+                      <span className="block h-[7px] w-[7px] rounded-full bg-[var(--select-mark)]" />
+                    </span>
+                    <span className="min-w-0 flex-1"><span className="block break-words leading-[1.5]">{opt.label}</span>{opt.secondary && <span className="block break-all text-[11px] font-normal text-muted-foreground">{opt.secondary}</span>}</span>
                   </CommandItem>
                 )
               })}

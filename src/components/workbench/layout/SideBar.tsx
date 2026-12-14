@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react"
 import { cn } from "@/lib/utils"
 import { CREATIVE_BOARDS } from "@/config/creativeBoards"
+import { RETOUCH_BOARDS } from "@/config/retouchBoards"
 import {
   LayoutGrid, Library, ReceiptText,
   PanelLeftClose, PanelLeftOpen, SlidersHorizontal, UserRound,
@@ -18,7 +19,7 @@ interface SideBarProps {
 }
 
 /**
- * 侧栏只暴露三大创作板块 + 必要的基础入口（历史/消耗/设置）。
+ * 侧栏暴露创作板块 + 修图板块 + 必要的基础入口（历史/消耗/设置）。
  * 其余工具能力仍保留在代码与路由里，但不再出现在导航中。
  */
 const NAV_GROUPS = [
@@ -29,6 +30,15 @@ const NAV_GROUPS = [
       label: b.name,
       Icon: b.icon,
       toolKey: b.toolKey,
+    })),
+  },
+  {
+    title: "修图板块",
+    items: RETOUCH_BOARDS.map((b) => ({
+      key: b.key,
+      label: b.name,
+      Icon: b.icon,
+      toolKey: b.key,
     })),
   },
   {

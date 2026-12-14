@@ -4,6 +4,9 @@ import { SideBar } from "@/components/workbench/layout/SideBar"
 import { FaceSwapTool } from "@/components/workbench/face-swap/FaceSwapTool"
 import { OutfitChangeTool } from "@/components/workbench/outfit-change/OutfitChangeTool"
 import { FreeformGenTool } from "@/components/workbench/freeform-gen/FreeformGenTool"
+import { FaceUpscaleTool } from "@/components/workbench/face-upscale/FaceUpscaleTool"
+import { RETOUCH_BOARDS } from "@/config/retouchBoards"
+import { RetouchComingSoon } from "@/components/workbench/retouch/RetouchComingSoon"
 import { AssetView, HistoryView } from "@/components/workbench/library/AssetLibrary"
 import { PlatformSettings } from "@/components/workbench/settings/PlatformSettings"
 import { UsageRecords } from "@/components/workbench/usage/UsageRecords"
@@ -72,6 +75,10 @@ export function WorkbenchPage(p: WorkbenchProps) {
   const isUsage = activeKey === USAGE_KEY
   const isAccount = activeKey === ACCOUNT_KEY
   const isPlatformSettings = activeKey === PLATFORM_SETTINGS_KEY
+  const isFaceUpscale = activeKey === "face-upscale"
+  const retouchComingSoon = RETOUCH_BOARDS.find(
+    (b) => b.key === activeKey && b.key !== "face-upscale",
+  )
 
   // 未登录先走手机号登录页（登录态存本机，刷新后保持）
   if (!loggedIn) {
@@ -155,10 +162,14 @@ export function WorkbenchPage(p: WorkbenchProps) {
               </div>
             ) : isAccount ? (
               <AccountSettings />
-            ) : isPlatformSettings ? null : activeToolKey === "face-swap" ? (
+            ) : isPlatformSettings ? null : retouchComingSoon ? (
+              <RetouchComingSoon item={retouchComingSoon} />
+            ) : activeToolKey === "face-swap" ? (
               <FaceSwapTool p={p} />
             ) : activeToolKey === "outfit-change" ? (
               <OutfitChangeTool p={p} />
+            ) : isFaceUpscale ? (
+              <FaceUpscaleTool p={p} active />
             ) : activeToolKey === "freeform-gen" ? null : (
               <OutfitChangeTool p={p} />
             )}

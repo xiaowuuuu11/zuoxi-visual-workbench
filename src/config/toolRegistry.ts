@@ -499,6 +499,7 @@ export const TOOL_REGISTRY: AigcToolConfig[] = [
       },
       { key: "modelImage", label: "选择模特", type: "image", required: true, description: "模特形象图，决定人物长相与身形" },
       { key: "setRefImage", label: "上传套图参考图", type: "image", required: false, description: "可选：参考这套图的构图、配色与画面风格" },
+      { key: "poseRefImage", label: "姿态参考图", type: "image", required: false, description: "可选：只借它的站姿与手部摆放，人物长相与服装仍以模特图、服装图为准" },
       { key: "prompt", label: "补充要求", type: "text", required: false, placeholder: "例如模特姿势幅度大一些" },
     ],
     scalarControls: [

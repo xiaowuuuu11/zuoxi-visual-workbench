@@ -23,6 +23,8 @@ import {
   MODEL_SET_VIEWPOINTS,
   buildModelSetPrompt,
   calcModelSetPlan,
+  modelSetInputImageCount,
+  modelSetPoseRefIndex,
   modelSetViewsFor,
   type ModelSetAngleKey,
 } from "@/config/modelSet"
@@ -46,7 +48,7 @@ export function ModelSetTool({ p }: Props) {
   const { slots, multiSlots, scalars, setScalar, handleSlotChange, addMultiSlotFiles, setMultiSlotItems } = p
   const [picker, setPicker] = useState<{
     open: boolean
-    target: "model" | "setRef" | "garment" | null
+    target: "model" | "setRef" | "poseRef" | "garment" | null
   }>({ open: false, target: null })
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [locateNonce, setLocateNonce] = useState(0)
@@ -74,8 +76,12 @@ export function ModelSetTool({ p }: Props) {
   const garmentItems: SlotItem[] = multiSlots.garmentImages || []
   const modelSlot = slots.modelImage
   const setRefSlot = slots.setRefImage
+  const poseRefSlot = slots.poseRefImage
   const hasModel = Boolean(modelSlot?.previewUrl || modelSlot?.file)
   const hasSetRef = Boolean(setRefSlot?.previewUrl || setRefSlot?.file)
+  const hasPoseRef = Boolean(poseRefSlot?.previewUrl || poseRefSlot?.file)
+  /** 姿态参考排最后：套图参考在时是 @图4，不在时是 @图3 */
+  const poseRefIndex = hasPoseRef ? modelSetPoseRefIndex(hasSetRef) : undefined
   const isLocalRuntime = (p.effectiveRuntimeMode || p.runtimeMode) === "local"
 
   const plan = useMemo(() => calcModelSetPlan(garmentItems.length, scalars), [garmentItems.length, scalars])
@@ -93,7 +99,7 @@ export function ModelSetTool({ p }: Props) {
       ? {
           toolKey: "model-set",
           imageCount: plan.totalImages,
-          inputImageCount: hasSetRef ? 3 : 2,
+          inputImageCount: modelSetInputImageCount(hasSetRef, hasPoseRef),
           model: modelSlug,
           resolution,
           aspectRatio: String(scalars.msRatio ?? "3:4"),
@@ -115,10 +121,10 @@ export function ModelSetTool({ p }: Props) {
       peekViews
         .map((v, i) => {
           const head = peekViews.length > 1 ? `—— 第 ${i + 1} 张 · ${v.label} ——\n` : ""
-          return `${head}${buildModelSetPrompt(scalars, v, hasSetRef)}`
+          return `${head}${buildModelSetPrompt(scalars, v, { hasSetRef, poseRefIndex })}`
         })
         .join("\n\n"),
-    [peekViews, scalars, hasSetRef],
+    [peekViews, scalars, hasSetRef, poseRefIndex],
   )
 
   const locateTask = (id: string) => {
@@ -187,27 +193,49 @@ export function ModelSetTool({ p }: Props) {
                   />
                 </div>
                 <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
-                  构图、姿势、背景以这张图为准
+                  人物长相、机位与背景以此图为准；想换姿势就再传一张姿态参考图
                 </p>
               </div>
             </div>
 
-            {/* 套图参考图（选填） */}
+            {/* 参考图（选填）：套图参考定调性，姿态参考定体态 */}
             <div className="rounded-xl border border-[#EEEDE6] bg-[#F7F6F1] p-2.5">
-              <div className="mb-2 text-[13px] font-semibold text-foreground">
-                上传套图参考图
-                <span className="ml-1 text-[11px] font-normal text-muted-foreground">（选填）</span>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="text-[13px] font-semibold text-foreground">
+                  上传参考图
+                  <span className="ml-1 text-[11px] font-normal text-muted-foreground">（选填）</span>
+                </div>
+                <span className="text-[10px] leading-snug text-muted-foreground">都不传也能出，只是更依赖底图</span>
               </div>
-              <div className="w-[104px]">
-                <DropUploadBox
-                  label="套图参考图"
-                  compact
-                  badge={hasSetRef ? 3 : undefined}
-                  value={setRefSlot?.previewUrl ?? null}
-                  onChange={(f) => handleSlotChange("setRefImage", f)}
-                  onPickLibrary={() => setPicker({ open: true, target: "setRef" })}
-                />
+              <div className="grid grid-cols-2 gap-2">
+                <div className="max-w-[128px]">
+                  <div className="mb-1 text-[10.5px] font-medium text-foreground/75">套图参考</div>
+                  <DropUploadBox
+                    label="套图参考图"
+                    compact
+                    badge={hasSetRef ? 3 : undefined}
+                    value={setRefSlot?.previewUrl ?? null}
+                    onChange={(f) => handleSlotChange("setRefImage", f)}
+                    onPickLibrary={() => setPicker({ open: true, target: "setRef" })}
+                  />
+                  <p className="mt-1 text-[10px] leading-snug text-muted-foreground">定色调与用光</p>
+                </div>
+                <div className="max-w-[128px]">
+                  <div className="mb-1 text-[10.5px] font-medium text-foreground/75">姿态参考</div>
+                  <DropUploadBox
+                    label="姿态参考图"
+                    compact
+                    badge={hasPoseRef ? poseRefIndex : undefined}
+                    value={poseRefSlot?.previewUrl ?? null}
+                    onChange={(f) => handleSlotChange("poseRefImage", f)}
+                    onPickLibrary={() => setPicker({ open: true, target: "poseRef" })}
+                  />
+                  <p className="mt-1 text-[10px] leading-snug text-muted-foreground">只借站姿与手势</p>
+                </div>
               </div>
+              <p className="mt-2 text-[10px] leading-snug text-muted-foreground">
+                姿态图管站姿与手势，模特图管长相与机位，冲突时朝向按视角走。
+              </p>
             </div>
 
             {/* 选择方式：背景处理（三档横排，对齐格调） */}
@@ -285,7 +313,7 @@ export function ModelSetTool({ p }: Props) {
                 <p className="mt-2 text-[10px] leading-snug text-muted-foreground">
                   {plan.counts.side >= 2 || plan.counts.back >= 2
                     ? "同档多张按视角递进：侧面 2 张 = 45° + 90°，背面 2 张 = 正背面 + 背身回眸；人物与背景始终以模特图为准。"
-                    : "侧/背由模型在同一机位下原地转身，脸与发型按模特图锁定；有该视角的模特图时换上去会更准。"}
+                    : "侧/背由模型在同一机位下原地转身，脸与发型按模特图锁定；想固定站姿与手部摆放，就再传一张姿态参考图。"}
                 </p>
               )}
             </div>
@@ -321,7 +349,7 @@ export function ModelSetTool({ p }: Props) {
                 </div>
               </div>
               <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
-                图序固定：@图1 模特图（定人物与影棚）→ @图2 服装 → @图3 套图参考（若上传）。三档共用同一段一致性约束，只替换【本次画面】里的视角段。
+                图序固定：@图1 模特图（定人物、机位与背景）→ @图2 服装 → @图3 套图参考 → 姿态参考排最后（@图3 或 @图4）。三档共用同一段一致性约束，只替换【本次画面】里的视角段。
               </p>
             </details>
           </div>
@@ -468,6 +496,7 @@ export function ModelSetTool({ p }: Props) {
             if (picker.target === "garment") void addMultiSlotFiles("garmentImages", [file])
             else if (picker.target === "model") handleSlotChange("modelImage", file)
             else if (picker.target === "setRef") handleSlotChange("setRefImage", file)
+            else if (picker.target === "poseRef") handleSlotChange("poseRefImage", file)
             setPicker({ open: false, target: null })
           }}
         />

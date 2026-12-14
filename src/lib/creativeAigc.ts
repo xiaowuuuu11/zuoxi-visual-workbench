@@ -8,7 +8,7 @@ import { ensureImageWithinApiLimits } from "@/lib/imageCompress"
 import { resolveCreativeSlug, SEEDREAM_MODEL_DEFS } from "@/config/creativeModels"
 import { parseOutfitPerImageCount } from "@/config/outfitBatch"
 import { buildFacePrompt, faceImageRoles, type FaceImageRole } from "@/config/facePromptTemplate"
-import { buildModelSetPrompt, calcModelSetPlan, MODEL_SET_ANGLES, modelSetViewFor } from "@/config/modelSet"
+import { buildModelSetPrompt, calcModelSetPlan, MODEL_SET_ANGLES, modelSetPoseRefIndex, modelSetViewFor } from "@/config/modelSet"
 import { CREATIVE_AIGC_REGION, creativeAigcKey, creativeResolutionParams, normalizeCreativeResolution } from "@/config/creativeApi"
 
 /**
@@ -88,27 +88,36 @@ export async function buildCreativeAigcPlan(req: CreativeAigcRequest): Promise<C
   const jobs: CreativeAigcJob[] = []
   if (toolKey === "model-set") {
     // 每张服装图 = 一套套图；每套按「正面 / 侧面 / 背面」分别出图，张数为 0 的角度跳过。
-    // 图片顺序即 @图N：**模特图(图1) → 服装(图2) → 套图参考(图3)**。
+    // 图片顺序即 @图N：**模特图(图1) → 服装(图2) → 套图参考(选填) → 姿态参考(选填，排最后)**。
     // 模特图必须排第一：这类图生图模型默认以首图为底图编辑，模特图在前才能
     // 锁住姿势 / 机位 / 构图 / 背景，只换衣服；服装排第一会被当成「素材」重新生成一个人。
+    // 姿态参考固定排在最后，这样加了它也不会打乱前面 @图3 的既有语义。
     const garmentsItems = (multiSlots.garmentImages || []).filter((i) => i?.file || i?.previewUrl)
     if (!garmentsItems.length) throw new Error("请先上传服装图")
     const model = await fileOf(slots.modelImage, "model.png")
     if (!model) throw new Error("请先上传模特图")
     const setRef = await fileOf(slots.setRefImage, "setRef.png")
+    const poseRef = await fileOf(slots.poseRefImage, "poseRef.png")
+    const poseRefIndex = poseRef ? modelSetPoseRefIndex(Boolean(setRef)) : undefined
     const plan = calcModelSetPlan(garmentsItems.length, scalars)
     if (!plan.perGarment) throw new Error("请至少给一个角度设置张数")
     for (const item of garmentsItems) {
       const garment = await fileOf(item, "garment.png")
       if (!garment) continue
-      const files = [model, garment, ...(setRef ? [setRef] : [])]
+      const files = [model, garment, ...(setRef ? [setRef] : []), ...(poseRef ? [poseRef] : [])]
       for (const angle of MODEL_SET_ANGLES) {
         const n = plan.counts[angle.key]
         for (let i = 0; i < n; i++) {
           // 同一档张数按视角枚举展开：侧面第 2 张是 90°，背面第 2 张是背身回眸，
           // 不是把同一个视角重复请求两遍（否则两张大差不差，等于白花钱）。
           const view = modelSetViewFor(angle.key, i)
-          jobs.push({ files, prompt: buildModelSetPrompt(scalars, view, Boolean(setRef)) })
+          jobs.push({
+            files,
+            prompt: buildModelSetPrompt(scalars, view, {
+              hasSetRef: Boolean(setRef),
+              poseRefIndex,
+            }),
+          })
         }
       }
     }

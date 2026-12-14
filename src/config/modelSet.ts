@@ -7,7 +7,9 @@
  * - 总张数 = 服装张数 × (正面 + 侧面 + 背面)。
  *
  * 提示词在这里统一生成：进入 imageUrls 的顺序固定为
- * 模特图(@图1) → 服装(@图2) → 套图参考(@图3)，模特图是底图。
+ * 模特图(@图1) → 服装(@图2) → 套图参考(@图3，选填) → 姿态参考(@图3 或 @图4，选填)，
+ * 模特图是底图。姿态参考是格调 slot 里 expression 素材的等价物：用一张图固定体态，
+ * 但没有上传时就是格调的「单槽位降级模式」，纯靠底图 + 视角枚举。
  *
  * ── 视角不是「同一个角度重复 N 张」──
  * 格调套图只让用户选三档张数，服务端把计数展开成 5 个固定视角枚举：
@@ -62,7 +64,7 @@ export const MODEL_SET_VIEWPOINTS: Record<ModelSetAngleKey, ModelSetView[]> = {
       angle: "front",
       label: "正面 0°",
       prompt:
-        "【视角｜正面 0°】身体正对镜头，双肩平齐，脸朝向正前方、视线平视镜头；姿势直接沿用@图1。门襟、领口、胸前图案与口袋完整清晰可见。",
+        "【视角｜正面 0°】身体正对镜头，双肩平齐，脸朝向正前方、视线平视镜头。门襟、领口、胸前图案与口袋完整清晰可见。",
     },
     {
       key: "frontal-slight",
@@ -193,19 +195,41 @@ export const MODEL_SET_BG_MODES: ModelSetBgMode[] = [
   },
 ]
 
+export interface ModelSetPromptContext {
+  /** 是否上传了套图参考（固定在服装之后的 @图3） */
+  hasSetRef?: boolean
+  /** 姿态参考图的 @图N 序号；未上传时传 undefined */
+  poseRefIndex?: number
+}
+
+/** 姿态参考图排在最后：套图参考占用了 @图3 时顺延到 @图4 */
+export function modelSetPoseRefIndex(hasSetRef: boolean): number {
+  return hasSetRef ? 4 : 3
+}
+
+/** 一次调用实际传入的参考图张数（模特 + 服装 + 可选参考），上游按输入图张数计价 */
+export function modelSetInputImageCount(hasSetRef: boolean, hasPoseRef: boolean): number {
+  return 2 + (hasSetRef ? 1 : 0) + (hasPoseRef ? 1 : 0)
+}
+
 /** 生成某个视角的完整提示词（不含用户补充要求）
  *
- * 骨架对齐格调服务端模板的分段：一致性约束（服装 / 模特 / 背景）→ 本次画面
+ * 骨架对齐格调服务端模板的分段：一致性约束（服装 / 模特 / 背景 / 体态）→ 本次画面
  * → 光线与画质 → 禁止项。四张共用前置段，只换视角段，这是一套图能保持一致的原因。
+ *
+ * 姿态参考（可选）等价于格调 slot 里的 expression 素材：只用一张图固定体态，
+ * 人物身份仍以模特图为准。它的朝向与本次视角冲突时以视角段为准，只借用站姿气质，
+ * 否则一旦传了正面姿态图，侧面和背面又会被拉回正面。
  */
 export function buildModelSetPrompt(
   scalars: Record<string, string | boolean | number | undefined | null>,
   view: ModelSetView,
-  hasSetRef = false,
+  ctx: ModelSetPromptContext = {},
 ): string {
   const bg =
     MODEL_SET_BG_MODES.find((m) => m.value === String(scalars.msBgMode || "keep")) || MODEL_SET_BG_MODES[0]
   const extra = String(scalars.prompt || "").trim()
+  const poseRefIndex = ctx.poseRefIndex
 
   const lines = [
     "【任务】一组电商模特套图中的这一张：同一个人、同一套服装、同一个影棚，模特原地转身后按指定视角重新拍摄。把人物身上的衣服换成@图2 的整套服装，人物身份与拍摄条件保持不变。",
@@ -214,13 +238,25 @@ export function buildModelSetPrompt(
     "服装：与@图2 为同一件，严格保留品类、廓形、颜色、面料织法与光泽、领型、袖长与裤长、口袋与拉链位置、印花图案的大小与位置，不得改款、改色、增减配饰或改变衣长。",
     "模特：与@图1 为同一人，严格保留五官比例、发型与发长、肤色、年龄、身高与体态比例；侧面与背面同样要能认出是@图1 的那个人（背面重点保持后脑发型、发色与头型），不得美化、不得换脸。",
     bg.prompt,
+  ]
+  if (poseRefIndex) {
+    lines.push(
+      `体态：站姿、重心落在哪条腿、双腿站法、手臂与手的摆放，参考@图${poseRefIndex}；但人的长相、发型、肤色与所穿服装仍只认@图1、@图2。`,
+    )
+  }
+  lines.push(
     "",
     "【本次画面】",
     "机位与构图：镜头高度、焦段、景别（全身入画、头顶到脚底留少量余量）、画幅比例、人物在画面中的位置与四周留白与@图1 一致，不要裁切、不要拉近、不要换视角。",
     "允许变化的只有：人物身体的朝向（按下方视角原地转身）以及由此自然带出的肢体侧影。不要重新设计动作，不要新增姿势、道具或场景元素。",
     view.prompt,
-  ]
-  if (hasSetRef) {
+  )
+  if (poseRefIndex) {
+    lines.push(
+      `【@图${poseRefIndex}｜姿态参考】只借用它的体态语言（重心、站法、手臂与手的摆放、肩背张力），不要参考其中的人物长相、发型、服装与背景。若它的朝向与上面【视角】段不一致，以【视角】段为准：保留它的站姿气质，按视角要求把身体转到位。视角段里凡出现「姿势/站姿保持不变」的地方，都理解为「保持@图${poseRefIndex} 给出的这同一套站姿，只改变身体朝向」。`,
+    )
+  }
+  if (ctx.hasSetRef) {
     lines.push("【@图3｜套图参考】只参考它的色调、用光与影棚质感，不要参考其中的人物、姿势与构图。")
   }
   lines.push(

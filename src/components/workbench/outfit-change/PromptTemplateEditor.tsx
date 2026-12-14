@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { AtSign, RotateCcw, X } from "lucide-react"
+import { RotateCcw, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 /**
@@ -101,6 +101,11 @@ export function PromptTemplateEditor({
   const [empty, setEmpty] = useState(!value)
   /** 上一次重绘时用的缩略图签名，避免无关 re-render 反复重建 DOM */
   const renderedSigRef = useRef<string>("")
+  /**
+   * 点「清除 / 重新生成」时置 true：这两个动作发生在编辑器仍有焦点的情况下
+   * （按钮 mousedown 阻止了失焦），必须强制把新文本刷回 DOM，否则看起来像没反应。
+   */
+  const forceSyncRef = useRef(false)
 
   /** 生成一个 @图N chip 的 DOM 节点（contenteditable=false，整体当原子用） */
   const makeChip = useCallback(
@@ -182,11 +187,22 @@ export function PromptTemplateEditor({
     if (!el) return
     const isFocused = document.activeElement === el
     if (value !== lastTextRef.current) {
-      // 正在输入时不重绘，否则光标会跳
-      if (isFocused) return
+      // 正在输入时不重绘，否则光标会跳；但「清除 / 重新生成」要强制刷
+      if (isFocused && !forceSyncRef.current) return
+      const forced = forceSyncRef.current
+      forceSyncRef.current = false
       renderValue(value)
       setEmpty(!value)
       renderedSigRef.current = chipSig
+      // 强制刷之后把光标放到末尾，方便接着输入
+      if (forced && isFocused) {
+        const r = document.createRange()
+        r.selectNodeContents(el)
+        r.collapse(false)
+        const sel = window.getSelection()
+        sel?.removeAllRanges()
+        sel?.addRange(r)
+      }
       return
     }
     // 文本没变：只有缩略图/编号变了才静默重绘，让新上传的图进 chip
@@ -194,6 +210,7 @@ export function PromptTemplateEditor({
       renderValue(value)
       renderedSigRef.current = chipSig
     }
+    forceSyncRef.current = false
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, chipSig, renderValue])
 
@@ -258,6 +275,7 @@ export function PromptTemplateEditor({
   }
 
   const handleInput = () => {
+    forceSyncRef.current = false
     commit()
     const el = editorRef.current
     const sel = window.getSelection()
@@ -276,6 +294,13 @@ export function PromptTemplateEditor({
       }
     }
     setPicker(null)
+  }
+
+  /** 执行「清除 / 重新生成」：标记强制刷新，新值回到组件时立刻重绘 */
+  const runExternal = (fn: () => void) => {
+    forceSyncRef.current = true
+    setPicker(null)
+    fn()
   }
 
   const pickerRefs = availableRefs && availableRefs.length ? availableRefs : []
@@ -312,37 +337,23 @@ export function PromptTemplateEditor({
         className="h-[84px] w-full cursor-text overflow-y-auto whitespace-pre-wrap break-words p-2.5 pb-6 text-[11px] leading-relaxed text-foreground outline-none"
       />
 
-      {/* @图片 / 清除 / 重新生成：浮在提示词右下角，半透明底不遮挡文字 */}
+      {/* 清除 / 重新生成：浮在提示词右下角，半透明底不遮挡文字 */}
       <div className="pointer-events-none absolute bottom-1 right-2 flex items-center gap-1">
         <button
           type="button"
-          title="插入图片引用（也可直接输入 @）"
+          title="清空提示词"
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            if (picker) {
-              setPicker(null)
-              return
-            }
-            editorRef.current?.focus()
-            openPickerAtCaret(false)
-          }}
-          className="pointer-events-auto inline-flex items-center gap-0.5 rounded bg-white/85 px-1.5 py-0.5 text-[10px] text-muted-foreground shadow-sm backdrop-blur-sm hover:bg-white hover:text-[#3D6FA8]"
-        >
-          <AtSign className="h-3 w-3" /> 图片
-        </button>
-        <button
-          type="button"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => { (onClear ?? (() => onChange("")))(); setPicker(null) }}
-          className="pointer-events-auto inline-flex items-center gap-0.5 rounded bg-white/85 px-1.5 py-0.5 text-[10px] text-muted-foreground shadow-sm backdrop-blur-sm hover:bg-white hover:text-foreground"
+          onClick={() => runExternal(() => (onClear ?? (() => onChange("")))())}
+          className="pointer-events-auto inline-flex h-[22px] items-center gap-1 rounded-md border border-[#E5E4DC] bg-white/90 px-2 text-[10.5px] leading-none text-[#5B6270] shadow-sm backdrop-blur-sm transition-colors hover:border-[#DCC9A4] hover:bg-white hover:text-foreground"
         >
           <X className="h-3 w-3" /> 清除
         </button>
         <button
           type="button"
+          title="按当前已上传的图片重新生成提示词"
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => { (onRegenerate ?? (() => onChange(regenerateDefault)))(); setPicker(null) }}
-          className="pointer-events-auto inline-flex items-center gap-0.5 rounded bg-white/85 px-1.5 py-0.5 text-[10px] text-muted-foreground shadow-sm backdrop-blur-sm hover:bg-white hover:text-foreground"
+          onClick={() => runExternal(() => (onRegenerate ?? (() => onChange(regenerateDefault)))())}
+          className="pointer-events-auto inline-flex h-[22px] items-center gap-1 rounded-md border border-[#E5E4DC] bg-white/90 px-2 text-[10.5px] leading-none text-[#5B6270] shadow-sm backdrop-blur-sm transition-colors hover:border-[#DCC9A4] hover:bg-white hover:text-foreground"
         >
           <RotateCcw className="h-3 w-3" /> 重新生成
         </button>

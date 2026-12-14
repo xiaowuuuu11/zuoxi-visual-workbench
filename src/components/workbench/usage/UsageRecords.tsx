@@ -107,6 +107,7 @@ export function UsageRecords() {
   const [range, setRange] = useState<RangeKey>("all")
   const [status, setStatus] = useState<StatusKey>("all")
   const [detailDate, setDetailDate] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState<"summary" | "trend" | "detail">("summary")
   const [page, setPage] = useState(1)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const detailRef = useRef<HTMLDivElement | null>(null)
@@ -245,6 +246,7 @@ export function UsageRecords() {
   const jumpToDate = (date: string) => {
     setDetailDate(date)
     setPage(1)
+    setActiveTab("detail")
     window.setTimeout(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0)
   }
 
@@ -375,7 +377,31 @@ export function UsageRecords() {
         </span>
       </div>
 
+      {/* 分页签：三块内容分开放，不再堆在一页里 */}
+      <div className="flex items-center gap-1 rounded-xl border border-border/60 bg-muted/40 p-1">
+        {([
+          ["summary", "总体消耗"],
+          ["trend", "消耗趋势"],
+          ["detail", "消耗明细"],
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setActiveTab(key)}
+            className={cn(
+              "flex-1 rounded-lg px-3 py-1.5 text-[12px] font-medium transition-colors",
+              activeTab === key
+                ? "bg-card text-[#8A662E] shadow-sm ring-1 ring-[#E7DCC4]"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       {/* 总体消耗：按日期分 */}
+      {activeTab === "summary" && (
       <Card className="overflow-hidden rounded-2xl border-border/60 shadow-sm">
         <div className="flex items-center justify-between border-b border-[#E7DCC4] bg-[#FBF8F1] px-3 py-2">
           <div>
@@ -449,8 +475,10 @@ export function UsageRecords() {
           </table>
         </div>
       </Card>
+      )}
 
       {/* 消耗趋势图 */}
+      {activeTab === "trend" && (
       <Card className="rounded-2xl border-border/60 p-4 shadow-sm">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -528,8 +556,10 @@ export function UsageRecords() {
           </div>
         )}
       </Card>
+      )}
 
       {/* 具体消耗明细 */}
+      {activeTab === "detail" && (
       <div ref={detailRef} className="scroll-mt-6">
         <Card className="overflow-hidden rounded-2xl border-border/60 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7DCC4] bg-[#FBF8F1] px-3 py-2">
@@ -676,9 +706,10 @@ export function UsageRecords() {
           </div>
         </Card>
       </div>
+      )}
 
       <p className="text-[11px] text-muted-foreground">
-        说明：消耗按「生成时的实时单价 × 成片张数」估算；未取到报价显示 —，本机生成记为 ¥0.00。
+        说明：优先取云端任务返回的真实扣费；取不到时按「实时单价（外部渠道为模型参考价）× 成片张数」估算，本机任务记 ¥0.00。
       </p>
     </div>
   )

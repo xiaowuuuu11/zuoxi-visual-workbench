@@ -456,6 +456,14 @@ function estimateExternalUnitPrice(modelId: string): string {
   return "按渠道实际扣费"
 }
 
+/** 从「约 ¥0.15/张 · 按渠道账单」里取数值，供消耗记录按张数估算 */
+function parseUnitPriceText(text: string): number | null {
+  const matched = text.replace(/,/g, "").match(/\d+(?:\.\d+)?/)
+  if (!matched) return null
+  const n = Number(matched[0])
+  return Number.isFinite(n) ? n : null
+}
+
 function readSavedChannelId(): string {
   try {
     return localStorage.getItem(FREEFORM_CHANNEL_KEY) || RH_CHANNEL_ID
@@ -1287,9 +1295,10 @@ export function FreeformGenTool({ p }: Props) {
     return rhModel?.id || ""
   }, [isExternalChannel, externalModelId, rhModel])
 
-  // 记住当前实时单价（元/张）：任务结束后按成片张数折算本次消耗
+  // 记住当前实时单价（元/张）：内置渠道用真实询价，外部渠道用模型参考价，
+  // 两者都要记，否则消耗记录永远算不出金额。
   useEffect(() => {
-    if (isExternalChannel || unitPriceValue == null) return
+    if (unitPriceValue == null) return
     rememberToolQuote("freeform-gen", { unitPrice: unitPriceValue, model: modelSlug || undefined })
   }, [isExternalChannel, unitPriceValue, modelSlug])
 
@@ -2202,8 +2211,9 @@ export function FreeformGenTool({ p }: Props) {
         setUnitPriceValue(null)
         return
       }
-      setUnitPriceText(estimateExternalUnitPrice(externalModelId))
-      setUnitPriceValue(null)
+      const priceText = estimateExternalUnitPrice(externalModelId)
+      setUnitPriceText(priceText)
+      setUnitPriceValue(parseUnitPriceText(priceText))
       return
     }
     priceAbortRef.current?.abort()

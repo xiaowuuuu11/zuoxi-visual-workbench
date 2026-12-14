@@ -94,12 +94,27 @@ export function rememberToolQuote(
   }
 }
 
+/** 历史任务没存报价时的兜底参考价（元/张），避免云端任务一直显示 ¥0.00 */
+const FALLBACK_UNIT_PRICE: Record<string, number> = {
+  "freeform-gen": 0.15,
+}
+
 function readQuote(toolKey: string): ToolQuote | null {
-  const q = readQuotes()[toolKey]
-  if (!q) return null
-  // 报价超过 2 小时视为过期，避免旧价格长期生效
-  if (Date.now() - Number(q.at || 0) > 2 * 60 * 60 * 1000) return null
-  return q
+  // 不再因「超过 2 小时」丢弃报价：历史任务补录发生在生成之后很久，
+  // 旧报价总比显示 ¥0.00 / — 更接近真实消耗。at 仅保留作参考。
+  return readQuotes()[toolKey] || null
+}
+
+/** 把「¥0.15/张」「0.15」等文本解析成金额数值 */
+function parseMoney(value: unknown): number | null {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null
+  }
+  if (typeof value !== "string") return null
+  const matched = value.replace(/,/g, "").match(/-?\d+(?:\.\d+)?/)
+  if (!matched) return null
+  const n = Number(matched[0])
+  return Number.isFinite(n) ? n : null
 }
 
 export function readUsageLog(): UsageRecord[] {
@@ -135,12 +150,36 @@ function countOfTask(h: Record<string, unknown>): number {
 }
 
 function amountOfTask(h: Record<string, unknown>, count: number): number | null {
-  // 本机 Comfy 生成不扣费
+  // 1) 云端返回的真实扣费（RH usage.thirdPartyConsumeMoney）
+  const usage = h.usage && typeof h.usage === "object"
+    ? (h.usage as Record<string, unknown>)
+    : null
+  const real = usage
+    ? (usage.thirdPartyConsumeMoney ?? usage.consumeMoney ?? h.cost ?? h.amount)
+    : (h.cost ?? h.amount)
+  const realNum = parseMoney(real)
+  if (realNum != null) return roundMoney(realNum)
+
+  // 2) 任务自带的单价快照（新生成时写入，优先级高于全局报价）
+  const unit = parseMoney(h.unitPrice ?? h.price)
+  if (unit != null) return roundMoney(unit * Math.max(1, count))
+
+  // 3) 明确标记为本机的任务才记 0（外部渠道有时也会带 comfyPromptId，不能一刀切）
+  if (h.runtimeMode === "local" || h.localOnly === true) return 0
+
+  // 4) 记住的实时报价 × 张数（外部渠道参考价也会记进来）
+  const quote = readQuote(String(h.toolKey || ""))
+  if (quote && quote.unitPrice != null) {
+    return roundMoney(quote.unitPrice * Math.max(1, count))
+  }
+
+  // 5) 纯本机 Comfy 任务
   const isLocal = Boolean(h.comfyPromptId) && !h.aigcJobId && !h.aigcJobIds
   if (isLocal) return 0
-  const quote = readQuote(String(h.toolKey || ""))
-  if (!quote || quote.unitPrice == null) return null
-  return roundMoney(quote.unitPrice * Math.max(1, count))
+
+  // 6) 云端任务但历史里没存报价：用工具默认参考价估算，别再显示 ¥0.00
+  const fallback = FALLBACK_UNIT_PRICE[String(h.toolKey || "")]
+  return fallback == null ? null : roundMoney(fallback * Math.max(1, count))
 }
 
 function buildRecord(
@@ -277,17 +316,30 @@ export function backfillUsageFromHistory(): void {
     const log = readUsageLog()
     const byId = new Map(log.map((r) => [r.id, r]))
     const now = Date.now()
+    let changed = false
     for (const h of list) {
       if (!h || !h.id) continue
       const st = h.status
       if (st !== "succeeded" && st !== "failed" && st !== "cancelled") continue
       const id = String(h.id)
-      if (byId.has(id)) continue
-      const record = buildRecord(h, st as UsageStatus, now)
-      // 补录的金额不可信：历史任务当时没记报价
-      byId.set(id, { ...record, amount: null })
+      const existing = byId.get(id)
+      if (!existing) {
+        const record = buildRecord(h, st as UsageStatus, now)
+        byId.set(id, record)
+        changed = true
+        continue
+      }
+      // 修正旧记录：之前把本机/外部渠道金额硬记成 0 或 null，现在按
+      // 真实扣费 > 任务单价快照 > 记住的报价 重新算一次。
+      if (existing.amount === 0 || existing.amount == null) {
+        const nextAmount = amountOfTask(h, countOfTask(h))
+        if (nextAmount != null && nextAmount !== existing.amount) {
+          byId.set(id, { ...existing, amount: nextAmount, updatedAt: now })
+          changed = true
+        }
+      }
     }
-    if (byId.size) writeUsageLog(Array.from(byId.values()))
+    if (changed) writeUsageLog(Array.from(byId.values()))
   } catch {
     /* ignore */
   }

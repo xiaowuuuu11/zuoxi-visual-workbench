@@ -3515,18 +3515,7 @@ export function FreeformGenTool({ p }: Props) {
       </aside>
 
       {/* ============ 中：结果在上 + 输入在下 ============ */}
-      <div className="relative flex min-w-0 flex-1 flex-col">
-        {historyCards.length > 0 && (
-          <button
-            type="button"
-            title="回到最近一次创作"
-            aria-label="回到最近任务"
-            onClick={() => scrollToHistoryTask(historyCards[0].id)}
-            className="absolute right-4 top-1/2 z-30 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-[#E3E7EE] bg-white/95 text-[#8A6B33] shadow-[0_2px_10px_rgba(23,26,33,0.10)] backdrop-blur-sm transition-all hover:border-[#C79A4B] hover:bg-white hover:shadow-[0_4px_14px_rgba(23,26,33,0.14)]"
-          >
-            <Clock className="h-4 w-4" />
-          </button>
-        )}
+      <div className="flex min-w-0 flex-1 flex-col">
         <div ref={feedRef} className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[900px] px-8 py-8">
             {freshChat || turns.length === 0 ? (
@@ -3715,6 +3704,17 @@ export function FreeformGenTool({ p }: Props) {
               if (e.dataTransfer.files?.length) takeDroppedFiles(e.dataTransfer.files)
             }}
           >
+            {historyCards.length > 0 && (
+              <button
+                type="button"
+                title="回到最近一次创作"
+                aria-label="回到最近任务"
+                onClick={() => scrollToHistoryTask(historyCards[0].id)}
+                className="absolute -top-11 right-3 z-30 flex h-9 w-9 items-center justify-center rounded-full border border-[#E3E7EE] bg-white/95 text-[#8A6B33] shadow-[0_2px_10px_rgba(23,26,33,0.10)] backdrop-blur-sm transition-all hover:border-[#C79A4B] hover:bg-white hover:shadow-[0_4px_14px_rgba(23,26,33,0.14)]"
+              >
+                <Clock className="h-4 w-4" />
+              </button>
+            )}
             {cardDropActive && (
               <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-1.5 rounded-[22px] bg-[#EEF4FE]/92 text-[13px] font-medium text-[#2F63C9] backdrop-blur-[1px]">
                 <ImagePlus className="h-5 w-5" />

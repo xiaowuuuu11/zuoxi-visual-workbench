@@ -385,7 +385,7 @@ export function ModelSetTool({ p }: Props) {
                 </Select>
                 <button
                   type="button"
-                  disabled={!plan.totalImages || !hasModel || garmentItems.length === 0 || p.isGenerating || !p.canGenerate}
+                  disabled={!plan.totalImages || !hasModel || garmentItems.length === 0 || !p.canGenerate}
                   onClick={() => p.handleGenerate?.()}
                   title={priceLabel ? `本次预计消耗 ${priceLabel}` : `本次共 ${plan.totalImages} 张`}
                   className="ml-auto flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg bg-[#B98A3E] px-2.5 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-[#A6792F] disabled:cursor-not-allowed disabled:opacity-60"

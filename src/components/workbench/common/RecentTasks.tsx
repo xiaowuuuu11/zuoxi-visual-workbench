@@ -723,6 +723,38 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
     })
     .sort((a, b) => b.createdAt - a.createdAt)
 
+  /** 点任务缩略图与「回到最新」共用同一条回填/定位逻辑 */
+  const selectTask = (item: LocalHistoryItem) => {
+    if (onSelectTask) {
+      onSelectTask(item.id)
+      return
+    }
+    // 优先用 genHistory 里同 id 的原始条目，避免侧栏 merge 把别人的成片粘过来
+    const live = (genHistory || []).find((h) => h.id === item.id)
+    const payload = live
+      ? {
+          ...item,
+          ...live,
+          id: item.id,
+          toolKey: live.toolKey || item.toolKey,
+          images: (live.images && live.images.length ? live.images : item.images) || [],
+          imageDataUrls:
+            (live.imageDataUrls && live.imageDataUrls.length
+              ? live.imageDataUrls
+              : item.imageDataUrls) || undefined,
+          coverUrl: live.coverUrl || item.coverUrl,
+          coverDataUrl: live.coverDataUrl,
+          paramsSnapshot: live.paramsSnapshot || item.paramsSnapshot,
+          scalars: { ...(item.scalars || {}), ...(live.scalars || {}) },
+          prompt: live.prompt || item.prompt,
+          status: live.status || item.status,
+          statusMessage: live.statusMessage || item.statusMessage,
+          createdAt: live.createdAt || item.createdAt,
+        }
+      : item
+    handleRestoreHistory(payload)
+  }
+
   const confirmDelete = () => {
     if (!pendingDelete) return
     const targetId = pendingDelete.id
@@ -742,6 +774,15 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
       <div className="flex items-center justify-center px-0.5">
         <h3 className="text-[13px] font-semibold text-foreground">最近任务</h3>
       </div>
+      <button
+        type="button"
+        title="回到列表里最新的一条任务"
+        onClick={() => { if (items[0]) selectTask(items[0]) }}
+        disabled={items.length === 0}
+        className="mx-auto flex h-7 w-[72px] shrink-0 items-center justify-center gap-1 rounded-lg border border-border/70 bg-white text-[10px] font-medium text-muted-foreground transition-colors hover:border-primary hover:bg-primary/5 hover:text-primary disabled:pointer-events-none disabled:opacity-40"
+      >
+        <Clock className="h-3 w-3" /> 回到最新
+      </button>
 
       {/* 继续创建 */}
       <button
@@ -833,39 +874,7 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
             >
               <button
                 type="button"
-                onClick={() => {
-                  if (onSelectTask) {
-                    onSelectTask(item.id)
-                    return
-                  }
-                  // 优先用 genHistory 里同 id 的原始条目，避免侧栏 merge 把别人的成片粘过来
-                  const live = (genHistory || []).find((h) => h.id === item.id)
-                  const payload = live
-                    ? {
-                        ...item,
-                        ...live,
-                        id: item.id,
-                        toolKey: live.toolKey || item.toolKey,
-                        // 成片以 live 为准（提交时写入）；没有再用侧栏 merge 的 images
-                        images:
-                          (live.images && live.images.length ? live.images : item.images) || [],
-                        imageDataUrls:
-                          (live.imageDataUrls && live.imageDataUrls.length
-                            ? live.imageDataUrls
-                            : item.imageDataUrls) || undefined,
-                        coverUrl: live.coverUrl || item.coverUrl,
-                        // 结果回填不用参考缩略
-                        coverDataUrl: live.coverDataUrl,
-                        paramsSnapshot: live.paramsSnapshot || item.paramsSnapshot,
-                        scalars: { ...(item.scalars || {}), ...(live.scalars || {}) },
-                        prompt: live.prompt || item.prompt,
-                        status: live.status || item.status,
-                        statusMessage: live.statusMessage || item.statusMessage,
-                        createdAt: live.createdAt || item.createdAt,
-                      }
-                    : item
-                  handleRestoreHistory(payload)
-                }}
+                onClick={() => selectTask(item)}
                 className={cn(
                   "relative block h-full w-full overflow-hidden rounded-lg border bg-muted transition-all",
                   active

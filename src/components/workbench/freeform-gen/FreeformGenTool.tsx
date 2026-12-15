@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Trash2, Copy, Check, Undo2, Plus, ArrowUp, Pencil, RotateCcw, ChevronDown, ChevronUp, ChevronsUpDown, ImagePlus } from "lucide-react"
+import { Trash2, Copy, Check, Undo2, Plus, ArrowUp, Pencil, RotateCcw, ChevronDown, ChevronUp, ChevronsUpDown, ImagePlus, Clock } from "lucide-react"
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
@@ -3443,13 +3443,24 @@ export function FreeformGenTool({ p }: Props) {
           )}
         </div>
         {!historyCollapsed && <div className="px-4 pb-3">
-          <button
-            type="button"
-            onClick={handleNewConversation}
-            className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[#E3E7EE] bg-white text-[12px] font-medium text-foreground/80 transition-colors hover:border-[#C79A4B] hover:text-[#8A6B33]"
-          >
-            <Plus className="h-3.5 w-3.5" /> 新建对话
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={handleNewConversation}
+              className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#E3E7EE] bg-white text-[12px] font-medium text-foreground/80 transition-colors hover:border-[#C79A4B] hover:text-[#8A6B33]"
+            >
+              <Plus className="h-3.5 w-3.5" /> 新建对话
+            </button>
+            <button
+              type="button"
+              title="回到最近一次创作"
+              disabled={historyCards.length === 0}
+              onClick={() => { if (historyCards[0]) scrollToHistoryTask(historyCards[0].id) }}
+              className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#E3E7EE] bg-white text-[12px] font-medium text-foreground/80 transition-colors hover:border-[#C79A4B] hover:text-[#8A6B33] disabled:pointer-events-none disabled:opacity-40"
+            >
+              <Clock className="h-3.5 w-3.5" /> 回到最近
+            </button>
+          </div>
         </div>
         }
         <div ref={asideListRef} className={cn("min-h-0 flex-1 space-y-2 overflow-y-auto border-t border-[#F2F3F4] px-3 py-3", historyCollapsed && "hidden")}>

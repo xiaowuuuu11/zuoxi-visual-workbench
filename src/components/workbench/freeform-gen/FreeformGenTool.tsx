@@ -3443,24 +3443,13 @@ export function FreeformGenTool({ p }: Props) {
           )}
         </div>
         {!historyCollapsed && <div className="px-4 pb-3">
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={handleNewConversation}
-              className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#E3E7EE] bg-white text-[12px] font-medium text-foreground/80 transition-colors hover:border-[#C79A4B] hover:text-[#8A6B33]"
-            >
-              <Plus className="h-3.5 w-3.5" /> 新建对话
-            </button>
-            <button
-              type="button"
-              title="回到最近一次创作"
-              disabled={historyCards.length === 0}
-              onClick={() => { if (historyCards[0]) scrollToHistoryTask(historyCards[0].id) }}
-              className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#E3E7EE] bg-white text-[12px] font-medium text-foreground/80 transition-colors hover:border-[#C79A4B] hover:text-[#8A6B33] disabled:pointer-events-none disabled:opacity-40"
-            >
-              <Clock className="h-3.5 w-3.5" /> 回到最近
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleNewConversation}
+            className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[#E3E7EE] bg-white text-[12px] font-medium text-foreground/80 transition-colors hover:border-[#C79A4B] hover:text-[#8A6B33]"
+          >
+            <Plus className="h-3.5 w-3.5" /> 新建对话
+          </button>
         </div>
         }
         <div ref={asideListRef} className={cn("min-h-0 flex-1 space-y-2 overflow-y-auto border-t border-[#F2F3F4] px-3 py-3", historyCollapsed && "hidden")}>
@@ -3526,7 +3515,18 @@ export function FreeformGenTool({ p }: Props) {
       </aside>
 
       {/* ============ 中：结果在上 + 输入在下 ============ */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        {historyCards.length > 0 && (
+          <button
+            type="button"
+            title="回到最近一次创作"
+            aria-label="回到最近任务"
+            onClick={() => scrollToHistoryTask(historyCards[0].id)}
+            className="absolute right-4 top-1/2 z-30 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-[#E3E7EE] bg-white/95 text-[#8A6B33] shadow-[0_2px_10px_rgba(23,26,33,0.10)] backdrop-blur-sm transition-all hover:border-[#C79A4B] hover:bg-white hover:shadow-[0_4px_14px_rgba(23,26,33,0.14)]"
+          >
+            <Clock className="h-4 w-4" />
+          </button>
+        )}
         <div ref={feedRef} className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[900px] px-8 py-8">
             {freshChat || turns.length === 0 ? (

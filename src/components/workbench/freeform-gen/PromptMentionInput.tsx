@@ -677,8 +677,9 @@ export function PromptMentionInput({
     if (at > 0 && /[A-Za-z0-9_]/.test(plain[at - 1] || "")) return false
     if (caret < at + 1) return false
     const frag = plain.slice(at + 1, caret)
-    // 已是完整 mention，不算 open
-    if (/^图片\d+$/.test(frag)) return false
+    // 已开始的 mention 一律不算 open：注意「@图片3 后面紧接着打字」时
+    // frag 会是「图片3，爸爸…」，不能再把它当成还没输完的 @查询。
+    if (/^图片\d+/.test(frag)) return false
     // 查询中出现空白或过长 → 结束
     if (/\s/.test(frag) || frag.length > 16) return false
     return true
@@ -692,17 +693,17 @@ export function PromptMentionInput({
       // 注意：lastIndexOf(x, -1) 在 JS 里等价于从 0 搜，at===0 时绝不能再 lastIndexOf("@", -1)
       let at = before.lastIndexOf("@")
       while (at >= 0) {
-        if (isOpenAtQuery(src, at, caret)) {
-          openMenuAt(at, before.slice(at + 1))
-          return
-        }
-        // 若是完整 @图片N，继续往前找更早的 open @
+        // 先排除已完成的 @图片N（哪怕后面紧跟了文字），再判断是否 open @
         const frag = before.slice(at + 1)
         const completed = frag.match(/^图片\d+/)
         if (completed && at + 1 + completed[0].length <= caret) {
           if (at <= 0) break
           at = before.lastIndexOf("@", at - 1)
           continue
+        }
+        if (isOpenAtQuery(src, at, caret)) {
+          openMenuAt(at, frag)
+          return
         }
         break
       }

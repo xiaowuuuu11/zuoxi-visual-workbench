@@ -498,8 +498,7 @@ export const TOOL_REGISTRY: AigcToolConfig[] = [
         description: "可上传多张同款服装图（正面 / 背面 / 细节），每张分别创建一个套图任务",
       },
       { key: "modelImage", label: "选择模特", type: "image", required: true, description: "模特形象图，决定人物长相与身形" },
-      { key: "setRefImage", label: "上传套图参考图", type: "image", required: false, description: "可选：参考这套图的构图、配色与画面风格" },
-      { key: "poseRefImage", label: "姿态参考图", type: "image", required: false, description: "可选：只借它的站姿与手部摆放，人物长相与服装仍以模特图、服装图为准" },
+      { key: "setRefImage", label: "上传套图参考图", type: "image", required: true, description: "单张必填：姿势、道具、光影、取景与构图都以它为准；生成图角度要与它一致" },
       { key: "prompt", label: "补充要求", type: "text", required: false, placeholder: "例如模特姿势幅度大一些" },
     ],
     scalarControls: [
@@ -507,9 +506,9 @@ export const TOOL_REGISTRY: AigcToolConfig[] = [
       { name: "msRatio", label: "比例", type: "select", defaultValue: "3:4", options: [] },
       { name: "msResolution", label: "清晰度", type: "select", defaultValue: "2k", options: [] },
       { name: "msBgMode", label: "背景方式", type: "select", defaultValue: "keep", options: [] },
-      { name: "msFrontCount", label: "正面张数", type: "select", defaultValue: "3", options: [] },
-      { name: "msSideCount", label: "侧面张数", type: "select", defaultValue: "1", options: [] },
-      { name: "msBackCount", label: "背面张数", type: "select", defaultValue: "1", options: [] },
+      { name: "msFrontCount", label: "正面张数", type: "select", defaultValue: "5", options: [] },
+      { name: "msSideCount", label: "侧面张数", type: "select", defaultValue: "0", options: [] },
+      { name: "msBackCount", label: "背面张数", type: "select", defaultValue: "0", options: [] },
     ],
     // 提示词由 config/modelSet.ts 按「角度 + 背景方式」逐张生成，服装与人物全部以参考图为准
     buildPrompt: () => "",

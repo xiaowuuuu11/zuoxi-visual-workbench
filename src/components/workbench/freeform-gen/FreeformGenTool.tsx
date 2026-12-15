@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Trash2, Copy, Check, Undo2, Plus, ArrowUp, X, Pencil, RotateCcw, ChevronDown, ChevronUp, ChevronsUpDown, ImagePlus } from "lucide-react"
+import { Trash2, Copy, Check, Undo2, Plus, ArrowUp, Pencil, RotateCcw, ChevronDown, ChevronUp, ChevronsUpDown, ImagePlus } from "lucide-react"
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
@@ -13,6 +13,7 @@ import {
   CommandList,
 } from "@/components/ui/command"
 import { MultiImageUploader, type SlotItem } from "@/components/workbench/common/MultiImageUploader"
+import { ImageLightbox } from "@/components/workbench/common/ImageLightbox"
 import {
   PromptMentionInput,
   remapPromptMentionsByIds,
@@ -3905,34 +3906,13 @@ export function FreeformGenTool({ p }: Props) {
       </div>
 
       {lightbox && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6"
-          onClick={() => setLightbox(null)}
-        >
-          <button
-            type="button"
-            onClick={() => setLightbox(null)}
-            className="absolute right-6 top-6 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-foreground"
-          >
-            <X className="h-4 w-4" />
-          </button>
-          <a
-            href={lightbox}
-            download
-            target="_blank"
-            rel="noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            className="absolute right-6 top-20 rounded-lg bg-white/90 px-3 py-2 text-[12px] font-medium text-foreground"
-          >
-            下载图片
-          </a>
-          <img
-            src={lightbox}
-            alt="生成结果大图"
-            onClick={(e) => e.stopPropagation()}
-            className="max-h-[84vh] max-w-[84vw] rounded-xl object-contain shadow-2xl"
-          />
-        </div>
+        <ImageLightbox
+          images={[lightbox]}
+          index={0}
+          open
+          onClose={() => setLightbox(null)}
+          resultLabel="生成结果"
+        />
       )}
 
       <CostConfirmDialog

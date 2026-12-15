@@ -346,8 +346,8 @@ export function buildModelSetPrompt(
 ): string {
   const bg =
     MODEL_SET_BG_MODES.find((m) => m.value === String(scalars.msBgMode || "keep")) || MODEL_SET_BG_MODES[0]
-  const framing =
-    MODEL_SET_FRAMINGS.find((f) => f.value === String(scalars.msFraming || "auto")) || MODEL_SET_FRAMINGS[0]
+  // 格调大师没有景别/姿态选项：景别永远跟随参考图，姿态永远照抄参考图
+  const framing = MODEL_SET_FRAMINGS[0]
   const extra = String(scalars.prompt || "").trim()
   const poseRefIndex = ctx.poseRefIndex
   const turned = view.angle !== "front"
@@ -371,8 +371,7 @@ export function buildModelSetPrompt(
   }
   /** 姿态的来源图：姿态参考 > 套图参考 > 模特图 */
   const poseFrom = poseRefIndex ? `@图${poseRefIndex}` : ctx.hasSetRef ? "@图3" : "@图1"
-  const pose =
-    MODEL_SET_POSES.find((p) => p.value === String(scalars.msPose || "follow")) || MODEL_SET_POSES[0]
+  const pose = MODEL_SET_POSES[0]
   lines.push("", "【姿态】（第二优先级：视角定朝向，这一段定四肢怎么摆）")
   if (pose.value === "follow") {
     lines.push(`体位：${pose.prompt}`)

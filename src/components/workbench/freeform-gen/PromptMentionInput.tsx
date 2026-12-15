@@ -326,6 +326,7 @@ export function PromptMentionInput({
   onCanUndoChange,
   mentionIds = [],
   onMentionIdsChange,
+  onPasteImages,
 }: {
   value: string
   onChange: (next: string) => void
@@ -342,6 +343,8 @@ export function PromptMentionInput({
   /** 按提示词中出现顺序保存每个 @图片引用对应的稳定图片 ID */
   mentionIds?: string[]
   onMentionIdsChange?: (ids: string[]) => void
+  /** Ctrl+V 粘贴图片时回调，父组件按拖拽上传的同一链路处理 */
+  onPasteImages?: (files: File[]) => void
 }) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef<HTMLDivElement>(null)
@@ -375,6 +378,8 @@ export function PromptMentionInput({
   onCanUndoChangeRef.current = onCanUndoChange
   itemsRef.current = items
   mentionIdsRef.current = mentionIds.slice()
+  const onPasteImagesRef = useRef(onPasteImages)
+  onPasteImagesRef.current = onPasteImages
 
   const notifyCanUndo = useCallback((next: boolean) => {
     try {
@@ -797,7 +802,25 @@ export function PromptMentionInput({
   }, [])
 
   const handlePaste = useCallback((event: ReactClipboardEvent<HTMLDivElement>) => {
-    const html = event.clipboardData.getData("text/html")
+    const clip = event.clipboardData
+    // 剪贴板里带图片时优先按图片处理：走父组件的上传链路，不在编辑器里插入 <img> 或 base64
+    const pastedImages = Array.from(clip?.files || []).filter(
+      (file): file is File => file instanceof File && (!file.type || file.type.startsWith("image/")),
+    )
+    if (!pastedImages.length && clip?.items) {
+      for (const item of Array.from(clip.items)) {
+        if (item.kind !== "file") continue
+        const file = item.getAsFile()
+        if (file && (!file.type || file.type.startsWith("image/"))) pastedImages.push(file)
+      }
+    }
+    if (pastedImages.length) {
+      event.preventDefault()
+      onPasteImagesRef.current?.(pastedImages)
+      return
+    }
+
+    const html = clip?.getData("text/html") || ""
     const pasted = pastedHtmlToPrompt(html, itemsRef.current)
     if (!pasted) return
     event.preventDefault()

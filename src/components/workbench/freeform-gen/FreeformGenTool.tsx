@@ -3760,11 +3760,12 @@ export function FreeformGenTool({ p }: Props) {
                   items={items}
                   mentionIds={promptMentionIds}
                   onMentionIdsChange={updatePromptMentionIds}
+                  onPasteImages={(files) => takeDroppedFiles(files)}
                   disabled={false}
                   registerClear={registerPromptClear}
                   registerUndo={registerPromptUndo}
                   onCanUndoChange={setCanUndoPrompt}
-                  placeholder="上传参考图片、输入文字或 @ 主体，描述你的图片创作要求。"
+                  placeholder="上传参考图片、输入文字或 @ 主体，支持 Ctrl+V 粘贴图片"
                   className="h-[86px] min-h-[86px] max-h-[86px] overflow-y-auto rounded-none border-0 bg-transparent px-0 py-0 shadow-none focus:border-0 focus-visible:shadow-none [scrollbar-width:thin]"
                 />
                 <div className="mt-0.5 flex items-center justify-end gap-3">

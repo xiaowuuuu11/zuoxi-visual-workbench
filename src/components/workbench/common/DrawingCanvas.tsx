@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
-  Brush, Check, ChevronDown, Crop, Eraser, Maximize2, Redo2, Scan, Trash2, Undo2, X, ZoomIn, ZoomOut,
+  Brush, Check, ChevronDown, Crop, Eraser, Maximize2, Plus, Redo2, Scan, Trash2, Undo2, X, ZoomIn, ZoomOut,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -160,6 +160,15 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
   /** 草稿框用 ref 同步，endStroke 读它落定，避免 setState updater 里再 setState 被严格模式执行两次 */
   const draftBoxRef = useRef<SelectionBox | null>(null)
   const updateDraft = (b: SelectionBox | null) => { draftBoxRef.current = b; setDraftBox(b) }
+  /** 点了「新增框」后，下一次拖拽强制新建（即使在已有框内部），画完自动解除 */
+  const newBoxArmedRef = useRef(false)
+  const [newBoxArmed, setNewBoxArmed] = useState(false)
+  const armNewBox = () => {
+    newBoxArmedRef.current = true
+    setNewBoxArmed(true)
+    setSelectedBoxId(null)
+    boxDragRef.current = null
+  }
   const [ratioIdx, setRatioIdx] = useState(0)
   const [showFull, setShowFull] = useState(true)
   const [adjust, setAdjust] = useState<Adjust>(DEFAULT_ADJUST)
@@ -544,12 +553,31 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
     return { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) }
   }
 
-  /** 命中检测：点到哪个选区（边框附近或内部，最后一个在上层优先） */
+  /** 命中检测：只认边线/角点附近——框内部点击是「画新框」，不是拖动 */
   const hitBox = (p: { x: number; y: number }): SelectionBox | null => {
-    const tol = 10 / zoom
+    const tol = 9 / zoom
     for (let i = boxes.length - 1; i >= 0; i--) {
       const b = boxes[i]
-      if (p.x >= b.x - tol && p.x <= b.x + b.w + tol && p.y >= b.y - tol && p.y <= b.y + b.h + tol) return b
+      const { x, y, w, h } = b
+      if (b.shape !== "ellipse") {
+        // 四角小方块（和选中态画的一致）
+        const corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
+        if (corners.some(([cx, cy]) => Math.abs(p.x - cx) <= tol * 1.6 && Math.abs(p.y - cy) <= tol * 1.6)) return b
+        // 四条边线
+        const inX = p.x >= x - tol && p.x <= x + w + tol
+        const inY = p.y >= y - tol && p.y <= y + h + tol
+        const nearV = Math.abs(p.x - x) <= tol || Math.abs(p.x - (x + w)) <= tol
+        const nearH = Math.abs(p.y - y) <= tol || Math.abs(p.y - (y + h)) <= tol
+        if (inX && inY && (nearV || nearH)) return b
+      } else {
+        // 椭圆：归一化距离接近 1 才算命中边线
+        const rx = w / 2, ry = h / 2
+        if (rx > 0 && ry > 0) {
+          const nx = (p.x - (x + rx)) / rx
+          const ny = (p.y - (y + ry)) / ry
+          if (Math.abs(Math.hypot(nx, ny) - 1) * Math.min(rx, ry) <= tol) return b
+        }
+      }
     }
     return null
   }
@@ -573,7 +601,9 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
     }
     if (mode === "select") {
       const p = getPos(e)
-      const hit = hitBox(p)
+      const armed = newBoxArmedRef.current
+      if (armed) { newBoxArmedRef.current = false; setNewBoxArmed(false) }
+      const hit = armed ? null : hitBox(p)
       if (hit) {
         // 点中已有选区：选中并进入整体拖动
         setSelectedBoxId(hit.id)
@@ -1126,6 +1156,19 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
                       清空全部
                     </button>
                   </div>
+                  <button
+                    type="button"
+                    onClick={armNewBox}
+                    className={cn(
+                      "mb-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-md border text-[12px] font-medium transition-colors",
+                      newBoxArmed
+                        ? "border-[#D9C08C] bg-[#FDF6E9] text-[#8A6A24]"
+                        : "border-[#DCC9A4] bg-white text-[#8A6A24] hover:bg-[#FBF7ED]",
+                    )}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {newBoxArmed ? "在图片上拖拽画新框…" : "新增框"}
+                  </button>
                   {boxes.length === 0 ? (
                     <p className="text-[11px] leading-relaxed text-[#9AA0AA]">在左侧图片上按住拖拽即可画框，数量不限。</p>
                   ) : (
@@ -1160,7 +1203,7 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
                     </div>
                   )}
                   <p className="mt-2.5 text-[11px] leading-relaxed text-[#9AA0AA]">
-                    点框可选中并拖动位置；选中后按 Delete 删除。框会画进导出的图片里。
+                    在框内部或空白处拖拽 = 画新框；点框的边线/四角 = 选中并移动；选中后按 Delete 删除。框会画进导出的图片里。
                   </p>
                 </section>
               </>

@@ -8,6 +8,7 @@ import { FreeformGenTool } from "@/components/workbench/freeform-gen/FreeformGen
 import { FaceUpscaleTool } from "@/components/workbench/face-upscale/FaceUpscaleTool"
 import { RETOUCH_BOARDS } from "@/config/retouchBoards"
 import { RetouchComingSoon } from "@/components/workbench/retouch/RetouchComingSoon"
+import { RetouchInpaintTool } from "@/components/workbench/retouch/RetouchInpaintTool"
 import { HistoryView } from "@/components/workbench/library/HistoryView"
 import { UsageRecords } from "@/components/workbench/usage/UsageRecords"
 import { AccountSettings } from "@/components/workbench/account/AccountSettings"
@@ -72,7 +73,7 @@ export function WorkbenchPage(p: WorkbenchProps) {
   const isAccount = activeKey === ACCOUNT_KEY
   const isFaceUpscale = activeKey === "face-upscale"
   const retouchComingSoon = RETOUCH_BOARDS.find(
-    (b) => b.key === activeKey && b.key !== "face-upscale",
+    (b) => b.key === activeKey && b.key !== "face-upscale" && b.key !== "retouch-inpaint",
   )
 
   // 未登录先走手机号登录页（登录态存本机，刷新后保持）
@@ -153,6 +154,8 @@ export function WorkbenchPage(p: WorkbenchProps) {
               <ModelSetTool p={p} />
             ) : isFaceUpscale ? (
               <FaceUpscaleTool p={p} active />
+            ) : activeToolKey === "retouch-inpaint" ? (
+              <RetouchInpaintTool p={p} />
             ) : activeToolKey === "freeform-gen" ? null : (
               <OutfitChangeTool p={p} />
             )}

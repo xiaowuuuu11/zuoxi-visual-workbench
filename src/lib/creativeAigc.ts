@@ -23,7 +23,7 @@ type SlotLike = { file?: File | null; previewUrl?: string | null; serverUrl?: st
 type ItemLike = { file?: File | null; previewUrl?: string | null; serverUrl?: string | null; status?: string }
 
 export type CreativeAigcRequest = {
-  toolKey: "outfit-change" | "face-swap" | "model-set"
+  toolKey: "outfit-change" | "face-swap" | "model-set" | "retouch-inpaint"
   slots: Record<string, SlotLike>
   multiSlots: Record<string, ItemLike[] | undefined>
   scalars: Record<string, string | boolean | number | undefined | null>
@@ -69,7 +69,9 @@ export async function buildCreativeAigcPlan(req: CreativeAigcRequest): Promise<C
       ? (scalars.outfitModel || "seedream5.5")
       : toolKey === "model-set"
         ? (scalars.msModel || "seedream5.5")
-        : (scalars.faceModel || "seedream5.5"),
+        : toolKey === "retouch-inpaint"
+          ? (scalars.inpaintModel || "seedream5.0flash")
+          : (scalars.faceModel || "seedream5.5"),
   )
   const id = SEEDREAM_MODEL_DEFS.some((d) => d.id === modelId) ? modelId : "seedream5.5"
   const slug = resolveCreativeSlug(id, "image", SEEDREAM_MODEL_DEFS)
@@ -77,12 +79,18 @@ export async function buildCreativeAigcPlan(req: CreativeAigcRequest): Promise<C
     ? scalarText(scalars.faceResolution || "2k")
     : toolKey === "model-set"
       ? scalarText(scalars.msResolution || "2k")
-      : scalarText(scalars.outfitResolution || "2k")
+      : toolKey === "retouch-inpaint"
+        ? scalarText(scalars.inpaintResolution || "2k")
+        : scalarText(scalars.outfitResolution || "2k")
   // 1k / 1.5k / 2k / 4k 都要原样透传：官方价格表按输出像素分档，
   // 压成 2k 会让 v5-pro 的 1K 档永远选不到。
   const resolution = normalizeCreativeResolution(resolutionRaw)
   const aspectRatio = scalarText(
-    toolKey === "model-set" ? (scalars.msRatio || "3:4") : (scalars.outfitAspectRatio || "3:4"),
+    toolKey === "model-set"
+      ? (scalars.msRatio || "3:4")
+      : toolKey === "retouch-inpaint"
+        ? (scalars.inpaintRatio || "1:1")
+        : (scalars.outfitAspectRatio || "3:4"),
   ) || "3:4"
 
   const jobs: CreativeAigcJob[] = []
@@ -111,6 +119,16 @@ export async function buildCreativeAigcPlan(req: CreativeAigcRequest): Promise<C
         }
       }
     }
+  } else if (toolKey === "retouch-inpaint") {
+    // 局部重绘：@图1 是要改的原图，提示词描述只改哪里、其余保持不变。
+    // 单图 × 张数，每次调用出一张。
+    const source = await fileOf(slots.inpaintImage, "inpaint.png")
+    if (!source) throw new Error("请先上传要重绘的图片")
+    const raw = scalarText(prompt)
+    if (!raw) throw new Error("请输入要重绘的内容")
+    const text = `局部重绘：以@图1 为底图，只在指定区域做如下修改——${raw}。除指定修改的地方外，人物的身份与五官、发型、服装、姿势、道具、背景、取景、光线与整体画质全部保持与@图1 一致，不要重画整张图。输出单张成品图，边缘衔接自然无抠图痕迹。`
+    const count = Math.max(1, Math.min(4, Number(scalars.inpaintCount) || 1))
+    for (let i = 0; i < count; i++) jobs.push({ files: [source], prompt: text })
   } else if (toolKey === "outfit-change") {
     const refs = (multiSlots.personImages || []).filter((i) => i?.file || i?.previewUrl)
     if (!refs.length) throw new Error("请先上传参考图")

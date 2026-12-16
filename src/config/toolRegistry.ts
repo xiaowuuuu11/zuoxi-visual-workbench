@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react"
-import { Sparkles, Library, Repeat2, Scissors, ImagePlus, Images } from "lucide-react"
+import { Sparkles, Library, Repeat2, Scissors, ImagePlus, Images, Brush } from "lucide-react"
 import {
   buildFaceUpscaleLocalWorkflow,
   FACE_UPSCALE_LOCAL_META,
@@ -511,6 +511,37 @@ export const TOOL_REGISTRY: AigcToolConfig[] = [
       { name: "msBackCount", label: "背面张数", type: "select", defaultValue: "0", options: [] },
     ],
     // 提示词由 config/modelSet.ts 按「角度 + 背景方式」逐张生成，服装与人物全部以参考图为准
+    buildPrompt: () => "",
+  },
+  {
+    // 局部重绘：对齐格调大师「智能修图 → 局部重绘」——一张图 + 一段描述 → 图生图编辑。
+    // 走与换衣/换脸/套图相同的云端 AIGC 链路，继承并发、历史与积分能力。
+    toolKey: "retouch-inpaint",
+    name: "局部重绘",
+    description: "上传一张图并描述要改的内容，只重绘指定区域，其余保持不变",
+    icon: Brush,
+    enabled: true,
+    backend: "runninghub",
+    model: "",
+    outputType: "image",
+    aspectRatioDefault: "1:1",
+    resolutionDefault: "2k",
+    fields: [
+      { key: "inpaintImage", label: "上传图片", type: "image", required: true, description: "要局部重绘的原图（单张）" },
+      {
+        key: "prompt",
+        label: "请输入要重绘的内容",
+        type: "textarea",
+        required: true,
+        placeholder: "例如：给模特脖子上黑色的项链",
+      },
+    ],
+    scalarControls: [
+      { name: "inpaintModel", label: "模型", type: "select", defaultValue: "seedream5.0flash", options: [] },
+      { name: "inpaintRatio", label: "比例", type: "select", defaultValue: "1:1", options: [] },
+      { name: "inpaintResolution", label: "清晰度", type: "select", defaultValue: "2k", options: [] },
+      { name: "inpaintCount", label: "张数", type: "select", defaultValue: "1", options: [] },
+    ],
     buildPrompt: () => "",
   },
 

@@ -20,9 +20,9 @@ export const RETOUCH_BOARDS: RetouchBoardItem[] = [
   },
   {
     key: "retouch-inpaint",
-    name: "局部修改",
-    enName: "LOCAL EDIT",
-    desc: "框选画面局部，按提示词重绘指定区域。",
+    name: "局部重绘",
+    enName: "LOCAL REPAINT",
+    desc: "上传一张图并描述要改的内容，只重绘指定区域，其余保持不变。",
     icon: Brush,
   },
   {

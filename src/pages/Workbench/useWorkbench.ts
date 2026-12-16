@@ -1101,6 +1101,7 @@ function capResultUrlsByInputCount(
   const singleOutputTools = new Set([
     'face-swap',
     'outfit-change',
+    'retouch-inpaint',
     'face-upscale',
     'product-shoot',
     'pose-transfer',
@@ -4397,7 +4398,8 @@ export function useWorkbench() {
       const creativeAigcTool =
         tool.toolKey === 'outfit-change' ||
         tool.toolKey === 'face-swap' ||
-        tool.toolKey === 'model-set'
+        tool.toolKey === 'model-set' ||
+        tool.toolKey === 'retouch-inpaint'
       if (creativeAigcTool) {
         if (!creativeAigcKey(rhCfg) && !getRhAccessToken()) {
           failAndRequeue(CREATIVE_AIGC_KEY_HINT)
@@ -4823,7 +4825,7 @@ export function useWorkbench() {
       // 上传的槽位图按顺序进 imageUrls，与提示词里的 @图1 / @图2 / @图3 对应。
       if (
         isRhTool &&
-        (runToolKey === 'outfit-change' || runToolKey === 'face-swap' || runToolKey === 'model-set')
+        (runToolKey === 'outfit-change' || runToolKey === 'face-swap' || runToolKey === 'model-set' || runToolKey === 'retouch-inpaint')
       ) {
         runCtrl = new AbortController()
         // AIGC 是纯 API 调用，取消不了远端任务，所以只做耗时计时
@@ -4838,7 +4840,7 @@ export function useWorkbench() {
         // 循环里的闭包（续拍调用）拿不到上面的非空收窄，这里先抓一个本地引用
         const ctrl = runCtrl
         const plan = await buildCreativeAigcPlan({
-          toolKey: runToolKey as 'outfit-change' | 'face-swap' | 'model-set',
+          toolKey: runToolKey as 'outfit-change' | 'face-swap' | 'model-set' | 'retouch-inpaint',
           slots: runSlots,
           multiSlots: runMulti,
           scalars: runScalars,
@@ -4852,8 +4854,8 @@ export function useWorkbench() {
         })
         const walletKey = creativeAigcKey(loadRhConfig())
         const finalImages: string[] = []
-        /** 状态文案用板块名（自由换衣 / 换脸换背景），不再把模型 slug 写给用户看 */
-        const runLabel = boardByToolKey(runToolKey)?.name || '生成'
+        /** 状态文案用板块名（自由换衣 / 换脸换背景），不再把模型 slug 写给用户看；修图类工具用自身名字 */
+        const runLabel = boardByToolKey(runToolKey)?.name || getTool(runToolKey)?.name || '生成'
         setRunOutputs(plan.jobs.map(() => ({ url: '', status: 'pending' as const, elapsed: 0 })))
         for (let i = 0; i < plan.jobs.length; i++) {
           if (runCtrl.signal.aborted) throw new DOMException('aborted', 'AbortError')
@@ -9688,6 +9690,7 @@ export function useWorkbench() {
         'product-shoot',
         'outfit-change',
         'model-set',
+        'retouch-inpaint',
         'face-swap',
         'face-upscale',
         'pose-transfer',
@@ -9796,6 +9799,7 @@ export function useWorkbench() {
         'product-shoot',
         'outfit-change',
         'model-set',
+        'retouch-inpaint',
         'face-swap',
         'face-upscale',
         'pose-transfer',

@@ -283,8 +283,26 @@ export function BatchResultPanel({ p, filterToolKey, selectedTaskId, locateNonce
   /** 当前板块名（自由换衣 / 换脸换背景），生成中直接用它代替模型名 */
   const toolLabel = boardByToolKey(filterToolKey || String(p.activeToolKey || ""))?.name || "生成"
   const runningId = p.runningTaskId || null
-  /** 生成中的那一单已经在历史卡里：由那张卡自己显示「XX 中…」，不再额外盖一张顶部卡 */
-  const runningInFeed = Boolean(running && runningId && history.some((h) => h.id === runningId))
+  /** 云端可并发：所有在跑的任务都要显示「XX 中…」，不能只认最新那一单 */
+  const runningIds = useMemo(() => {
+    const cloud = (Array.isArray(p.cloudRunningTaskIds) ? p.cloudRunningTaskIds : []).filter(Boolean)
+    return new Set<string>(cloud.length ? cloud : (runningId ? [runningId] : []))
+  }, [p.cloudRunningTaskIds, runningId])
+  /** 每张卡各自计时；非当前预览单按提交时间算，避免复用 p.elapsedSec 显示成同一时长 */
+  const [nowTick, setNowTick] = useState(Date.now())
+  useEffect(() => {
+    if (!running) return
+    setNowTick(Date.now())
+    const timer = window.setInterval(() => setNowTick(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [running])
+  const elapsedOf = (item: LocalHistoryItem) => {
+    if (item.id === runningId) return p.elapsedSec
+    const created = Number(item.createdAt)
+    return created > 0 ? Math.max(0, Math.floor((nowTick - created) / 1000)) : p.elapsedSec
+  }
+  /** 生成中的任务已经在历史卡里：由卡片自己显示「XX 中…」，不再额外盖一张顶部卡 */
+  const runningInFeed = Boolean(running && history.some((h) => runningIds.has(h.id)))
 
   // 同一张成片不要显示两次：若当前结果图已经在历史卡里出现（生成完成会自动入历史，
   // 或点「重新编辑」回看历史时被写回 resultUrl），就只保留历史卡，不再单独渲染「当前结果」卡。
@@ -351,9 +369,9 @@ export function BatchResultPanel({ p, filterToolKey, selectedTaskId, locateNonce
           p={p}
           onRestore={onRestore}
           highlighted={item.id === selectedTaskId}
-          running={Boolean(running && runningId === item.id)}
+          running={Boolean(running && runningIds.has(item.id))}
           toolLabel={toolLabel}
-          elapsedSec={p.elapsedSec}
+          elapsedSec={elapsedOf(item)}
         />
       ))}
 

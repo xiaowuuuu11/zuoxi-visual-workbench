@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
-  Brush, Check, ChevronDown, Crop, Eraser, Maximize2, Redo2, Undo2, X, ZoomIn, ZoomOut,
+  Brush, Check, ChevronDown, Crop, Eraser, Maximize2, Redo2, Scan, Trash2, Undo2, X, ZoomIn, ZoomOut,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -11,9 +11,18 @@ interface Props {
   onConfirm: (file: File) => void
 }
 
-type Mode = "crop" | "paint"
+type Mode = "crop" | "select" | "paint"
 type BrushKind = "paint" | "erase"
 type Box = { x: number; y: number; w: number; h: number }
+type SelectShape = "rect" | "round" | "ellipse"
+/** 一个已画好的选区：坐标是原图像素；样式跟随画的时候的设置，彼此独立 */
+type SelectionBox = Box & {
+  id: number
+  shape: SelectShape
+  color: string
+  width: number
+  dashed: boolean
+}
 
 const MIN_ZOOM = 0.05
 const MAX_ZOOM = 6
@@ -69,6 +78,23 @@ const PAINT_COLORS = [
   { label: "黑色", value: "#000000" },
 ]
 
+const SELECT_SHAPES: { label: string; value: SelectShape }[] = [
+  { label: "矩形", value: "rect" },
+  { label: "圆角矩形", value: "round" },
+  { label: "椭圆", value: "ellipse" },
+]
+const SELECT_COLORS = [
+  { label: "红", value: "#FF453A" },
+  { label: "橙", value: "#FF9F0A" },
+  { label: "黄", value: "#FFD60A" },
+  { label: "绿", value: "#30D158" },
+  { label: "蓝", value: "#0A84FF" },
+  { label: "白", value: "#FFFFFF" },
+  { label: "黑", value: "#111318" },
+]
+const SELECT_WIDTH_MIN = 1
+const SELECT_WIDTH_MAX = 30
+
 type Adjust = {
   brightness: number
   contrast: number
@@ -105,6 +131,8 @@ type Snap = { w: number; h: number; data: ImageData; base: ImageData }
 export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onConfirm }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const overlayRef = useRef<HTMLCanvasElement>(null)
+  /** 框选图层：只画选区描边，确认时合成进导出图，不影响底图与撤销栈 */
+  const boxCanvasRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   /** 画笔光标的圆圈（跟随指针显示当前笔刷大小） */
   const cursorRef = useRef<HTMLDivElement>(null)
@@ -120,6 +148,18 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
   /** 本次是否手动拖过滑杆：调过之后就不再被「按图片尺寸自适应」覆盖 */
   const brushTouchedRef = useRef(false)
   const [cropBox, setCropBox] = useState<Box | null>(null)
+  /** 框选 */
+  const [selectShape, setSelectShape] = useState<SelectShape>("rect")
+  const [selectColor, setSelectColor] = useState("#FF453A")
+  const [selectWidth, setSelectWidth] = useState(3)
+  const [selectDashed, setSelectDashed] = useState(true)
+  const [boxes, setBoxes] = useState<SelectionBox[]>([])
+  const [draftBox, setDraftBox] = useState<SelectionBox | null>(null)
+  const [selectedBoxId, setSelectedBoxId] = useState<number | null>(null)
+  const boxSeqRef = useRef(1)
+  /** 草稿框用 ref 同步，endStroke 读它落定，避免 setState updater 里再 setState 被严格模式执行两次 */
+  const draftBoxRef = useRef<SelectionBox | null>(null)
+  const updateDraft = (b: SelectionBox | null) => { draftBoxRef.current = b; setDraftBox(b) }
   const [ratioIdx, setRatioIdx] = useState(0)
   const [showFull, setShowFull] = useState(true)
   const [adjust, setAdjust] = useState<Adjust>(DEFAULT_ADJUST)
@@ -132,6 +172,8 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
   const drawingRef = useRef(false)
   const lastRef = useRef<{ x: number; y: number } | null>(null)
   const cropStartRef = useRef<{ x: number; y: number } | null>(null)
+  const boxStartRef = useRef<{ x: number; y: number } | null>(null)
+  const boxDragRef = useRef<{ id: number; dx: number; dy: number } | null>(null)
   const panRef = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
   const spaceRef = useRef(false)
   const undoRef = useRef<Snap[]>([])
@@ -182,6 +224,11 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
       canvas.height = h
       overlay.width = w
       overlay.height = h
+      if (boxCanvasRef.current) { boxCanvasRef.current.width = w; boxCanvasRef.current.height = h }
+      setBoxes([])
+      updateDraft(null)
+      setSelectedBoxId(null)
+      boxSeqRef.current = 1
       const ctx = canvas.getContext("2d")
       if (ctx) {
         ctx.clearRect(0, 0, w, h)
@@ -267,6 +314,7 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
     canvas.height = snap.h
     overlay.width = snap.w
     overlay.height = snap.h
+    if (boxCanvasRef.current) { boxCanvasRef.current.width = snap.w; boxCanvasRef.current.height = snap.h }
     canvas.getContext("2d")?.putImageData(snap.data, 0, 0)
     const base = document.createElement("canvas")
     base.width = snap.w
@@ -336,6 +384,54 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
     ctx.moveTo(x + arm, y + h); ctx.lineTo(x, y + h); ctx.lineTo(x, y + h - arm)
     ctx.stroke()
   }, [mode, cropBox, showFull, size, zoom])
+
+  /* ---------------- 框选图层 ---------------- */
+  /** 画单个选区：形状只影响描边路径，坐标/尺寸用原图像素 */
+  const strokeBox = (ctx: CanvasRenderingContext2D, b: SelectionBox, lineScale: number, selected: boolean) => {
+    const { x, y, w, h } = b
+    const lw = Math.max(1, b.width * lineScale)
+    ctx.save()
+    ctx.strokeStyle = b.color
+    ctx.lineWidth = lw
+    ctx.setLineDash(b.dashed ? [6 * lineScale, 4 * lineScale] : [])
+    ctx.beginPath()
+    if (b.shape === "ellipse") {
+      ctx.ellipse(x + w / 2, y + h / 2, Math.max(0.5, w / 2), Math.max(0.5, h / 2), 0, 0, Math.PI * 2)
+    } else if (b.shape === "round") {
+      const r = Math.min(w, h) * 0.16
+      ctx.moveTo(x + r, y)
+      ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r)
+      ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
+      ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r)
+      ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y)
+      ctx.closePath()
+    } else {
+      ctx.rect(x, y, w, h)
+    }
+    ctx.stroke()
+    if (selected) {
+      // 选中框：四角实心小方块，提示可整体拖动 / 删除
+      ctx.setLineDash([])
+      ctx.fillStyle = b.color
+      const s = Math.max(3, 4 * lineScale)
+      for (const [px, py] of [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]) {
+        ctx.fillRect(px - s / 2, py - s / 2, s, s)
+      }
+    }
+    ctx.restore()
+  }
+
+  useEffect(() => {
+    const boxCanvas = boxCanvasRef.current
+    if (!boxCanvas || !size.w) return
+    const ctx = boxCanvas.getContext("2d")
+    if (!ctx) return
+    ctx.clearRect(0, 0, boxCanvas.width, boxCanvas.height)
+    // 线宽按缩放反向补偿，屏幕上看起来的粗细不随缩放变化
+    const lineScale = 1 / zoom
+    for (const b of boxes) strokeBox(ctx, b, lineScale, b.id === selectedBoxId)
+    if (draftBox) strokeBox(ctx, draftBox, lineScale, false)
+  }, [boxes, draftBox, selectedBoxId, size, zoom])
 
   /* ---------------- 画笔光标 ---------------- */
   /** 把圆圈移到指针位置（相对画布显示坐标，已含缩放） */
@@ -448,6 +544,16 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
     return { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) }
   }
 
+  /** 命中检测：点到哪个选区（边框附近或内部，最后一个在上层优先） */
+  const hitBox = (p: { x: number; y: number }): SelectionBox | null => {
+    const tol = 10 / zoom
+    for (let i = boxes.length - 1; i >= 0; i--) {
+      const b = boxes[i]
+      if (p.x >= b.x - tol && p.x <= b.x + b.w + tol && p.y >= b.y - tol && p.y <= b.y + b.h + tol) return b
+    }
+    return null
+  }
+
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.preventDefault()
     const canvas = canvasRef.current
@@ -463,6 +569,24 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
       const p = getPos(e)
       cropStartRef.current = p
       setCropBox({ x: p.x, y: p.y, w: 0, h: 0 })
+      return
+    }
+    if (mode === "select") {
+      const p = getPos(e)
+      const hit = hitBox(p)
+      if (hit) {
+        // 点中已有选区：选中并进入整体拖动
+        setSelectedBoxId(hit.id)
+        boxDragRef.current = { id: hit.id, dx: p.x - hit.x, dy: p.y - hit.y }
+      } else {
+        // 空白处：开始画新框
+        setSelectedBoxId(null)
+        boxStartRef.current = p
+        updateDraft({
+          x: p.x, y: p.y, w: 0, h: 0, id: -1,
+          shape: selectShape, color: selectColor, width: selectWidth, dashed: selectDashed,
+        })
+      }
       return
     }
     pushUndo()
@@ -496,6 +620,30 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
       setCropBox(clampBox({ x, y, w, h }, size.w, size.h))
       return
     }
+    if (mode === "select") {
+      const cur = getPos(e)
+      if (boxDragRef.current) {
+        const { id, dx, dy } = boxDragRef.current
+        setBoxes((prev) => prev.map((b) => {
+          if (b.id !== id) return b
+          const x = Math.max(0, Math.min(cur.x - dx, size.w - b.w))
+          const y = Math.max(0, Math.min(cur.y - dy, size.h - b.h))
+          return { ...b, x, y }
+        }))
+        return
+      }
+      if (boxStartRef.current) {
+        const start = boxStartRef.current
+        const box = clampBox(
+          { x: Math.min(start.x, cur.x), y: Math.min(start.y, cur.y), w: Math.abs(cur.x - start.x), h: Math.abs(cur.y - start.y) },
+          size.w, size.h,
+        )
+        updateDraft({
+          ...box, id: -1, shape: selectShape, color: selectColor, width: selectWidth, dashed: selectDashed,
+        })
+      }
+      return
+    }
     if (!drawingRef.current) return
     const p = getPos(e)
     if (lastRef.current) paintLine(lastRef.current, p)
@@ -509,6 +657,17 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
       lastRef.current = null
     }
     if (mode === "crop") cropStartRef.current = null
+    if (mode === "select") {
+      boxStartRef.current = null
+      boxDragRef.current = null
+      const d = draftBoxRef.current
+      if (d && d.w >= 4 && d.h >= 4) {
+        const next = { ...d, id: boxSeqRef.current++ }
+        setBoxes((prev) => [...prev, next])
+        setSelectedBoxId(next.id)
+      }
+      updateDraft(null)
+    }
     try { canvasRef.current?.releasePointerCapture(e.pointerId) } catch { /* ignore */ }
   }
 
@@ -524,8 +683,14 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
       }
       if (e.code === "Space") { spaceRef.current = true; e.preventDefault() }
       if (e.key === "Escape") {
-        if (cropBox) setCropBox(null)
+        if (draftBox || selectedBoxId != null) { updateDraft(null); setSelectedBoxId(null); boxDragRef.current = null }
+        else if (cropBox) setCropBox(null)
         else onCancel()
+      }
+      if ((e.key === "Delete" || e.key === "Backspace") && mode === "select" && selectedBoxId != null) {
+        e.preventDefault()
+        setBoxes((prev) => prev.filter((b) => b.id !== selectedBoxId))
+        setSelectedBoxId(null)
       }
     }
     const onUp = (e: KeyboardEvent) => { if (e.code === "Space") spaceRef.current = false }
@@ -576,8 +741,14 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
     canvas.width = w
     canvas.height = h
     if (overlay) { overlay.width = w; overlay.height = h }
+    if (boxCanvasRef.current) { boxCanvasRef.current.width = w; boxCanvasRef.current.height = h }
     canvas.getContext("2d")?.drawImage(tmp, 0, 0)
     if (tmpBase) baseRef.current = tmpBase
+    // 框坐标跟随裁剪区域平移，完全落在裁剪区外的框丢掉
+    setBoxes((prev) => prev
+      .map((b) => ({ ...b, x: b.x - x, y: b.y - y }))
+      .filter((b) => b.x + b.w > 0 && b.y + b.h > 0 && b.x < w && b.y < h))
+    setSelectedBoxId(null)
     setSize({ w, h })
     setCropBox(null)
     requestAnimationFrame(() => fitToView(w, h))
@@ -631,6 +802,28 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
     const f = filterCss(adjust)
     if (f !== "none") octx.filter = f
     octx.drawImage(src, 0, 0)
+    // 框选：把选区描边合成进导出图（裁剪后尺寸变了就按裁剪区域重新定位）
+    if (boxes.length) {
+      octx.filter = "none"
+      const boxCanvas = boxCanvasRef.current
+      if (boxCanvas && boxCanvas.width === src.width && boxCanvas.height === src.height) {
+        octx.drawImage(boxCanvas, 0, 0)
+      } else {
+        // 裁剪过的图：按裁剪偏移重画每个框
+        const pendingX = Math.round(pending?.x || 0)
+        const pendingY = Math.round(pending?.y || 0)
+        const tmp = document.createElement("canvas")
+        tmp.width = src.width; tmp.height = src.height
+        const tctx = tmp.getContext("2d")
+        if (tctx) {
+          for (const b of boxes) {
+            const shifted: SelectionBox = { ...b, x: b.x - pendingX, y: b.y - pendingY }
+            strokeBox(tctx, shifted, 1, false)
+          }
+          octx.drawImage(tmp, 0, 0)
+        }
+      }
+    }
     out.toBlob((blob) => {
       if (!blob) return
       onConfirm(new File([blob], "edited.png", { type: "image/png" }))
@@ -652,6 +845,7 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
           <div className="absolute left-1/2 flex -translate-x-1/2 items-center gap-1.5">
             {([
               { key: "crop" as Mode, label: "裁剪", icon: <Crop className="h-3.5 w-3.5" /> },
+              { key: "select" as Mode, label: "框选", icon: <Scan className="h-3.5 w-3.5" /> },
               { key: "paint" as Mode, label: "涂抹", icon: <Brush className="h-3.5 w-3.5" /> },
             ]).map((t) => (
               <button
@@ -706,7 +900,7 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
                   height: dispH,
                   filter: cssFilter,
                   // 涂抹模式隐藏系统十字光标，改用圆圈指示笔刷大小
-                  cursor: mode === "crop" ? "crosshair" : "none",
+                  cursor: mode === "paint" ? "none" : "crosshair",
                 }}
               />
               {mode === "paint" && (
@@ -724,6 +918,12 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
               )}
               <canvas
                 ref={overlayRef}
+                className="pointer-events-none absolute left-0 top-0"
+                style={{ width: dispW, height: dispH }}
+              />
+              {/* 框选图层：描边画在这层，指针事件仍由底下的主 canvas 接收 */}
+              <canvas
+                ref={boxCanvasRef}
                 className="pointer-events-none absolute left-0 top-0"
                 style={{ width: dispW, height: dispH }}
               />
@@ -842,6 +1042,126 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
                     ))}
                   </div>
                   )}
+                </section>
+              </>
+            ) : mode === "select" ? (
+              <>
+                <section className="rounded-xl border border-[#EDEEF1] p-3.5">
+                  <div className="mb-2.5 text-[13px] font-medium text-[#1F2430]">框选形状</div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {SELECT_SHAPES.map((sh) => (
+                      <button
+                        key={sh.value}
+                        type="button"
+                        onClick={() => setSelectShape(sh.value)}
+                        className={cn(
+                          "h-8 rounded-md border text-[12px] transition-colors",
+                          selectShape === sh.value
+                            ? "border-[#D9C08C] bg-[#FDF6E9] text-[#8A6A24]"
+                            : "border-[#E5E7EB] bg-white text-[#374151] hover:border-[#DCC9A4]",
+                        )}
+                      >
+                        {sh.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-[11px] leading-relaxed text-[#9AA0AA]">新画的框用此形状；已画好的框各自保留原形状。</p>
+                </section>
+
+                <section className="rounded-xl border border-[#EDEEF1] p-3.5">
+                  <div className="mb-2.5 text-[13px] font-medium text-[#1F2430]">框线颜色</div>
+                  <div className="flex flex-wrap gap-2">
+                    {SELECT_COLORS.map((c) => (
+                      <button
+                        key={c.value}
+                        type="button"
+                        title={c.label}
+                        onClick={() => setSelectColor(c.value)}
+                        className={cn(
+                          "flex h-8 w-8 items-center justify-center rounded-md border transition-colors",
+                          selectColor === c.value
+                            ? "border-[#8A6A24] ring-2 ring-[#D9C08C]"
+                            : "border-[#E5E7EB] hover:border-[#DCC9A4]",
+                        )}
+                      >
+                        <span className="h-4 w-4 rounded-sm border border-black/10" style={{ background: c.value }} />
+                      </button>
+                    ))}
+                  </div>
+                </section>
+
+                <section className="rounded-xl border border-[#EDEEF1] p-3.5">
+                  <div className="mb-1 flex items-center justify-between">
+                    <span className="text-[13px] font-medium text-[#1F2430]">框线粗细</span>
+                    <span className="text-[12px] tabular-nums text-[#8A909B]">{selectWidth}px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={SELECT_WIDTH_MIN}
+                    max={SELECT_WIDTH_MAX}
+                    value={selectWidth}
+                    onChange={(e) => setSelectWidth(Number(e.target.value))}
+                    className={RANGE_CLS}
+                  />
+                  <label className="mt-3 flex cursor-pointer items-center gap-1.5 text-[12px] text-[#5B6270]">
+                    <input
+                      type="checkbox"
+                      checked={selectDashed}
+                      onChange={(e) => setSelectDashed(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-[#C0A16B]"
+                    />
+                    虚线描边
+                  </label>
+                </section>
+
+                <section className="rounded-xl border border-[#EDEEF1] p-3.5">
+                  <div className="mb-2.5 flex items-center justify-between">
+                    <span className="text-[13px] font-medium text-[#1F2430]">选区（{boxes.length}）</span>
+                    <button
+                      type="button"
+                      disabled={!boxes.length}
+                      onClick={() => { setBoxes([]); setSelectedBoxId(null) }}
+                      className="text-[12px] text-[#8A909B] transition-colors hover:text-[#B4433B] disabled:opacity-40"
+                    >
+                      清空全部
+                    </button>
+                  </div>
+                  {boxes.length === 0 ? (
+                    <p className="text-[11px] leading-relaxed text-[#9AA0AA]">在左侧图片上按住拖拽即可画框，数量不限。</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {boxes.map((b, i) => (
+                        <div
+                          key={b.id}
+                          onClick={() => setSelectedBoxId(b.id)}
+                          className={cn(
+                            "flex cursor-pointer items-center gap-2 rounded-md border px-2 py-1.5 text-[12px] transition-colors",
+                            selectedBoxId === b.id ? "border-[#D9C08C] bg-[#FDF6E9]" : "border-[#EDEEF1] hover:bg-[#F7F8FA]",
+                          )}
+                        >
+                          <span className="h-3 w-3 shrink-0 rounded-sm border border-black/10" style={{ background: b.color }} />
+                          <span className="flex-1 text-[#5B6270]">
+                            选区 {i + 1} · {SELECT_SHAPES.find((sh) => sh.value === b.shape)?.label || b.shape}
+                          </span>
+                          <button
+                            type="button"
+                            title="删除此框"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setBoxes((prev) => prev.filter((x) => x.id !== b.id))
+                              if (selectedBoxId === b.id) setSelectedBoxId(null)
+                            }}
+                            className="flex h-5 w-5 items-center justify-center rounded text-[#A7ADB8] hover:bg-white hover:text-[#B4433B]"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <p className="mt-2.5 text-[11px] leading-relaxed text-[#9AA0AA]">
+                    点框可选中并拖动位置；选中后按 Delete 删除。框会画进导出的图片里。
+                  </p>
                 </section>
               </>
             ) : (

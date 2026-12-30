@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate } from "react-router-dom"
 import { Toaster } from "@/components/ui/sonner"
+import { AppUpdater } from "@/components/workbench/common/AppUpdater"
 import { ImageSaveChoiceDialog } from "@/components/workbench/common/ImageSaveChoiceDialog"
 import WorkbenchRoute from "@/pages/Workbench/index.tsx"
 
@@ -13,6 +14,7 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <ImageSaveChoiceDialog />
+      <AppUpdater />
       <Toaster position="top-center" richColors closeButton />
     </>
   )

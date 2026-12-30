@@ -6,9 +6,20 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "start": "node server.cjs",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check-update": "node scripts/update.cjs --check",
+    "apply-update": "node scripts/update.cjs --apply",
+    "pack": "node scripts/pack.cjs",
+    "release": "node scripts/release.cjs"
+  },
+  "update": {
+    "repo": "xiaowuuuu11/zuoxi-visual-workbench",
+    "channel": "stable",
+    "autoCheckOnStart": true,
+    "assetPrefix": "zuoxi-visual-workbench-"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

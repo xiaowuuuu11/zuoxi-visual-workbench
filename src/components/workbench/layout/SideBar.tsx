@@ -2,6 +2,7 @@ import { useState, useEffect } from "react"
 import { cn } from "@/lib/utils"
 import { CREATIVE_BOARDS } from "@/config/creativeBoards"
 import { RETOUCH_BOARDS } from "@/config/retouchBoards"
+import { UpdateVersionChip } from "@/components/workbench/common/AppUpdater"
 import {
   LayoutGrid, Library, ReceiptText,
   KeyRound, PanelLeftClose, PanelLeftOpen, UserRound,
@@ -139,9 +140,12 @@ export function SideBar({ activeKey, onSelect, mobileOpen, onCloseMobile }: Side
 
         {!collapsed && (
           <div className="border-t border-border/60 px-4 py-2.5">
-            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground/70">
-              <LayoutGrid className="h-3 w-3 shrink-0" />
-              <span>左西视觉工作台</span>
+            <div className="flex items-center justify-between gap-1.5 text-[11px] text-muted-foreground/70">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <LayoutGrid className="h-3 w-3 shrink-0" />
+                <span className="truncate">左西视觉工作台</span>
+              </div>
+              <UpdateVersionChip />
             </div>
           </div>
         )}

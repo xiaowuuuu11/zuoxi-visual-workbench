@@ -15,6 +15,7 @@ import { readUsageLog, summarizeUsage } from "@/lib/usageLog"
 import { formatCredits } from "@/lib/credits"
 import { ImageSaveSettings } from "@/components/workbench/common/ImageSaveSettings"
 import { StorageSettingsCard } from "@/components/workbench/common/StorageManage"
+import { RhAccountCard } from "@/components/workbench/account/RhAccountCard"
 import { WB_BTN_PRIMARY, WB_BTN_SECONDARY, WorkbenchDialog } from "@/components/workbench/common/WorkbenchDialog"
 
 /**
@@ -72,6 +73,9 @@ export function AccountSettings() {
 
   return (
     <div className="space-y-4">
+      {/* RunningHub 账号绑定与余额 */}
+      <RhAccountCard />
+
       {/* 资料卡 */}
       <section className="rounded-2xl border border-[#ECEBE4] bg-white px-5 py-4">
         <div className="flex flex-wrap items-center justify-between gap-4">

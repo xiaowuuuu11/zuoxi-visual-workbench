@@ -104,6 +104,9 @@ function runningHubProxyPlugin() {
       // /__rh-ai/<model>/* and /__rh-ai/query are AI-site model proxy fallbacks.
       forward('/__rh', 'https://llm.runninghub.ai/v1')
       forward('/__rh-ai', 'https://www.runninghub.ai/openapi/v2')
+      // 账号管理：RunningHub 账户信息（/uc/openapi/accountStatus 不在 /openapi/v2 下）
+      forward('/__rh-account', 'https://www.runninghub.cn')
+      forward('/__rh-ai-account', 'https://www.runninghub.ai')
     },
   }
 }

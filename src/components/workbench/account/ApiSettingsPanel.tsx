@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import {
   Boxes,
   Check,
@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react"
 import { loadRhConfig, saveRhConfig } from "@/lib/rhStore"
+import { RH_CONFIG_UPDATED } from "@/lib/rhAccount"
 import { cn } from "@/lib/utils"
 
 const RH_KEYS_URL = "https://www.runninghub.cn/call-api/bill-task?tab=keys"
@@ -77,7 +78,7 @@ function cleanKey(v: string): string {
  * （workbench_runninghub_v1），平台各条云端链路都会读取这里。
  */
 export function ApiSettingsPanel() {
-  const [cfg] = useState(() => loadRhConfig())
+  const [cfg, setCfg] = useState(() => loadRhConfig())
   const [values, setValues] = useState<Record<KeyField, string>>(() => ({
     cnApiKey: cfg.cnApiKey || "",
     cnWalletKey: cfg.cnWalletKey || "",
@@ -95,6 +96,28 @@ export function ApiSettingsPanel() {
     cnWalletKey: cleanKey(cfg.cnWalletKey || ""),
     cnSharedApiKey: cleanKey(cfg.cnSharedApiKey || ""),
   }))
+
+  // 账号管理绑定/同步 RH Key 后，实时刷新这里的输入框
+  useEffect(() => {
+    const reload = () => {
+      const latest = loadRhConfig()
+      const next = {
+        cnApiKey: cleanKey(latest.cnApiKey || ""),
+        cnWalletKey: cleanKey(latest.cnWalletKey || ""),
+        cnSharedApiKey: cleanKey(latest.cnSharedApiKey || ""),
+      }
+      setCfg(latest)
+      setValues(next)
+      setSavedSnapshot(next)
+      setSavedAt(Date.now())
+    }
+    window.addEventListener(RH_CONFIG_UPDATED, reload)
+    window.addEventListener("storage", reload)
+    return () => {
+      window.removeEventListener(RH_CONFIG_UPDATED, reload)
+      window.removeEventListener("storage", reload)
+    }
+  }, [])
 
   const isDirty = (Object.keys(values) as KeyField[]).some(
     (k) => cleanKey(values[k]) !== savedSnapshot[k],
@@ -344,7 +367,7 @@ export function ApiSettingsPanel() {
       </div>
 
       <p className="px-1 text-[11px] leading-relaxed text-muted-foreground">
-        提示：换浏览器、换电脑或清除站点数据后需要重新填写。国内站三类 Key 分工不同（RH 币 / 钱包 / 企业级-共享），建议按上方用途全部配置完整。
+        提示：也可以在「账号管理 → RunningHub 账号」绑定自己的 RH Key，工作台会自动识别密钥类型并填入对应字段。国内站三类 Key 分工不同（RH 币 / 钱包 / 企业级-共享），模型 API 仅支持企业级-共享 Key。
       </p>
     </div>
   )

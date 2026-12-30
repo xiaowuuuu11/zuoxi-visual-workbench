@@ -401,6 +401,13 @@ function handleRequest(req, res) {
   if (pathname.startsWith('/__rh')) {
     return proxyTo(req, res, { prefix: '/__rh', protocol: 'https:', hostname: 'www.runninghub.cn', port: 443, basePath: '/openapi/v2' });
   }
+  // 账号管理：RunningHub 账户信息（/uc/openapi/accountStatus 等不在 /openapi/v2 下）
+  if (pathname.startsWith('/__rh-account')) {
+    return proxyTo(req, res, { prefix: '/__rh-account', protocol: 'https:', hostname: 'www.runninghub.cn', port: 443, basePath: '' });
+  }
+  if (pathname.startsWith('/__rh-ai-account')) {
+    return proxyTo(req, res, { prefix: '/__rh-ai-account', protocol: 'https:', hostname: 'www.runninghub.ai', port: 443, basePath: '' });
+  }
   return serveStatic(req, res, pathname);
 }
 

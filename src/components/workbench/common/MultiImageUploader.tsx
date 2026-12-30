@@ -3,6 +3,8 @@ import { X, UploadCloud, Trash2, FolderOpen, Pencil, ZoomIn, GripVertical, Plus 
 import { cn } from "@/lib/utils"
 import { DrawingCanvas } from "./DrawingCanvas"
 import { ImageLightbox } from "./ImageLightbox"
+import { ImageSourceDialog } from "./ImageSourceDialog"
+import { AssetPickerDialog } from "./DropUploadBox"
 import { useImageLimitGate } from "./ImageCompressDialog"
 import {
   UPLOAD_EMPTY_BLOCK,
@@ -49,6 +51,8 @@ interface MultiImageUploaderProps {
   large?: boolean
   /** 横幅空态：整块虚线上传框 + 行内「+ 上传或选择图片」，高清放大专用 */
   banner?: boolean
+  /** 横幅空态显示的文案（默认「上传或选择图片」） */
+  bannerLabel?: string
 }
 
 const REORDER_MIME = "application/x-workbench-slot-index"
@@ -57,37 +61,82 @@ export function MultiImageUploader({
   label, items, maxCount = 10, onChange, onUpload, onPickLibrary,
   libraryLabel = "历史记录",
   onClearAll, examples, badgeStartIndex, badgeConstant, hint, composer, tone = "warm", large = false, banner = false,
+  bannerLabel = "上传或选择图片",
 }: MultiImageUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null)
+  /** 点上传框先弹「本地上传 / 历史记录」二选一 */
+  const [sourceOpen, setSourceOpen] = useState(false)
+  /** 调用方没接 onPickLibrary 时，用内置的历史成片弹窗 */
+  const [internalHistoryOpen, setInternalHistoryOpen] = useState(false)
+  const openSource = () => setSourceOpen(true)
+  const chooseLocal = () => {
+    setSourceOpen(false)
+    inputRef.current?.click()
+  }
+  const chooseHistory = () => {
+    setSourceOpen(false)
+    if (onPickLibrary) onPickLibrary()
+    else setInternalHistoryOpen(true)
+  }
   const [fileDragOver, setFileDragOver] = useState(false)
   const [editingIdx, setEditingIdx] = useState<number | null>(null)
   const [previewIdx, setPreviewIdx] = useState<number | null>(null)
   const [dragFromIdx, setDragFromIdx] = useState<number | null>(null)
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null)
-  /** 预览加载失败时，用 file 重生 blob URL 的兜底 */
-  const healedRef = useRef<Set<string>>(new Set())
+  /** 预览地址被共享给任务快照/历史回填，绝不在这里 revoke；失效时按 file 重生 */
+  const healCountRef = useRef<Map<string, number>>(new Map())
   const limitGate = useImageLimitGate()
 
-  // items 整体替换时清掉已修复标记
+  // items 整体替换时清掉修复计数
   useEffect(() => {
-    healedRef.current = new Set()
+    healCountRef.current = new Map()
   }, [items.map((it) => it.id).join("|")])
 
   const healPreview = (idx: number) => {
     const it = items[idx]
-    if (!it?.file || healedRef.current.has(it.id)) return
-    healedRef.current.add(it.id)
-    try {
-      if (it.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(it.previewUrl)
-    } catch { /* ignore */ }
+    if (!it) return
+    const tries = healCountRef.current.get(it.id) || 0
+    if (tries >= 3) return
+    healCountRef.current.set(it.id, tries + 1)
     const next = [...items]
-    next[idx] = {
-      ...it,
-      previewUrl: URL.createObjectURL(it.file),
-      status: "done",
+    // 用副本建 URL，避免 IDB Blob / 旧 ArrayBuffer 造成的空图
+    if (it.file && it.file.size >= 32) {
+      try {
+        const copy = new Blob([it.file], { type: it.file.type || "image/png" })
+        next[idx] = { ...it, previewUrl: URL.createObjectURL(copy), status: "done" }
+      } catch {
+        return
+      }
+    } else if (it.serverUrl && /^https?:\/\//i.test(it.serverUrl)) {
+      next[idx] = { ...it, previewUrl: it.serverUrl, status: "done" }
+    } else {
+      return
     }
     onChange(next)
   }
+
+  // 主动巡检：即使同一 src 复用没触发 onError，也能把失效预览救回来
+  useEffect(() => {
+    if (!items.length) return
+    let alive = true
+    const check = async () => {
+      for (let idx = 0; idx < items.length; idx++) {
+        const url = items[idx]?.previewUrl
+        if (!url || !url.startsWith("blob:")) continue
+        const ok = await new Promise<boolean>((resolve) => {
+          const im = new Image()
+          im.onload = () => resolve(true)
+          im.onerror = () => resolve(false)
+          im.src = url
+        })
+        if (!ok && alive) healPreview(idx)
+      }
+    }
+    void check()
+    const timer = window.setInterval(() => { void check() }, 5000)
+    return () => { alive = false; window.clearInterval(timer) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items])
 
   const addFiles = (files: FileList | File[]) => {
     const arr = Array.from(files)
@@ -103,15 +152,13 @@ export function MultiImageUploader({
 
   const removeAt = (idx: number) => {
     const next = [...items]
-    const removed = next.splice(idx, 1)[0]
-    if (removed?.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(removed.previewUrl)
+    next.splice(idx, 1)
     onChange(next)
   }
 
   const applyReplace = (idx: number, file: File) => {
     const next = [...items]
     const old = next[idx]
-    if (old?.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(old.previewUrl)
     next[idx] = {
       ...old,
       id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -149,9 +196,7 @@ export function MultiImageUploader({
   }
 
   const clearAll = () => {
-    items.forEach((it) => {
-      if (it.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(it.previewUrl)
-    })
+    // 预览 URL 可能被其它快照共享，不在这里 revoke
     onChange([])
     onClearAll?.()
   }
@@ -283,7 +328,7 @@ export function MultiImageUploader({
             <button
               type="button"
               title="上传参考图"
-              onClick={() => inputRef.current?.click()}
+              onClick={openSource}
               className={cn(
                 "flex shrink-0 flex-col items-center justify-center transition-all",
                 large ? "h-[112px] w-[112px] rounded-xl" : tone === "cool" ? "h-[60px] w-[60px] rounded-[14px]" : "h-[68px] w-[68px] rounded-xl",
@@ -325,6 +370,18 @@ export function MultiImageUploader({
             }}
           />
         )}
+        <ImageSourceDialog
+          open={sourceOpen}
+          onClose={() => setSourceOpen(false)}
+          onLocal={chooseLocal}
+          onHistory={chooseHistory}
+        />
+        <AssetPickerDialog
+          open={internalHistoryOpen}
+          onClose={() => setInternalHistoryOpen(false)}
+          onPick={(file) => addFiles([file])}
+          title="从历史记录选择"
+        />
       </>
     )
   }
@@ -393,12 +450,12 @@ export function MultiImageUploader({
               <div className={cn(UPLOAD_BANNER, "cursor-default", fileDragOver && UPLOAD_DRAG_ACTIVE)}>
                 <button
                   type="button"
-                  onClick={() => inputRef.current?.click()}
+                  onClick={openSource}
                   className="flex items-center justify-center gap-2 text-[13px] font-medium text-foreground"
                   aria-label="点击或拖拽上传图片"
                 >
                   <Plus className="h-4 w-4 text-muted-foreground" strokeWidth={1.7} />
-                  上传或选择图片
+                  {bannerLabel}
                 </button>
                 {onPickLibrary && (
                   <button
@@ -417,7 +474,7 @@ export function MultiImageUploader({
           <div className="flex flex-col items-center justify-center gap-2 px-4 py-8">
             <button
               type="button"
-              onClick={() => inputRef.current?.click()}
+              onClick={openSource}
               className={cn(UPLOAD_TILE, "cursor-pointer")}
               aria-label="点击或拖拽上传图片"
             >
@@ -585,7 +642,7 @@ export function MultiImageUploader({
                   type="button"
                   title="添加图片"
                   aria-label="添加图片"
-                  onClick={() => inputRef.current?.click()}
+                  onClick={openSource}
                   className={cn(
                     "flex shrink-0 items-center justify-center rounded-[10px] transition-all",
                     large ? "h-[112px] w-[112px]" : "h-[76px] w-[76px]",
@@ -652,6 +709,18 @@ export function MultiImageUploader({
           <FolderOpen className="h-3 w-3" /> {libraryLabel}
         </button>
       )}
+      <ImageSourceDialog
+        open={sourceOpen}
+        onClose={() => setSourceOpen(false)}
+        onLocal={chooseLocal}
+        onHistory={chooseHistory}
+      />
+      <AssetPickerDialog
+        open={internalHistoryOpen}
+        onClose={() => setInternalHistoryOpen(false)}
+        onPick={(file) => addFiles([file])}
+        title="从历史记录选择"
+      />
     </div>
   )
 }

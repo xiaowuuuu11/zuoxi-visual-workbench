@@ -3,6 +3,8 @@ import { createPortal } from "react-dom"
 import { ChevronLeft, ChevronRight, Copy, Download, Minus, Plus, RotateCcw, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { withSaveExtension } from "@/lib/imageSavePreferences"
+import { promptImageSaveChoice } from "@/lib/imageSave"
 
 interface ImageLightboxProps {
   images: string[]
@@ -229,8 +231,14 @@ export function ImageLightbox({
   const download = async (e: React.MouseEvent) => {
     e.stopPropagation()
     try {
+      const choice = await promptImageSaveChoice()
+      if (!choice) return
       const { downloadImage } = await import("@/lib/download")
-      await downloadImage(current, `product-${Date.now()}.png`)
+      await downloadImage(current, withSaveExtension(`product-${Date.now()}`, choice.format), {
+        format: choice.format,
+        // 素材预览不走历史归档，只跟随本次选择的本地下载方式
+        saveMode: choice.mode,
+      })
       const { recordDownload } = await import("@/lib/downloadStats")
       // 用序号作稳定键；纯 URL/blob 会变，不能用来去重
       recordDownload(`lightbox#${index}`)

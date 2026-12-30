@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import {
   Select,
   SelectContent,
@@ -13,8 +13,10 @@ import { MultiImageUploader, type SlotItem } from "@/components/workbench/common
 import { HINT_BAR } from "@/components/workbench/common/uploadTheme"
 import { PARAM_PANEL_WIDTH_CLASS, RECENT_TASKS_RAIL_WIDTH_CLASS } from "@/components/workbench/common/layoutTheme"
 import { useCreativePrice } from "@/lib/creativePrice"
-import { CREATIVE_RESOLUTION_LABELS, creativeResolutionOptions, normalizeCreativeResolution } from "@/config/creativeApi"
-import { SEEDREAM_MODEL_DEFS, resolveCreativeSlug } from "@/config/creativeModels"
+import { rememberToolQuote } from "@/lib/usageLog"
+import { creativeResolutionOptions, normalizeCreativeAspectRatio, normalizeCreativeResolution } from "@/config/creativeApi"
+import { CreativeOutputSettings } from "@/components/workbench/common/CreativeOutputSettings"
+import { CREATIVE_MODEL_DEFS, resolveCreativeSlug } from "@/config/creativeModels"
 import {
   MODEL_SET_ANGLES,
   MODEL_SET_BG_MODES,
@@ -25,8 +27,10 @@ import {
   calcModelSetPlan,
   modelSetInputImageCount,
   modelSetViewsFor,
+  resolveModelSetProfile,
   type ModelSetAngleKey,
 } from "@/config/modelSet"
+import { getModelSetRecognitionError, recognizeModelSetImages } from "@/lib/modelSetRecognize"
 import { cn } from "@/lib/utils"
 import type { WorkbenchProps } from "@/pages/Workbench/useWorkbench"
 import { Wand2 } from "lucide-react"
@@ -35,7 +39,6 @@ interface Props {
   p: WorkbenchProps
 }
 
-const RATIO_OPTIONS = ["3:4", "4:5", "1:1", "9:16", "16:9", "4:3"]
 
 /**
  * 模特套图 —— 对照格调「模特套图」页：
@@ -53,6 +56,9 @@ export function ModelSetTool({ p }: Props) {
   const [locateNonce, setLocateNonce] = useState(0)
   /** 「查看本次提示词」里预览哪个角度（侧面/背面才是真正有争议的那两张） */
   const [peekAngle, setPeekAngle] = useState<ModelSetAngleKey>("front")
+  /** 自动识别（童装/成人、男/女、服装类型）状态，只读展示，不需要用户填 */
+  const [recogStatus, setRecogStatus] = useState<"idle" | "loading" | "done" | "failed">("idle")
+  const [recogError, setRecogError] = useState("")
 
   useEffect(() => {
     if (p.isGenerating) {
@@ -63,10 +69,10 @@ export function ModelSetTool({ p }: Props) {
 
   // 首次进入补齐默认参数（历史任务回填过的不覆盖）
   useEffect(() => {
-    if (!scalars.msModel) setScalar("msModel", "seedream5.5")
-    if (!scalars.msRatio) setScalar("msRatio", "3:4")
+    if (!scalars.msModel) setScalar("msModel", "seedream5.0flash")
+    if (!scalars.msRatio) setScalar("msRatio", "auto")
     if (!scalars.msResolution) setScalar("msResolution", "2k")
-    if (!scalars.msBgMode) setScalar("msBgMode", "keep")
+    if (!scalars.msBgMode) setScalar("msBgMode", "fixed")
     if (scalars.msFrontCount == null) setScalar("msFrontCount", "5")
     if (scalars.msSideCount == null) setScalar("msSideCount", "0")
     if (scalars.msBackCount == null) setScalar("msBackCount", "0")
@@ -76,13 +82,59 @@ export function ModelSetTool({ p }: Props) {
   const modelSlot = slots.modelImage
   const setRefSlot = slots.setRefImage
   const hasModel = Boolean(modelSlot?.previewUrl || modelSlot?.file)
-  const hasSetRef = Boolean(setRefSlot?.previewUrl || setRefSlot?.file)
-  const isLocalRuntime = (p.effectiveRuntimeMode || p.runtimeMode) === "local"
+  const profile = resolveModelSetProfile(scalars)
+
+  // 上传模特图 / 服装图后自动识别，结果直接写进参数（页面不再让用户手选分类）
+  // setScalar 每次渲染都是新函数，不能放进依赖：否则识别写回 scalars 后 effect 重跑，
+  // 状态被反复重置成「正在识别」，永远停不下来。
+  const setScalarRef = useRef(setScalar)
+  setScalarRef.current = setScalar
+  const modelRecogSource = modelSlot?.file || modelSlot?.previewUrl || null
+  const garmentRecogSource = garmentItems[0]?.file || garmentItems[0]?.previewUrl || null
+  // 套图参考图只用来触发「重新判断」的刷新，不参与分类；分类始终看模特图 + 服装图。
+  const setRefRecogSource = setRefSlot?.file || setRefSlot?.previewUrl || null
+  useEffect(() => {
+    if (!modelRecogSource) {
+      setRecogStatus("idle")
+      setRecogError("")
+      return
+    }
+    let alive = true
+    setRecogStatus("loading")
+    setRecogError("")
+    const timer = window.setTimeout(() => {
+      void recognizeModelSetImages({ model: modelRecogSource, garment: garmentRecogSource }).then((r) => {
+        if (!alive) return
+        const apply = setScalarRef.current
+        if (!r) {
+          // 识别不可用：清空分类字段，提示词切到不假设人群的通用写法（不硬猜童装男童）
+          apply("msModelGender", "")
+          apply("msModelAge", "")
+          apply("msGarmentType", "")
+          apply("msGarmentGender", "")
+          apply("msGarmentAge", "")
+          setRecogError(getModelSetRecognitionError())
+          setRecogStatus("failed")
+          return
+        }
+        apply("msModelGender", r.modelGender)
+        apply("msModelAge", r.modelAge)
+        apply("msGarmentType", r.garmentType)
+        apply("msGarmentGender", r.garmentGender)
+        apply("msGarmentAge", r.garmentAge)
+        setRecogStatus("done")
+      })
+    }, 250)
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
+  }, [modelRecogSource, garmentRecogSource, setRefRecogSource])
 
   const plan = useMemo(() => calcModelSetPlan(garmentItems.length, scalars), [garmentItems.length, scalars])
 
   const modelSlug = resolveCreativeSlug(
-    String(scalars.msModel ?? "seedream5.5"), "image", SEEDREAM_MODEL_DEFS,
+    String(scalars.msModel ?? "seedream5.0flash"), "image", CREATIVE_MODEL_DEFS,
   )
   const resolution = normalizeCreativeResolution(String(scalars.msResolution ?? "2k"))
   useEffect(() => {
@@ -90,30 +142,35 @@ export function ModelSetTool({ p }: Props) {
   }, [modelSlug, resolution, setScalar])
 
   const creativePrice = useCreativePrice(
-    !isLocalRuntime && plan.totalImages > 0
+    plan.totalImages > 0
       ? {
           toolKey: "model-set",
           imageCount: plan.totalImages,
-          inputImageCount: modelSetInputImageCount(true, false),
+          inputImageCount: modelSetInputImageCount(true),
           model: modelSlug,
           resolution,
-          aspectRatio: String(scalars.msRatio ?? "3:4"),
+          aspectRatio: normalizeCreativeAspectRatio(scalars.msRatio),
         }
       : null,
   )
-  const priceLabel = isLocalRuntime ? null : creativePrice.totalText
+  const priceLabel = creativePrice.totalText
+  // 记住当前实时报价（元/张）：任务结束后按成片张数折算本次消耗，写进「消耗记录」
+  useEffect(() => {
+    if (creativePrice.unitPrice == null) return
+    rememberToolQuote("model-set", { unitPrice: creativePrice.unitPrice, model: modelSlug })
+  }, [creativePrice.unitPrice, modelSlug])
   // 按钮里只放「≈22积分」这种紧凑写法：参数行要同时排 模型 / 比例 / 清晰度，
   // 带空格或「/ 2 张」会把分辨率挤成省略号。估算值前面加 ≈。
-  const priceAmount = !isLocalRuntime && creativePrice.totalCredits != null
+  const priceAmount = creativePrice.totalCredits != null
     ? `${creativePrice.estimated ? "≈" : ""}${creativePrice.totalCredits}积分`
     : null
 
-  const bgMode = MODEL_SET_BG_MODES.find((m) => m.value === String(scalars.msBgMode ?? "keep")) || MODEL_SET_BG_MODES[0]
+  const bgMode = MODEL_SET_BG_MODES.find((m) => m.value === String(scalars.msBgMode ?? "fixed")) || MODEL_SET_BG_MODES[0]
 
   /** 预览：该角度按当前张数实际会发出的所有视角（张数为 0 时按 1 张演示） */
   const peekViews = useMemo(
-    () => modelSetViewsFor(peekAngle, Math.max(1, plan.counts[peekAngle] || 0)),
-    [peekAngle, plan.counts],
+    () => modelSetViewsFor(peekAngle, Math.max(1, plan.counts[peekAngle] || 0), scalars),
+    [peekAngle, plan.counts, scalars],
   )
   const promptPreview = useMemo(
     () =>
@@ -123,7 +180,7 @@ export function ModelSetTool({ p }: Props) {
           return `${head}${buildModelSetPrompt(scalars, v)}`
         })
         .join("\n\n"),
-    [peekViews, scalars, hasSetRef, peekAngle, plan.counts.front],
+    [peekViews, scalars],
   )
 
   const locateTask = (id: string) => {
@@ -185,14 +242,14 @@ export function ModelSetTool({ p }: Props) {
                   <DropUploadBox
                     label="模特图"
                     compact
-                    badge={1}
+                    badge={3}
                     value={modelSlot?.previewUrl ?? null}
                     onChange={(f) => handleSlotChange("modelImage", f)}
                     onPickLibrary={() => setPicker({ open: true, target: "model" })}
                   />
                 </div>
                 <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
-                  长相、机位、景别与背景以此图为准。最好是一张单人全身照；多格头像拼图也能用，但身体会被重画
+                  只用来定人脸与身材；姿势、机位、景别与背景以套图参考图为准
                 </p>
               </div>
             </div>
@@ -210,15 +267,29 @@ export function ModelSetTool({ p }: Props) {
                 <DropUploadBox
                   label="套图参考图"
                   compact
-                  badge={3}
+                  badge={1}
                   value={setRefSlot?.previewUrl ?? null}
                   onChange={(f) => handleSlotChange("setRefImage", f)}
                   onPickLibrary={() => setPicker({ open: true, target: "setRef" })}
                 />
               </div>
               <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
-                生成图角度需与这张参考图一致；背景相似度在下面「选择方式」里调。
+                生成图角度、构图、景别与穿搭层次都以这张参考图为准，只改变模特姿势；背景相似度在下面「选择方式」里调。
               </p>
+            </div>
+
+            {/* 自动识别：按模特图 / 服装图自动判断童装或成人、男孩或女孩、服装品类，只展示不让填 */}
+            <div className="flex items-start gap-1.5 rounded-lg border border-[#EEEDE6] bg-[#F7F6F1] px-2.5 py-2 text-[10px] leading-snug text-muted-foreground">
+              <span className="shrink-0 font-medium text-foreground/70">自动识别</span>
+              <span>
+                {recogStatus === "loading"
+                  ? "正在识别模特与服装…"
+                  : recogStatus === "failed"
+                    ? `没能自动识别${recogError ? `（${recogError}）` : ""}，按通用提示词出图（不假定童装/成人与男女）`
+                    : recogStatus === "done"
+                      ? `已识别：${profile.title}${profile.garmentLabel ? ` · ${profile.garmentLabel}` : ""}（已自动写入提示词）`
+                      : "上传模特图后自动判断人群与服装类型；识别不可用时按通用提示词出图，不需要手选"}
+              </span>
             </div>
 
             {/* 选择方式：背景处理（三档横排，对齐格调） */}
@@ -325,7 +396,7 @@ export function ModelSetTool({ p }: Props) {
                 </div>
               </div>
               <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
-图序固定：@图1 套图参考（定姿势、道具、光影、构图）→ @图2 模特（定人）→ @图3 服装（定款式）。同一角度出 N 张相似款，不做原地转身。
+图序：图1 套图参考（定构图/背景/光影）→ 图2 服装（定款式）→ 图3 模特（定人）。姿势按自动识别的人群与服装品类从内置姿势库匹配、按张数轮换（当前：{profile.title}）。
               </p>
             </details>
           </div>
@@ -337,52 +408,33 @@ export function ModelSetTool({ p }: Props) {
                 value={String(scalars.prompt ?? "")}
                 onChange={(e) => setScalar("prompt", e.target.value)}
                 rows={2}
-                placeholder="请输入您的需求，例如模特姿势幅度大一些等"
+                placeholder="请输入您的需求，例如让孩子笑得更开心、动作活泼一点等"
                 className="block w-full resize-none bg-transparent px-3 py-2.5 text-[12px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground/70"
               />
               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-[#E5E4DC] px-2 py-1.5">
                 <Select
-                  value={SEEDREAM_MODEL_DEFS.some((m) => m.id === String(scalars.msModel ?? "")) ? String(scalars.msModel) : "seedream5.5"}
+                  value={CREATIVE_MODEL_DEFS.some((m) => m.id === String(scalars.msModel ?? "")) ? String(scalars.msModel) : "seedream5.0flash"}
                   onValueChange={(v) => setScalar("msModel", v)}
                 >
                   <SelectTrigger
-                    title="套图对参考图保真要求高：优先 seedream5.5 / 5.0pro；5.0flash 出图快，但容易忽略模特图的姿势与构图"
-                    className="h-7 w-auto rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]"
+                    title="与格调一致：MQ-Flash（seedream5.0flash）。也可切换其他模型，但出图风格与速度会不同"
+                    className="h-7 w-auto shrink-0 rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]"
                   >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {SEEDREAM_MODEL_DEFS.map((m) => (
+                    {CREATIVE_MODEL_DEFS.map((m) => (
                       <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <Select
-                  value={String(scalars.msRatio ?? "3:4")}
-                  onValueChange={(v) => setScalar("msRatio", v)}
-                >
-                  <SelectTrigger className="h-7 w-auto rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {RATIO_OPTIONS.map((r) => (
-                      <SelectItem key={r} value={r}>{r}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select
-                  value={resolution}
-                  onValueChange={(v) => setScalar("msResolution", v)}
-                >
-                  <SelectTrigger className="h-7 w-auto rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {creativeResolutionOptions(modelSlug).map((r) => (
-                      <SelectItem key={r} value={r}>{CREATIVE_RESOLUTION_LABELS[r]}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <CreativeOutputSettings
+                  ratio={scalars.msRatio}
+                  onRatioChange={(v) => setScalar("msRatio", v)}
+                  resolution={resolution}
+                  onResolutionChange={(v) => setScalar("msResolution", v)}
+                  resolutionOptions={creativeResolutionOptions(modelSlug)}
+                />
                 <button
                   type="button"
                   disabled={!plan.totalImages || !hasModel || garmentItems.length === 0 || !p.canGenerate}
@@ -410,23 +462,21 @@ export function ModelSetTool({ p }: Props) {
               className="mt-1.5 text-[10px] leading-snug text-muted-foreground"
               title={creativePrice.error ? `实时报价未取到：${creativePrice.error}` : undefined}
             >
-              {isLocalRuntime
-                ? "模特套图只支持云端生成，请在顶部切换到「云端」"
-                : creativePrice.loading && creativePrice.totalText == null
-                  ? "正在查询本次消耗…"
-                  : creativePrice.totalText
-                    ? creativePrice.estimated
-                      ? `本次预计消耗 ${creativePrice.totalText}（按官方价目表估算，最终以实际调用为准）`
-                      : `本次预计消耗 ${creativePrice.totalText}（按服装张数与角度张数实时计价，最终以实际调用为准）`
-                    : plan.totalImages > 0
-                      ? `本次共 ${plan.totalImages} 张，云端按所选模型调用 RunningHub API，费用以实际调用结算`
-                      : "云端按所选模型调用 RunningHub API，费用以实际调用结算"}
+              {creativePrice.loading && creativePrice.totalText == null
+                ? "正在查询本次消耗…"
+                : creativePrice.totalText
+                  ? creativePrice.estimated
+                    ? `本次预计消耗 ${creativePrice.totalText}（按官方价目表估算，最终以实际调用为准）`
+                    : `本次预计消耗 ${creativePrice.totalText}（按服装张数与角度张数实时计价，最终以实际调用为准）`
+                  : plan.totalImages > 0
+                    ? `本次共 ${plan.totalImages} 张，云端按所选模型调用 RunningHub API，费用以实际调用结算`
+                    : "云端按所选模型调用 RunningHub API，费用以实际调用结算"}
             </p>
           </div>
         </div>
 
         {/* ============ 中：批次结果列表 ============ */}
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
             <BatchResultPanel
               p={p}
@@ -445,17 +495,9 @@ export function ModelSetTool({ p }: Props) {
             activeTaskIdOverride={selectedTaskId}
             onSelectTask={locateTask}
             onNewTask={() => setSelectedTaskId(null)}
-            allowMultiRunning={(p.effectiveRuntimeMode || p.runtimeMode) === "cloud"}
-            runningTaskIds={
-              (p.effectiveRuntimeMode || p.runtimeMode) === "cloud"
-                ? (p.cloudRunningTaskIds || [])
-                : undefined
-            }
-            runningTaskId={
-              (p.effectiveRuntimeMode || p.runtimeMode) === "cloud"
-                ? null
-                : undefined
-            }
+            allowMultiRunning
+            runningTaskIds={p.cloudRunningTaskIds || []}
+            runningTaskId={null}
             onDeleteTask={(id) => p.deleteHistoryItem?.(id)}
             onViewAll={goToHistory}
           />

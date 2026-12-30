@@ -1,21 +1,12 @@
 import { useCallback, useRef, useState } from "react"
-import { ImageIcon, Loader2 } from "lucide-react"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
+import { Minimize2, ImageIcon, Loader2 } from "lucide-react"
+import { WB_BTN_PRIMARY, WB_BTN_SECONDARY, WorkbenchDialog } from "./WorkbenchDialog"
 import {
   ensureImageWithinApiLimits,
   formatBytes,
   inspectImageLimits,
   type ImageLimitInspect,
 } from "@/lib/imageCompress"
-import { cn } from "@/lib/utils"
 
 export type OversizedImageItem = {
   file: File
@@ -117,34 +108,52 @@ export function useImageLimitGate() {
   }, [busy, closeWith])
 
   const dialog = (
-    <Dialog
+    <WorkbenchDialog
       open={open}
-      onOpenChange={(v) => {
-        if (!v) onCancel()
-      }}
+      onClose={onCancel}
+      title="图片超出接口限制"
+      icon={<Minimize2 className="h-4 w-4" />}
+      size="lg"
+      footer={
+        <>
+          <button type="button" disabled={busy} onClick={onCancel} className={WB_BTN_SECONDARY}>
+            取消上传
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void onCompress()}
+            className={WB_BTN_PRIMARY}
+          >
+            {busy ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                压缩中…
+              </>
+            ) : (
+              "自动压缩并继续"
+            )}
+          </button>
+        </>
+      }
     >
-      <DialogContent className="max-w-md gap-4 border-border bg-card sm:rounded-2xl">
-        <DialogHeader className="space-y-2 text-left">
-          <DialogTitle className="text-base font-semibold text-foreground">
-            图片超出接口限制
-          </DialogTitle>
-          <DialogDescription className="text-sm leading-relaxed text-muted-foreground">
-            模型要求参考图：长边不超过 8192 像素、总像素不超过 3600 万、单张不超过约 20MB。
-            下面这些图超了，点「自动压缩」即可——会等比缩到上限内最大的分辨率，再按需压体积，尽量保清晰。
-          </DialogDescription>
-        </DialogHeader>
+      <div className="space-y-3">
+        <p className="text-[12px] leading-relaxed text-muted-foreground">
+          模型要求参考图：长边不超过 8192 像素、总像素不超过 3600 万、单张不超过约 20MB。
+          下面这些图超了，点「自动压缩」即可——会等比缩到上限内最大的分辨率，再按需压体积，尽量保清晰。
+        </p>
 
-        <ul className="max-h-52 space-y-2 overflow-y-auto rounded-xl bg-muted/40 p-3">
+        <ul className="max-h-60 space-y-2 overflow-y-auto rounded-xl border border-[#F0EADF] bg-[#FAF8F3] p-2.5 dark:border-border dark:bg-background/50">
           {items.map((it, idx) => (
             <li
               key={`${it.label}-${idx}`}
-              className="flex gap-3 rounded-lg bg-card/80 px-3 py-2 shadow-sm"
+              className="flex gap-3 rounded-xl border border-[#EEEAE0] bg-white px-3 py-2.5 dark:border-border dark:bg-card"
             >
-              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F5EBD8] text-[#B98A3E] dark:bg-background/60">
                 <ImageIcon className="h-4 w-4" />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-medium text-foreground">{it.label}</div>
+                <div className="truncate text-[12.5px] font-medium text-foreground">{it.label}</div>
                 <div className="mt-0.5 text-[11px] text-muted-foreground">
                   {it.inspect.width > 0
                     ? `${it.inspect.width}×${it.inspect.height} · ${formatBytes(it.inspect.bytes)}`
@@ -152,7 +161,7 @@ export function useImageLimitGate() {
                 </div>
                 <ul className="mt-1 space-y-0.5">
                   {it.inspect.reasons.map((r) => (
-                    <li key={r} className="text-[11px] text-destructive/90">
+                    <li key={r} className="text-[11px] leading-snug text-destructive/90">
                       · {r}
                     </li>
                   ))}
@@ -161,35 +170,8 @@ export function useImageLimitGate() {
             </li>
           ))}
         </ul>
-
-        <DialogFooter className="gap-2 sm:gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy}
-            onClick={onCancel}
-            className="rounded-xl"
-          >
-            取消上传
-          </Button>
-          <Button
-            type="button"
-            disabled={busy}
-            onClick={() => void onCompress()}
-            className={cn("rounded-xl bg-primary text-primary-foreground")}
-          >
-            {busy ? (
-              <>
-                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-                压缩中…
-              </>
-            ) : (
-              "自动压缩并继续"
-            )}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </WorkbenchDialog>
   )
 
   return { prepare, dialog, open }

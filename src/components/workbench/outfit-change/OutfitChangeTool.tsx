@@ -15,8 +15,9 @@ import {
 } from "@/config/outfitBatch"
 import { useCreativePrice } from "@/lib/creativePrice"
 import { rememberToolQuote } from "@/lib/usageLog"
-import { CREATIVE_RESOLUTION_LABELS, creativeResolutionOptions, normalizeCreativeResolution } from "@/config/creativeApi"
-import { SEEDREAM_MODEL_DEFS, resolveCreativeSlug } from "@/config/creativeModels"
+import { creativeResolutionOptions, normalizeCreativeAspectRatio, normalizeCreativeResolution } from "@/config/creativeApi"
+import { CreativeOutputSettings } from "@/components/workbench/common/CreativeOutputSettings"
+import { CREATIVE_MODEL_DEFS, resolveCreativeSlug } from "@/config/creativeModels"
 import { RecentTasks } from "@/components/workbench/common/RecentTasks"
 import { DropUploadBox, AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
 import { MultiImageUploader, type SlotItem } from "@/components/workbench/common/MultiImageUploader"
@@ -31,9 +32,9 @@ interface Props {
   p: WorkbenchProps
 }
 
-type PickTarget = "top" | "bottom" | "detail" | "topDetail" | "bottomDetail" | "model" | "ref" | "garment"
+type PickTarget = "top" | "bottom" | "detail" | "topDetail" | "bottomDetail" | "model" | "ref" | "garment" | "garmentDetail"
 
-const SLOT_BY_TARGET: Record<Exclude<PickTarget, "ref" | "garment">, string> = {
+const SLOT_BY_TARGET: Record<Exclude<PickTarget, "ref" | "garment" | "garmentDetail">, string> = {
   top: "topImage",
   bottom: "bottomImage",
   detail: "detailImage",
@@ -92,12 +93,12 @@ export function OutfitChangeTool({ p }: Props) {
     if (!scalars.outfitMode) setScalar("outfitMode", "single")
     if (!scalars.singlePart) setScalar("singlePart", "top")
     if (!scalars.outfitResolution) setScalar("outfitResolution", "2k")
-    if (!scalars.outfitAspectRatio) setScalar("outfitAspectRatio", "3:4")
+    if (!scalars.outfitAspectRatio) setScalar("outfitAspectRatio", "auto")
     if (!scalars.outfitCount) setScalar("outfitCount", "1")
   }, [scalars.outfitMode, scalars.singlePart, scalars.outfitResolution, scalars.outfitAspectRatio, scalars.outfitCount, setScalar])
 
   const outfitModelSlug = resolveCreativeSlug(
-    String(scalars.outfitModel ?? "seedream5.5"), "image", SEEDREAM_MODEL_DEFS,
+    String(scalars.outfitModel ?? "seedream5.5"), "image", CREATIVE_MODEL_DEFS,
   )
   // 切模型后旧分辨率档位可能不受支持（如 v5-flash 无 4K），归位到 2k
   useEffect(() => {
@@ -134,67 +135,75 @@ export function OutfitChangeTool({ p }: Props) {
     [method],
   )
 
-  const onPickFile = (target: Exclude<PickTarget, "ref" | "garment">, f: File | null) => {
+  const onPickFile = (
+    target: Exclude<PickTarget, "ref" | "garment" | "garmentDetail">,
+    f: File | null,
+  ) => {
     handleSlotChange(SLOT_BY_TARGET[target], f)
   }
 
   const personItems: SlotItem[] = multiSlots.personImages || []
-  // 服装多图：上衣 / 下装 / 细节 / 配饰 / 鞋子，全部按上传顺序编号进入 API imageUrls
+  // 格调式分组：服装主图 + 细节图，最终按「服装图 → 细节图」顺序合并进 imageUrls
   const garmentItems: SlotItem[] = multiSlots.garmentImages || []
+  const detailItems: SlotItem[] = multiSlots.garmentDetailImages || []
   // 批量规则：参考图 N 张 = N 个任务；总出图 = N × 每张出图张数；价格按总张数叠加
   const batchPlan = calcOutfitBatchPlan(personItems.length, scalars.outfitCount)
-  const isLocalRuntime = (p.effectiveRuntimeMode || p.runtimeMode) === "local"
   // 与 buildCreativeAigcPlan 保持一致：每次调用 = 参考图 + 服装多图 + 模特图（缺槽不占位）。
   // 官方价格表按输入图张数另计 ¥0.018/张（v5-pro）或 ¥0.05/张（v5.5）。
   const modelSlot = getSlot("modelImage")
   const hasModel = Boolean(modelSlot?.previewUrl || modelSlot?.file)
   const outfitInputImageCount =
-    (personItems.length > 0 ? 1 : 0) + garmentItems.length + (hasModel ? 1 : 0)
+    (personItems.length > 0 ? 1 : 0) + garmentItems.length + detailItems.length + (hasModel ? 1 : 0)
   // 真实报价：按当前模型 / 分辨率 / 输入图数实时询价，总消耗 = 单次报价 × 调用次数
   const creativePrice = useCreativePrice(
-    !isLocalRuntime && batchPlan.refCount > 0
+    batchPlan.refCount > 0
       ? {
           toolKey: "outfit-change",
           imageCount: batchPlan.totalImages,
           inputImageCount: outfitInputImageCount,
           model: outfitModelSlug,
           resolution: normalizeCreativeResolution(String(scalars.outfitResolution ?? "2k")),
-          aspectRatio: String(scalars.outfitAspectRatio ?? "3:4"),
+          aspectRatio: normalizeCreativeAspectRatio(scalars.outfitAspectRatio),
         }
       : null,
   )
-  const priceLabel = isLocalRuntime ? null : creativePrice.totalText
+  const priceLabel = creativePrice.totalText
   // 按钮里只放「≈22积分」这种紧凑写法，避免把参数行其他下拉挤成省略号；
   // 询价失败走官方价目表估算时加 ≈，避免被误当成实时报价
-  const priceAmount = !isLocalRuntime && creativePrice.totalCredits != null
+  const priceAmount = creativePrice.totalCredits != null
     ? `${creativePrice.estimated ? "≈" : ""}${creativePrice.totalCredits}积分`
     : null
 
   // 记住当前实时报价（元/张）：任务结束后按成片张数折算本次消耗
   useEffect(() => {
-    if (isLocalRuntime || creativePrice.unitPrice == null) return
+    if (creativePrice.unitPrice == null) return
     rememberToolQuote("outfit-change", { unitPrice: creativePrice.unitPrice, model: outfitModelSlug })
-  }, [isLocalRuntime, creativePrice.unitPrice, outfitModelSlug])
+  }, [creativePrice.unitPrice, outfitModelSlug])
   const onPersonChange = (items: SlotItem[]) => setMultiSlotItems("personImages", items)
   const onPersonUpload = (files: File[]) => {
     void addMultiSlotFiles("personImages", files)
   }
 
-  // 三个上传位独立：参考图 personImages（批量）/ 服装多图 garmentImages / 模特图 modelImage。
+  // 四个上传位：参考图 personImages（批量）/ 服装图 garmentImages / 细节图 garmentDetailImages / 模特图 modelImage。
   const hasReference = personItems.length > 0
   const garmentCount = garmentItems.length
-  // 编号：图1=参考图；图2..图(1+g)=服装；图(2+g)=模特
-  const modelBadge = 2 + garmentCount
-  const autoPrompt = buildOutfitPrompt({ hasReference, garmentCount, hasModel })
+  const detailCount = detailItems.length
+  // 编号：图1=参考图；图2..图(1+g)=服装；图(2+g)..图(1+g+d)=细节；之后=模特
+  const modelBadge = 2 + garmentCount + detailCount
+  const autoPrompt = buildOutfitPrompt({ hasReference, garmentCount, detailCount, hasModel })
   const availableRefs: number[] = []
   if (hasReference) availableRefs.push(1)
   garmentItems.forEach((_, i) => availableRefs.push(i + 2))
+  detailItems.forEach((_, i) => availableRefs.push(garmentCount + 2 + i))
   if (hasModel) availableRefs.push(modelBadge)
   // 提示词里 @图N 的缩略图（带图带框 chip）
   const refImages: Record<number, string> = {}
   if (hasReference && personItems[0]?.previewUrl) refImages[1] = personItems[0].previewUrl
   garmentItems.forEach((it, i) => {
     if (it.previewUrl) refImages[i + 2] = it.previewUrl
+  })
+  detailItems.forEach((it, i) => {
+    if (it.previewUrl) refImages[garmentCount + 2 + i] = it.previewUrl
   })
   if (hasModel && modelSlot?.previewUrl) refImages[modelBadge] = modelSlot.previewUrl
 
@@ -261,7 +270,7 @@ export function OutfitChangeTool({ p }: Props) {
                     <span className="text-destructive">*</span> 选择服装
                   </div>
                   <span className="rounded-full bg-[#E9E8E1] px-2 py-0.5 text-[10px] tabular-nums text-muted-foreground">
-                    {garmentItems.length}/6
+                    {garmentItems.length + detailItems.length}/12
                   </span>
                 </div>
                 <MultiImageUploader
@@ -269,13 +278,32 @@ export function OutfitChangeTool({ p }: Props) {
                   items={garmentItems}
                   maxCount={6}
                   badgeStartIndex={2}
-                  hint="可按顺序上传多张：上衣 / 下装 / 细节 / 配饰 / 鞋子；提示词里的 @图2、@图3… 会自动对应。"
+                  banner
+                  bannerLabel="服装图"
+                  hint="按上传顺序对应 @图2、@图3…；可传上衣 / 下装 / 整套主图。"
                   onChange={(items) => setMultiSlotItems("garmentImages", items)}
                   onUpload={(files) => void addMultiSlotFiles("garmentImages", files)}
                   onClearAll={() => setMultiSlotItems("garmentImages", [])}
                   onPickLibrary={() => setPicker({ open: true, kind: "generated", category: null, target: "garment" })}
                   libraryLabel="从历史记录导入"
                 />
+                {/* 格调：细节图独立上传，上传后提示词自动追加细节一致性段落 */}
+                <div className="mt-2">
+                  <MultiImageUploader
+                    label=""
+                    items={detailItems}
+                    maxCount={6}
+                    badgeStartIndex={garmentCount + 2}
+                    banner
+                    bannerLabel="细节图"
+                    hint="局部特写：领口 / 袖口 / 印花 / 面料；会追加到提示词末尾。"
+                    onChange={(items) => setMultiSlotItems("garmentDetailImages", items)}
+                    onUpload={(files) => void addMultiSlotFiles("garmentDetailImages", files)}
+                    onClearAll={() => setMultiSlotItems("garmentDetailImages", [])}
+                    onPickLibrary={() => setPicker({ open: true, kind: "generated", category: null, target: "garmentDetail" })}
+                    libraryLabel="从历史记录导入"
+                  />
+                </div>
                 <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
                   请确认上传的多张图片属于同一套服装
                 </p>
@@ -340,36 +368,30 @@ export function OutfitChangeTool({ p }: Props) {
               />
               <div className="flex flex-nowrap items-center gap-1.5 border-t border-[#E5E4DC] px-2 py-1.5">
                 <Select
-                  value={SEEDREAM_MODEL_DEFS.some((m) => m.id === String(scalars.outfitModel ?? "")) ? String(scalars.outfitModel) : "seedream5.5"}
+                  value={CREATIVE_MODEL_DEFS.some((m) => m.id === String(scalars.outfitModel ?? "")) ? String(scalars.outfitModel) : "seedream5.5"}
                   onValueChange={(v) => setScalar("outfitModel", v)}
                 >
-                  <SelectTrigger className="h-7 w-auto rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
+                  <SelectTrigger className="h-7 w-auto shrink-0 rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {SEEDREAM_MODEL_DEFS.map((m) => (
+                    {CREATIVE_MODEL_DEFS.map((m) => (
                       <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <Select
-                  value={String(scalars.outfitResolution ?? "2k")}
-                  onValueChange={(v) => setScalar("outfitResolution", v)}
-                >
-                  <SelectTrigger className="h-7 w-auto rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {creativeResolutionOptions(outfitModelSlug).map((r) => (
-                      <SelectItem key={r} value={r}>{CREATIVE_RESOLUTION_LABELS[r]}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <CreativeOutputSettings
+                  ratio={scalars.outfitAspectRatio}
+                  onRatioChange={(v) => setScalar("outfitAspectRatio", v)}
+                  resolution={scalars.outfitResolution ?? "2k"}
+                  onResolutionChange={(v) => setScalar("outfitResolution", v)}
+                  resolutionOptions={creativeResolutionOptions(outfitModelSlug)}
+                />
                 <Select
                   value={String(scalars.outfitCount ?? "1")}
                   onValueChange={(v) => setScalar("outfitCount", v)}
                 >
-                  <SelectTrigger className="h-7 w-auto rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
+                  <SelectTrigger className="h-7 w-auto shrink-0 rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -403,21 +425,19 @@ export function OutfitChangeTool({ p }: Props) {
             )}
             {/* 费用：真实报价，随分辨率 / 模型 / 张数实时变化 */}
             <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
-              {isLocalRuntime
-                ? "本机生成走本地 ComfyUI 工作流（模型选择仅云端生效），不计费"
-                : creativePrice.loading && creativePrice.totalText == null
-                  ? "正在查询本次消耗…"
-                  : creativePrice.totalText
-                    ? creativePrice.estimated
-                      ? `本次预计消耗 ${creativePrice.totalText}（按官方价目表估算，最终以实际调用为准）`
-                      : `本次预计消耗 ${creativePrice.totalText}（按分辨率与参考图数实时计价，最终以实际调用为准）`
-                    : "云端按所选模型调用 RunningHub API，费用按实际调用结算"}
+              {creativePrice.loading && creativePrice.totalText == null
+                ? "正在查询本次消耗…"
+                : creativePrice.totalText
+                  ? creativePrice.estimated
+                    ? `本次预计消耗 ${creativePrice.totalText}（按官方价目表估算，最终以实际调用为准）`
+                    : `本次预计消耗 ${creativePrice.totalText}（按分辨率与参考图数实时计价，最终以实际调用为准）`
+                  : "云端按所选模型调用 RunningHub API，费用按实际调用结算"}
             </p>
           </div>
         </div>
 
         {/* ============ 中：批次结果列表 ============ */}
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
             <BatchResultPanel
               p={p}
@@ -437,17 +457,9 @@ export function OutfitChangeTool({ p }: Props) {
             activeTaskIdOverride={selectedTaskId}
             onSelectTask={locateTask}
             onNewTask={() => setSelectedTaskId(null)}
-            allowMultiRunning={(p.effectiveRuntimeMode || p.runtimeMode) === "cloud"}
-            runningTaskIds={
-              (p.effectiveRuntimeMode || p.runtimeMode) === "cloud"
-                ? (p.cloudRunningTaskIds || [])
-                : undefined
-            }
-            runningTaskId={
-              (p.effectiveRuntimeMode || p.runtimeMode) === "cloud"
-                ? null
-                : undefined
-            }
+            allowMultiRunning
+            runningTaskIds={p.cloudRunningTaskIds || []}
+            runningTaskId={null}
             onDeleteTask={(id) => p.deleteHistoryItem?.(id)}
             onViewAll={goToHistory}
           />
@@ -463,6 +475,8 @@ export function OutfitChangeTool({ p }: Props) {
               void addMultiSlotFiles("personImages", [file])
             } else if (picker.target === "garment") {
               void addMultiSlotFiles("garmentImages", [file])
+            } else if (picker.target === "garmentDetail") {
+              void addMultiSlotFiles("garmentDetailImages", [file])
             } else if (picker.target) {
               onPickFile(picker.target, file)
             }

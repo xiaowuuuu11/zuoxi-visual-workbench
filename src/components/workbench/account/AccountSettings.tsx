@@ -13,13 +13,9 @@ import {
 } from "@/lib/account"
 import { readUsageLog, summarizeUsage } from "@/lib/usageLog"
 import { formatCredits } from "@/lib/credits"
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { ImageSaveSettings } from "@/components/workbench/common/ImageSaveSettings"
+import { StorageSettingsCard } from "@/components/workbench/common/StorageManage"
+import { WB_BTN_PRIMARY, WB_BTN_SECONDARY, WorkbenchDialog } from "@/components/workbench/common/WorkbenchDialog"
 
 /**
  * 账号管理：本机账号资料卡 + 成员管理表。
@@ -125,6 +121,12 @@ export function AccountSettings() {
         </div>
       </section>
 
+      {/* 下载与保存偏好 */}
+      <ImageSaveSettings />
+
+      {/* 本地图片存储：旧参考图自动压缩略图 / 清理入口 */}
+      <StorageSettingsCard />
+
       {/* 成员管理 */}
       <section className="rounded-2xl border border-[#ECEBE4] bg-white">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0EFE9] px-5 py-3">
@@ -217,80 +219,94 @@ export function AccountSettings() {
       </section>
 
       {/* 编辑资料 */}
-      <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent className="max-w-[380px]">
-          <DialogHeader>
-            <DialogTitle className="text-[15px]">编辑资料</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3 py-1">
-            <label className="block">
-              <span className="mb-1 block text-[11px] text-muted-foreground">昵称</span>
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value.slice(0, 12))}
-                className="h-9 w-full rounded-lg border border-[#E3E7EE] px-2.5 text-[12px] outline-none focus:border-[#C79A4B]"
-              />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-[11px] text-muted-foreground">分组</span>
-              <input
-                value={group}
-                onChange={(e) => setGroup(e.target.value.slice(0, 12))}
-                className="h-9 w-full rounded-lg border border-[#E3E7EE] px-2.5 text-[12px] outline-none focus:border-[#C79A4B]"
-              />
-            </label>
-            <p className="text-[10px] text-muted-foreground">昵称会显示在历史记录的「账户」一栏，头像取昵称首字。</p>
-          </div>
-          <DialogFooter>
-            <button type="button" onClick={() => setEditOpen(false)} className="h-8 rounded-lg px-3 text-[12px] text-muted-foreground hover:bg-muted/60">取消</button>
-            <button type="button" onClick={saveEdit} className="h-8 rounded-lg bg-[#B98A3E] px-3 text-[12px] font-medium text-white hover:bg-[#A6792F]">保存</button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <WorkbenchDialog
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        title="编辑资料"
+        icon={<Pencil className="h-4 w-4" />}
+        size="sm"
+        footer={
+          <>
+            <button type="button" onClick={() => setEditOpen(false)} className={WB_BTN_SECONDARY}>
+              取消
+            </button>
+            <button type="button" onClick={saveEdit} className={WB_BTN_PRIMARY}>
+              保存
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <label className="block">
+            <span className="mb-1 block text-[11px] text-muted-foreground">昵称</span>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value.slice(0, 12))}
+              className="h-9 w-full rounded-lg border border-[#E5E4DC] bg-white px-2.5 text-[12px] text-foreground outline-none focus:border-[#C79A4B] dark:border-border dark:bg-muted"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[11px] text-muted-foreground">分组</span>
+            <input
+              value={group}
+              onChange={(e) => setGroup(e.target.value.slice(0, 12))}
+              className="h-9 w-full rounded-lg border border-[#E5E4DC] bg-white px-2.5 text-[12px] text-foreground outline-none focus:border-[#C79A4B] dark:border-border dark:bg-muted"
+            />
+          </label>
+          <p className="text-[10px] leading-relaxed text-muted-foreground">昵称会显示在历史记录的「账户」一栏，头像取昵称首字。</p>
+        </div>
+      </WorkbenchDialog>
 
       {/* 添加成员 */}
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="max-w-[380px]">
-          <DialogHeader>
-            <DialogTitle className="text-[15px]">添加成员</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3 py-1">
-            <label className="block">
-              <span className="mb-1 block text-[11px] text-muted-foreground">昵称</span>
-              <input
-                value={newMember.name}
-                onChange={(e) => setNewMember((s) => ({ ...s, name: e.target.value.slice(0, 12) }))}
-                placeholder="成员显示名"
-                className="h-9 w-full rounded-lg border border-[#E3E7EE] px-2.5 text-[12px] outline-none focus:border-[#C79A4B]"
-              />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-[11px] text-muted-foreground">手机号</span>
-              <input
-                value={newMember.phone}
-                onChange={(e) => setNewMember((s) => ({ ...s, phone: e.target.value.replace(/\D/g, "").slice(0, 11) }))}
-                inputMode="numeric"
-                placeholder="11 位手机号"
-                className="h-9 w-full rounded-lg border border-[#E3E7EE] px-2.5 text-[12px] tabular-nums outline-none focus:border-[#C79A4B]"
-              />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-[11px] text-muted-foreground">分组</span>
-              <input
-                value={newMember.group}
-                onChange={(e) => setNewMember((s) => ({ ...s, group: e.target.value.slice(0, 12) }))}
-                className="h-9 w-full rounded-lg border border-[#E3E7EE] px-2.5 text-[12px] outline-none focus:border-[#C79A4B]"
-              />
-            </label>
-            <p className="text-[10px] text-muted-foreground">成员用该手机号验证码登录后即可进入工作台。</p>
-            {addError && <p className="text-[11px] text-destructive">{addError}</p>}
-          </div>
-          <DialogFooter>
-            <button type="button" onClick={() => setAddOpen(false)} className="h-8 rounded-lg px-3 text-[12px] text-muted-foreground hover:bg-muted/60">取消</button>
-            <button type="button" onClick={submitAdd} className="h-8 rounded-lg bg-[#B98A3E] px-3 text-[12px] font-medium text-white hover:bg-[#A6792F]">添加</button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <WorkbenchDialog
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        title="添加成员"
+        icon={<UserRound className="h-4 w-4" />}
+        size="sm"
+        footer={
+          <>
+            <button type="button" onClick={() => setAddOpen(false)} className={WB_BTN_SECONDARY}>
+              取消
+            </button>
+            <button type="button" onClick={submitAdd} className={WB_BTN_PRIMARY}>
+              添加
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <label className="block">
+            <span className="mb-1 block text-[11px] text-muted-foreground">昵称</span>
+            <input
+              value={newMember.name}
+              onChange={(e) => setNewMember((s) => ({ ...s, name: e.target.value.slice(0, 12) }))}
+              placeholder="成员显示名"
+              className="h-9 w-full rounded-lg border border-[#E5E4DC] bg-white px-2.5 text-[12px] text-foreground outline-none placeholder:text-muted-foreground/70 focus:border-[#C79A4B] dark:border-border dark:bg-muted"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[11px] text-muted-foreground">手机号</span>
+            <input
+              value={newMember.phone}
+              onChange={(e) => setNewMember((s) => ({ ...s, phone: e.target.value.replace(/\D/g, "").slice(0, 11) }))}
+              inputMode="numeric"
+              placeholder="11 位手机号"
+              className="h-9 w-full rounded-lg border border-[#E5E4DC] bg-white px-2.5 text-[12px] tabular-nums text-foreground outline-none placeholder:text-muted-foreground/70 focus:border-[#C79A4B] dark:border-border dark:bg-muted"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[11px] text-muted-foreground">分组</span>
+            <input
+              value={newMember.group}
+              onChange={(e) => setNewMember((s) => ({ ...s, group: e.target.value.slice(0, 12) }))}
+              className="h-9 w-full rounded-lg border border-[#E5E4DC] bg-white px-2.5 text-[12px] text-foreground outline-none focus:border-[#C79A4B] dark:border-border dark:bg-muted"
+            />
+          </label>
+          <p className="text-[10px] leading-relaxed text-muted-foreground">成员用该手机号验证码登录后即可进入工作台。</p>
+          {addError && <p className="text-[11px] text-destructive">{addError}</p>}
+        </div>
+      </WorkbenchDialog>
     </div>
   )
 }

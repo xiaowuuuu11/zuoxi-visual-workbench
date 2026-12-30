@@ -114,6 +114,17 @@ function listAllowedModels() {
 
 function extraRunningHubModels() {
   var image = function (endpoint, multiple, maxNum) { return { endpoint: endpoint, output_type: "image", primary_input: { name: "prompt", required: true }, scalar_params: [{ name: "resolution", type: "string", required: false, default: "2k", enum: ["1k", "2k", "4k"] }, { name: "aspectRatio", type: "string", required: false, default: "1:1", enum: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"] }], media_params: [{ name: multiple ? "imageUrls" : "imageUrl", type: "image", required: true, multiple: multiple, max_num: maxNum || 1, accept: "[\"JPG\",\"JPEG\",\"PNG\",\"WEBP\"]", max_size: 30 }] } }
+  // V2.1 / 2.0 低价版在 runow 通道里用小写分辨率 + 14 档比例；无参考图时不能声明 imageUrls
+  var runowBanana = function (endpoint, withImage, maxNum) {
+    return {
+      endpoint: endpoint, output_type: "image", primary_input: { name: "prompt", required: true },
+      scalar_params: [
+        { name: "resolution", type: "string", required: false, default: "2k", enum: ["1k", "2k", "4k"] },
+        { name: "aspectRatio", type: "string", required: false, default: "3:4", enum: ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "5:4", "4:5", "21:9", "1:4", "4:1", "1:8", "8:1"] },
+      ],
+      media_params: withImage ? [{ name: "imageUrls", type: "image", required: true, multiple: true, max_num: maxNum || 1, accept: "[\"JPG\",\"JPEG\",\"PNG\",\"WEBP\"]", max_size: 30 }] : [],
+    }
+  }
   // 全能图片V3 = Google Nano Banana 3（2026-12-08 发布）。**只有全球站能调**：
   // CN 节点提交一律返回 40310「因合规要求，该模型在当前 CN 节点已下线」，
   // 所以前端必须同时带 x-rh-region: intl 与国际站 Key，后端按 header 切基址。
@@ -136,6 +147,10 @@ function extraRunningHubModels() {
   return {
     "google/nano-banana-3/edit": nanoBanana3("google/nano-banana-3/edit", true),
     "google/nano-banana-3/text-to-image": nanoBanana3("google/nano-banana-3/text-to-image", false),
+    "nano-banana-2.1/image-to-image-official-stable": runowBanana("rhart-image-n-2.1/image-to-image", true, 14),
+    "nano-banana-2.1/text-to-image-official-stable": runowBanana("rhart-image-n-2.1/text-to-image", false, 0),
+    "nano-banana2-gemini31flash/image-to-image-channel-low-price": runowBanana("rhart-image-n-g31-flash/image-to-image", true, 10),
+    "nano-banana2-gemini31flash/text-to-image-channel-low-price": runowBanana("rhart-image-n-g31-flash/text-to-image", false, 0),
     "nano-banana-pro/edit/economy": image("rhart-image-n-pro/edit", true, 10),
     "gpt-image-2.5/flare/image-to-image/stable-token": image("rhart-image-g-2.5-official-token/flare/edit", true, 10),
     "gpt-image-2.5/flare/image-to-image/economy": image("rhart-image-g-2.5/flare/image-to-image", true, 10),
@@ -517,6 +532,9 @@ routerAdd("GET", "/api/aigc/models", function (e) {
     return e.json(500, { error: "aigc_models_error", message: msg, fingerprint: msg.substring(0, 80) })
   }
 })
+
+// runow 网页通道令牌：优先环境变量 RH_RUNOW_TOKEN，其次 pb_data/runow_token.txt
+// （计划任务直接拉起的 PocketBase 不带 .env.local 环境变量，所以保留文件兜底）。
 
 routerAdd("POST", "/api/aigc/upload", function (e) {
   function localReadKey(ev) {
@@ -956,10 +974,60 @@ routerAdd("POST", "/api/aigc/fetch-result", function (e) {
 })
 
 routerAdd("POST", "/api/aigc/submit", function (e) {
+  function localRunowToken() {
+    var t = ""
+    try { t = String($os.getenv("RH_RUNOW_TOKEN") || "").trim() } catch (_) {}
+    if (t) return t
+    var paths = ["pb_data/runow_token.txt", "pocketbase/pb_data/runow_token.txt"]
+    try { var dd = String($app.dataDir() || ""); if (dd) paths.unshift(dd + "/runow_token.txt") } catch (_) {}
+    for (var pi = 0; pi < paths.length; pi++) {
+      try {
+        var raw = $os.readFile(paths[pi])
+        if (typeof raw === "string") { t = raw.trim(); if (t) return t }
+        else if (raw && raw.length) {
+          var s = ""
+          for (var i = 0; i < raw.length; i++) s += String.fromCharCode(raw[i])
+          t = s.trim(); if (t) return t
+        }
+      } catch (_) {}
+    }
+    return ""
+  }
+  // runow 网页通道（quick-creation）的真实商品/SKU 映射。
+  // JSVM 路由回调里不能可靠读取文件顶层的 var，所以映射直接声明在路由内部。
+  // 来源：runow /qc-service/api/qc/v2/models，必须与前端 runowChannel.ts 保持一致。
+  function localRunowBindings() {
+    return {
+      "google/nano-banana-3/edit": { bindingId: "2130673471095262976", skuId: "2130660904784318208", edit: true, style: "nanoV3", maxImages: 14 },
+      "google/nano-banana-3/text-to-image": { bindingId: "2130673465428758272", skuId: "2130660845527110144", edit: false, style: "nanoV3", maxImages: 0 },
+      "nano-banana-2.1/image-to-image-official-stable": { bindingId: "2111016845669699585", skuId: "2134101400000200002", edit: true, style: "nanoBanana21", maxImages: 14 },
+      "nano-banana-2.1/text-to-image-official-stable": { bindingId: "2111016407234908162", skuId: "2134101400000200001", edit: false, style: "nanoBanana21", maxImages: 0 },
+      "nano-banana2-gemini31flash/image-to-image-channel-low-price": { bindingId: "2043951705349238786", skuId: "2027196343409463297", edit: true, style: "nanoBanana2Low", maxImages: 10 },
+      "nano-banana2-gemini31flash/text-to-image-channel-low-price": { bindingId: "2043954826653806594", skuId: "2027192837726294017", edit: false, style: "nanoBanana2Low", maxImages: 0 },
+      // 全能图片 G-2.6-高质量（Sunburst）：尺寸走 size（auto 或 WxH），最多 16 张参考图
+      "gpt-image-2.6/sunburst/image-to-image-official-stable-token": { bindingId: "2119678979312062465", skuId: "2134110200000200008", edit: true, style: "gptImage26", maxImages: 16 },
+      "gpt-image-2.6/sunburst/text-to-image-official-stable-token": { bindingId: "2119679406258655233", skuId: "2134110200000200007", edit: false, style: "gptImage26", maxImages: 0 },
+    }
+  }
   function localExtraModels() {
     var image = function (endpoint, multiple, maxNum) { return { endpoint: endpoint, output_type: "image", primary_input: { name: "prompt", required: true }, scalar_params: [{ name: "resolution", type: "string", required: false, default: "2k", enum: ["1k", "2k", "4k"] }, { name: "aspectRatio", type: "string", required: false, default: "1:1", enum: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"] }], media_params: [{ name: multiple ? "imageUrls" : "imageUrl", type: "image", required: true, multiple: multiple, max_num: maxNum || 1, accept: "[\"JPG\",\"JPEG\",\"PNG\",\"WEBP\"]", max_size: 30 }] } }
+  // V2.1 / 2.0 低价版在 runow 通道里用小写分辨率 + 14 档比例；无参考图时不能声明 imageUrls
+  var runowBanana = function (endpoint, withImage, maxNum) {
     return {
-      "nano-banana-pro/edit/economy": image("rhart-image-n-pro/edit", true, 10),
+      endpoint: endpoint, output_type: "image", primary_input: { name: "prompt", required: true },
+      scalar_params: [
+        { name: "resolution", type: "string", required: false, default: "2k", enum: ["1k", "2k", "4k"] },
+        { name: "aspectRatio", type: "string", required: false, default: "3:4", enum: ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "5:4", "4:5", "21:9", "1:4", "4:1", "1:8", "8:1"] },
+      ],
+      media_params: withImage ? [{ name: "imageUrls", type: "image", required: true, multiple: true, max_num: maxNum || 1, accept: "[\"JPG\",\"JPEG\",\"PNG\",\"WEBP\"]", max_size: 30 }] : [],
+    }
+  }
+    return {
+      "nano-banana-2.1/image-to-image-official-stable": runowBanana("rhart-image-n-2.1/image-to-image", true, 14),
+    "nano-banana-2.1/text-to-image-official-stable": runowBanana("rhart-image-n-2.1/text-to-image", false, 0),
+    "nano-banana2-gemini31flash/image-to-image-channel-low-price": runowBanana("rhart-image-n-g31-flash/image-to-image", true, 10),
+    "nano-banana2-gemini31flash/text-to-image-channel-low-price": runowBanana("rhart-image-n-g31-flash/text-to-image", false, 0),
+    "nano-banana-pro/edit/economy": image("rhart-image-n-pro/edit", true, 10),
       "gpt-image-2.5/flare/image-to-image/stable-token": image("rhart-image-g-2.5-official-token/flare/edit", true, 10),
       "gpt-image-2.5/flare/image-to-image/economy": image("rhart-image-g-2.5/flare/image-to-image", true, 10),
       "nano-banana-2-lite/image-to-image/economy": image("rhart-image-n-g31-flash-lite/image-to-image", true, 10),
@@ -1140,10 +1208,151 @@ routerAdd("POST", "/api/aigc/submit", function (e) {
   }
   try {
     var allowedModels = {"gpt-image-2-image-to-image-official-stable":{"endpoint":"rhart-image-g-2-official/image-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"resolution","type":"string","default":"2k","enum":["1k","2k","4k"]},{"name":"quality","type":"string","default":"medium","enum":["low","medium","high"]},{"name":"aspectRatio","type":"string","default":"3:4","enum":["1:1","2:3","3:2","3:4","4:3","4:5","5:4","9:16","16:9","21:9"]}],"media_params":[{"name":"imageUrls","type":"image","required":true,"multiple":true,"max_num":10,"accept":"[\"JPG\",\"JPEG\",\"PNG\",\"WEBP\"]","max_size":10}]},"gpt-image-2":{"endpoint":"rhart-image-g-2-official/text-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"resolution","type":"string","default":"2k","enum":["1k","2k","4k"]},{"name":"quality","type":"string","default":"medium","enum":["low","medium","high"]},{"name":"aspectRatio","type":"string","default":"3:4","enum":["1:1","2:3","3:2","3:4","4:3","4:5","5:4","9:16","16:9","21:9"]}],"media_params":[]},"nano-banana2":{"endpoint":"rhart-image-n-g31-flash/text-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"resolution","type":"string","default":"1k","enum":["1k","2k","4k"]},{"name":"aspectRatio","type":"string","default":"3:4","enum":["1:1","16:9","9:16","4:3","3:4","3:2","2:3","5:4","4:5","21:9","1:4","4:1","1:8","8:1"]}],"media_params":[]},"nano-banana2-gemini31flash-image-to-image-channel-low-price":{"endpoint":"rhart-image-n-g31-flash/image-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"aspectRatio","required":false,"type":"string","enum":["empty","1:1","16:9","9:16","4:3","3:4","3:2","2:3","5:4","4:5","21:9","1:4","4:1","1:8","8:1"],"default":"empty"},{"name":"resolution","required":true,"type":"string","enum":["1k","2k","4k"],"default":"1k"}],"media_params":[{"name":"imageUrls","type":"image","required":true,"multiple":true,"max_num":10,"accept":"[\"JPG\",\"PNG\"]","max_size":30}]},"gpt-image-2-0-text-to-image-channel-low-price":{"endpoint":"rhart-image-g-2/text-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"aspectRatio","required":false,"type":"string","enum":["empty","3:2","1:1","2:3","5:4","4:5","16:9","9:16","21:9","3:4","4:3","9:21","1:2","2:1","1:3","3:1"],"default":"empty"},{"name":"resolution","required":false,"type":"string","enum":["1k","2k","4k"],"default":"1k"}],"media_params":[]},"gpt-image-2-0-edit-channel-low-price":{"endpoint":"rhart-image-g-2/image-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"aspectRatio","required":false,"type":"string","enum":["empty","3:2","1:1","2:3","5:4","4:5","16:9","9:16","21:9","3:4","4:3","9:21","1:2","2:1","1:3","3:1"],"default":"empty"},{"name":"resolution","required":false,"type":"string","enum":["1k","2k","4k"],"default":"1k"}],"media_params":[{"name":"imageUrls","type":"image","required":true,"multiple":true,"max_num":10,"accept":"[\"JPG\",\"PNG\"]","max_size":30}]},"nano-banana-pro":{"endpoint":"rhart-image-n-pro/text-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"resolution","type":"string","default":"1k","enum":["1k","2k","4k"]},{"name":"aspectRatio","type":"string","default":"3:4","enum":["1:1","3:2","2:3","3:4","4:3","4:5","5:4","9:16","16:9","21:9"]}],"media_params":[]},"nano-banana-pro-edit-channel-low-price":{"endpoint":"rhart-image-n-pro/edit","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"aspectRatio","required":false,"type":"string","enum":["empty","1:1","16:9","9:16","4:3","3:4","3:2","2:3","5:4","4:5","21:9"],"default":"empty"},{"name":"resolution","required":true,"type":"string","enum":["1k","2k","4k"],"default":"1k"}],"media_params":[{"name":"imageUrls","type":"image","required":true,"multiple":true,"max_num":10,"accept":"[\"JPG\",\"PNG\"]","max_size":10}]},"nano-banana-text-to-image-channel-low-price":{"endpoint":"rhart-image-v1/text-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"aspectRatio","required":true,"type":"string","enum":["auto","1:1","16:9","9:16","4:3","3:4","3:2","2:3","5:4","4:5","21:9"],"default":"3:4"}],"media_params":[]},"nano-banana-edit-channel-low-price":{"endpoint":"rhart-image-v1/edit","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"aspectRatio","required":true,"type":"string","enum":["empty","auto","1:1","16:9","9:16","4:3","3:4","3:2","2:3","5:4","4:5","21:9"],"default":"auto"}],"media_params":[{"name":"imageUrls","type":"image","required":true,"multiple":true,"max_num":5,"accept":"[\"JPG\",\"PNG\"]","max_size":10}]},"nano-banana2-gemini31flash-lite-text-to-image-channel-low-price":{"endpoint":"rhart-image-n-g31-flash-lite/text-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"aspectRatio","required":false,"type":"string","enum":["1:1","16:9","9:16","4:3","3:4","3:2","2:3","5:4","4:5","21:9","1:4","4:1","1:8","8:1"],"default":"9:16"}],"media_params":[]},"nano-banana2-gemini31flash-lite-image-to-image-channel-low-price":{"endpoint":"rhart-image-n-g31-flash-lite/image-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"aspectRatio","required":false,"type":"string","enum":["1:1","16:9","9:16","4:3","3:4","3:2","2:3","5:4","4:5","21:9","1:4","4:1","1:8","8:1"],"default":"9:16"}],"media_params":[{"name":"imageUrls","type":"image","required":true,"multiple":true,"max_num":10,"accept":"[\"JPG\",\"PNG\"]","max_size":30}]},"grok-image-text-to-image-channel-low-price":{"endpoint":"rhart-image-g/text-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"model","required":true,"type":"string","enum":["g-3","g-4","g-4.1","g-4.2"],"default":"g-4.2"}],"media_params":[]},"grok-image-image-to-image-channel-low-price":{"endpoint":"rhart-image-g/image-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"model","required":true,"type":"string","enum":["g-3","g-4","g-4.1","g-4.2"],"default":"g-4.2"}],"media_params":[{"name":"imageUrl","type":"image","required":false,"multiple":false,"max_num":1,"accept":"[\"JPG\",\"PNG\"]","max_size":10}]},"seedream-v4-5-text-to-image":{"endpoint":"seedream-v4.5/text-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"width","required":false,"type":"number","default":2048,"min":512,"max":8192},{"name":"height","required":false,"type":"number","default":2048,"min":512,"max":8192},{"name":"sequentialImageGeneration","required":false,"type":"string","enum":["disabled","auto"],"default":"disabled"},{"name":"maxImages","required":false,"type":"number","default":1,"min":1,"max":15}],"media_params":[]},"seedream-v4-5-image-to-image":{"endpoint":"seedream-v4.5/image-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"width","required":false,"type":"number","default":2048,"min":512,"max":8192},{"name":"height","required":false,"type":"number","default":2048,"min":512,"max":8192},{"name":"sequentialImageGeneration","required":false,"type":"string","enum":["disabled","auto"],"default":"disabled"},{"name":"maxImages","required":false,"type":"number","default":1,"min":1,"max":15}],"media_params":[{"name":"imageUrls","type":"image","required":true,"multiple":true,"max_num":10,"accept":"[\"PNG\",\"JPEG\"]","max_size":10}]},"seedream-v5.5-text-to-image":{"endpoint":"seedream-v5.5/text-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"resolution","required":false,"type":"string","enum":["empty","1k","1.5k","2k"],"default":"2k"},{"name":"outputFormat","required":false,"type":"string","enum":["jpeg","png"],"default":"jpeg"}],"media_params":[]},"seedream-v5-flash-text-to-image":{"endpoint":"seedream-v5-flash/text-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"resolution","required":false,"type":"string","enum":["empty","1k","1.5k","2k"],"default":"2k"},{"name":"outputFormat","required":false,"type":"string","enum":["jpeg","png"],"default":"jpeg"}],"media_params":[]},"seedream-v5-pro-text-to-image":{"endpoint":"seedream-v5-pro/text-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"width","required":false,"type":"number","default":1024,"min":240,"max":8192},{"name":"height","required":false,"type":"number","default":1024,"min":240,"max":8192},{"name":"resolution","required":false,"type":"string","enum":["empty","1k","2k"],"default":"2k"},{"name":"outputFormat","required":false,"type":"string","enum":["jpeg","png"],"default":"jpeg"}],"media_params":[]},"seedream-v5.5-image-to-image":{"endpoint":"seedream-v5.5/image-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"width","required":false,"type":"number","default":1024,"min":240,"max":8192},{"name":"height","required":false,"type":"number","default":1024,"min":240,"max":8192},{"name":"resolution","required":false,"type":"string","enum":["empty","1k","1.5k","2k"],"default":"2k"},{"name":"outputFormat","required":false,"type":"string","enum":["jpeg","png"],"default":"jpeg"},{"name":"background","required":false,"type":"string","enum":["auto","transparent","opaque"],"default":"auto"}],"media_params":[{"name":"imageUrls","type":"image","required":true,"multiple":true,"max_num":10,"accept":"[\"PNG\",\"JPEG\"]","max_size":10}]},"seedream-v5-flash-image-to-image":{"endpoint":"seedream-v5-flash/image-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"width","required":false,"type":"number","default":1024,"min":240,"max":8192},{"name":"height","required":false,"type":"number","default":1024,"min":240,"max":8192},{"name":"resolution","required":false,"type":"string","enum":["empty","1k","1.5k","2k"],"default":"2k"},{"name":"outputFormat","required":false,"type":"string","enum":["jpeg","png"],"default":"jpeg"},{"name":"background","required":false,"type":"string","enum":["auto","transparent","opaque"],"default":"auto"}],"media_params":[{"name":"imageUrls","type":"image","required":true,"multiple":true,"max_num":10,"accept":"[\"PNG\",\"JPEG\"]","max_size":10}]},"seedream-v5-pro-image-to-image":{"endpoint":"seedream-v5-pro/image-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"width","required":false,"type":"number","default":1024,"min":240,"max":8192},{"name":"height","required":false,"type":"number","default":1024,"min":240,"max":8192},{"name":"resolution","required":false,"type":"string","enum":["empty","1k","2k"],"default":"2k"},{"name":"outputFormat","required":false,"type":"string","enum":["jpeg","png"],"default":"jpeg"}],"media_params":[{"name":"imageUrls","type":"image","required":true,"multiple":true,"max_num":10,"accept":"[\"PNG\",\"JPEG\"]","max_size":10}]},"midjourney-text-to-image-v8-2-preview":{"endpoint":"youchuan/text-to-image-v82","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"chaos","required":false,"type":"number","default":0,"min":0,"max":100},{"name":"quality","required":false,"type":"string","enum":["1","4"],"default":"1"},{"name":"stylize","required":false,"type":"number","default":0,"min":0,"max":1000},{"name":"raw","required":false,"type":"bool","default":false},{"name":"iw","required":false,"type":"number","default":1,"min":0,"max":3},{"name":"sw","required":false,"type":"number","default":100,"min":0,"max":1000},{"name":"sv","required":false,"type":"number","default":6,"min":6,"max":6},{"name":"hd","required":true,"type":"bool","default":false}],"media_params":[{"name":"imageUrl","type":"image","required":false,"multiple":false,"max_num":1,"accept":"[\"JPG\",\"PNG\",\"WEBP\"]","max_size":20},{"name":"sref","type":"image","required":false,"multiple":false,"max_num":1,"accept":"[\"JPG\",\"PNG\",\"WEBP\"]","max_size":20}]},"qwen-image-3-0-pro-text-to-image":{"endpoint":"alibaba/qwen-image-3.0-pro/text-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"imageNum","required":false,"type":"string","enum":["1","2","3","4","5","6"],"default":"1"},{"name":"promptExtend","required":false,"type":"bool","default":true},{"name":"promptExtendMode","required":false,"type":"string","enum":["direct","agent"],"default":"direct"}],"media_params":[]},"qwen-image-3-0-pro-image-edit":{"endpoint":"alibaba/qwen-image-3.0-pro/image-edit","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"imageNum","required":false,"type":"string","enum":["1","2","3","4","5","6"],"default":"1"},{"name":"promptExtend","required":false,"type":"bool","default":true},{"name":"promptExtendMode","required":false,"type":"string","enum":["direct","agent"],"default":"direct"}],"media_params":[{"name":"imageUrls","type":"image","required":true,"multiple":true,"max_num":3,"accept":"[\"JPG\",\"JPEG\",\"PNG\",\"BMP\",\"TIFF\",\"WEBP\",\"GIF\"]","max_size":10}]},"qwen-image-3-0-text-to-image":{"endpoint":"alibaba/qwen-image-3.0/text-to-image","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"imageNum","required":false,"type":"string","enum":["1","2","3","4","5","6"],"default":"1"},{"name":"promptExtend","required":false,"type":"bool","default":true},{"name":"promptExtendMode","required":false,"type":"string","enum":["direct","agent"],"default":"direct"}],"media_params":[]},"qwen-image-3-0-image-edit":{"endpoint":"alibaba/qwen-image-3.0/image-edit","output_type":"image","primary_input":{"name":"prompt","required":true},"scalar_params":[{"name":"imageNum","required":false,"type":"string","enum":["1","2","3","4","5","6"],"default":"1"},{"name":"promptExtend","required":false,"type":"bool","default":true},{"name":"promptExtendMode","required":false,"type":"string","enum":["direct","agent"],"default":"direct"},{"name":"seed","required":false,"type":"number","default":0,"min":0,"max":2147483647}],"media_params":[{"name":"imageUrls","type":"image","required":true,"multiple":true,"max_num":3,"accept":"[\"JPG\",\"JPEG\",\"PNG\",\"WEBP\",\"BMP\"]","max_size":10}]}}
-    var key = localReadKey(e)
-    if (!key) return e.json(412, { error: "rh_login_required", message: "请用右上角按钮登录 RunningHub" })
     var body = e.requestInfo().body || {}
     var modelName = String(body.model || "").trim()
+    // ===== 全能图片 V3 / V2.1 / 2.0 低价版走 runow 网页通道（CN 站）=====
+    // 用 RH_RUNOW_TOKEN（网页登录态 Rh-Accesstoken，存 .env.local）直连
+    // qc-service 的 quick-creation 接口，扣的是 CN 站账户现金余额。
+    // 每款模型的 bindingId / skuId / 参数契约见本路由里的 localRunowBindings()。
+    var rwTok = localRunowToken()
+    var rwSpec = localRunowBindings()[modelName]
+    if (!rwTok && rwSpec && /gpt-image-2\.6\/sunburst/i.test(modelName)) {
+      return e.json(412, { error: "rh_login_required", message: "全能图片 G-2.6 高质量仅支持 runow 网页通道，请在 .env.local 配置 RH_RUNOW_TOKEN 后重启服务" })
+    }
+    if (rwTok && rwSpec) {
+      try {
+        var rwIsEdit = !!rwSpec.edit
+        var rwPrompt = String(body.prompt || "").trim()
+        if (!rwPrompt) return e.json(400, { error: "input_required", message: "请输入提示词" })
+        var rwRawImgs = Array.isArray(body.imageUrls) ? body.imageUrls : (body.imageUrl ? [body.imageUrl] : [])
+        var rwImgs = []
+        if (rwIsEdit) {
+          for (var rwi = 0; rwi < rwRawImgs.length; rwi++) {
+            var rwu = String(rwRawImgs[rwi] || "").trim()
+            if (/^https?:\/\//i.test(rwu)) rwImgs.push(rwu)
+          }
+          if (rwImgs.length > rwSpec.maxImages) rwImgs = rwImgs.slice(0, rwSpec.maxImages)
+          if (!rwImgs.length) return e.json(400, { error: "media_required", message: "请先上传参考图" })
+        }
+        // 智能（auto / 空）：不传 aspectRatio，模型跟随参考图比例（目录里 aspectRatio required=false）
+        var rwRatios = ["1:1", "1:4", "4:1", "1:8", "8:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"]
+        var rwRatioRaw = String(body.aspectRatio || "").trim()
+        var rwRatio = ""
+        if (rwRatioRaw && rwRatioRaw !== "auto" && rwRatios.indexOf(rwRatioRaw) >= 0) rwRatio = rwRatioRaw
+        var rwParams = { prompt: rwPrompt }
+        if (rwSpec.style === "gptImage26") {
+          // G-2.6 高质量（Sunburst）：没有 resolution / aspectRatio 字段，
+          // 尺寸只走 size（auto 或 WxH），比例已由前端合成进 size。
+          var rwSize = String(body.size || "auto").trim().toLowerCase()
+          if (rwSize !== "auto" && !/^\d{2,4}x\d{2,4}$/.test(rwSize)) rwSize = "auto"
+          var rwQuality = String(body.quality || "high").trim().toLowerCase()
+          if (["auto", "low", "medium", "high", "xhigh", "max"].indexOf(rwQuality) < 0) rwQuality = "high"
+          var rwComplexity = String(body.complexity || "low").trim().toLowerCase()
+          if (["low", "medium", "high"].indexOf(rwComplexity) < 0) rwComplexity = "low"
+          var rwBg26 = String(body.background || "auto").trim().toLowerCase()
+          if (["auto", "transparent", "opaque"].indexOf(rwBg26) < 0) rwBg26 = "auto"
+          var rwFmt26 = String(body.outputFormat || "png").trim().toLowerCase()
+          if (["jpeg", "png", "webp"].indexOf(rwFmt26) < 0) rwFmt26 = "png"
+          rwParams.size = rwSize
+          rwParams.quality = rwQuality
+          rwParams.complexity = rwComplexity
+          rwParams.background = rwBg26
+          rwParams.outputFormat = rwFmt26
+        } else {
+          // V3 是 1K/2K/4K/8K 大写；V2.1 / 2.0 低价版是 1k/2k/4k 小写。
+          var rwRes
+          if (rwSpec.style === "nanoV3") {
+            rwRes = String(body.resolution || "2K").trim().toUpperCase()
+            if (["1K", "2K", "4K", "8K"].indexOf(rwRes) < 0) rwRes = "2K"
+          } else {
+            rwRes = String(body.resolution || "2k").trim().toLowerCase()
+            if (["1k", "2k", "4k"].indexOf(rwRes) < 0) rwRes = "2k"
+          }
+          rwParams.resolution = rwRes
+          if (rwSpec.style === "nanoV3") {
+            var rwFmt = String(body.outputFormat || "png").trim().toLowerCase()
+            if (rwFmt !== "jpeg" && rwFmt !== "png") rwFmt = "png"
+            var rwBg = String(body.background || "auto").trim().toLowerCase()
+            if (["auto", "transparent", "opaque"].indexOf(rwBg) < 0) rwBg = "auto"
+            rwParams.background = rwBg
+            rwParams.outputFormat = rwFmt
+            rwParams.thinkingLevel = "medium"
+          } else if (rwSpec.style === "nanoBanana21") {
+            var rwThink = String(body.thinkingLevel || "medium").trim().toLowerCase()
+            if (["minimal", "medium", "high"].indexOf(rwThink) < 0) rwThink = "medium"
+            rwParams.thinkingLevel = rwThink
+          }
+          if (rwRatio) rwParams.aspectRatio = rwRatio
+        }
+        if (rwImgs.length) rwParams.imageUrls = rwImgs
+        var rwCreate = {
+          categoryId: "IMAGE",
+          bindingId: rwSpec.bindingId,
+          skuId: rwSpec.skuId,
+          generateCount: 1,
+          clientRequestId: "zx-" + new Date().getTime() + "-" + Math.random().toString(16).slice(2, 10),
+          params: rwParams
+        }
+        var rwHeaders = {
+          "Authorization": "Bearer " + rwTok,
+          "Content-Type": "application/json",
+          "Accept": "application/json, text/plain, */*",
+          "User-Language": "zh_CN",
+          "x-rh-lang": "zh",
+          "Referer": "https://www.runninghub.cn/runow/",
+          "Origin": "https://www.runninghub.cn",
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/159.0.0.0 Safari/537.36"
+        }
+        var rwPrepRes = $http.send({ url: "https://www.runninghub.cn/qc-service/task/quick-creation/prepare", method: "POST", headers: rwHeaders, body: JSON.stringify(rwCreate), timeout: 45 })
+        var rwPrepRaw = (rwPrepRes && typeof rwPrepRes.raw === "string") ? rwPrepRes.raw : ""
+        var rwPrep = null; try { rwPrep = JSON.parse(rwPrepRaw) } catch (_) {}
+        if (!rwPrep || rwPrep.code !== 0 || !rwPrep.data || !rwPrep.data.prepareToken) {
+          var rwPmsg = (rwPrep && rwPrep.msg) ? String(rwPrep.msg) : ("HTTP " + (rwPrepRes ? rwPrepRes.statusCode : 0))
+          if (/TOKEN_MISSION|token|401/i.test(rwPmsg) || (rwPrepRes && rwPrepRes.statusCode === 401)) {
+            return e.json(412, { error: "rh_login_required", message: "RunningHub runow 网页登录态已过期，请更新 .env.local 里的 RH_RUNOW_TOKEN 后重启" })
+          }
+          return e.json(502, { error: "runow_prepare_failed", message: "runow 提交前校验失败：" + rwPmsg })
+        }
+        var rwFee = rwPrep.data.feePreview || {}
+        if (rwFee.passed === false) {
+          var rwFmsg = rwFee.errorMessage ? String(rwFee.errorMessage) : "RunningHub 账户余额不足或参数不被接受"
+          return e.json(402, { error: "runow_quote_rejected", message: "RunningHub 拒绝了本次生成：" + rwFmsg })
+        }
+        var rwCommitBody = { prepareToken: rwPrep.data.prepareToken, createRequest: rwCreate, quoteId: rwPrep.data.quoteId || rwPrep.data.prepareToken }
+        var rwComRes = $http.send({ url: "https://www.runninghub.cn/qc-service/task/quick-creation/commit", method: "POST", headers: rwHeaders, body: JSON.stringify(rwCommitBody), timeout: 60 })
+        var rwComRaw = (rwComRes && typeof rwComRes.raw === "string") ? rwComRes.raw : ""
+        var rwCom = null; try { rwCom = JSON.parse(rwComRaw) } catch (_) {}
+        if (!rwCom || rwCom.code !== 0 || !rwCom.data || !rwCom.data.taskId) {
+          var rwCmsg = (rwCom && rwCom.msg) ? String(rwCom.msg) : ("HTTP " + (rwComRes ? rwComRes.statusCode : 0))
+          if (/TOKEN_MISSION|token|401/i.test(rwCmsg) || (rwComRes && rwComRes.statusCode === 401)) {
+            return e.json(412, { error: "rh_login_required", message: "RunningHub runow 网页登录态已过期，请更新 .env.local 里的 RH_RUNOW_TOKEN 后重启" })
+          }
+          return e.json(502, { error: "runow_commit_failed", message: "runow 提交生成失败：" + rwCmsg })
+        }
+        var rwTaskId = String(rwCom.data.taskId)
+        // 前端可传 clientTaskId（换衣等模块用它做本地历史条目的 id），
+        // 这样数据库记录与前端历史共用同一个 task_id，刷新后能按它续查/回填结果。
+        var rwLocalTaskId = /^task-\d+-[a-z0-9]+(?:-b\d+)?$/.test(String(body.clientTaskId || ""))
+          ? String(body.clientTaskId) : localNewTaskId()
+        var rwCash = (rwFee.requiredCashAmount != null) ? String(rwFee.requiredCashAmount) : ""
+        try {
+          var rwColl = localEnsureColl()
+          var rwRec = new Record(rwColl)
+          rwRec.set("task_id", rwLocalTaskId); rwRec.set("rh_task_id", rwTaskId); rwRec.set("model_name", modelName)
+          rwRec.set("rh_user_id", "runow"); rwRec.set("page", String(body.page || "")); rwRec.set("prompt", rwPrompt)
+          rwRec.set("status", "running"); rwRec.set("note", "runow")
+          rwRec.set("third_party_consume_money", rwCash)
+          $app.save(rwRec)
+        } catch (_) {}
+        return e.json(200, { ok: true, taskId: rwLocalTaskId, rhTaskId: rwTaskId, status: "running", model: modelName })
+      } catch (rwErr) {
+        var rwEmsg = String(rwErr && rwErr.message || rwErr)
+        return e.json(502, { error: "runow_submit_error", message: rwEmsg.substring(0, 300) })
+      }
+    }
+
+    var key = localReadKey(e)
+    if (!key) return e.json(412, { error: "rh_login_required", message: "请用右上角按钮登录 RunningHub" })
     // 动态目录模型必须和静态 allowlist 使用同一解析链路；静态表仅作为兜底。
     var cfg = modelName ? (allowedModels[modelName] || localExtraModels()[modelName]) : null
     if (!cfg) return e.json(400, { error: "model_not_allowed", message: "AIGC 模型未在服务端 allowlist 中启用", model: modelName })
@@ -1174,7 +1383,9 @@ routerAdd("POST", "/api/aigc/submit", function (e) {
       var bm = "RH bad JSON: " + rawBody.substring(0, 200)
       return e.json(502, { error: "rh_submit_bad_json", message: bm, fingerprint: bm.substring(0, 80) })
     }
-    var rhTaskId = String(parsed.taskId); var localTaskId = localNewTaskId()
+    var rhTaskId = String(parsed.taskId)
+    var localTaskId = /^task-\d+-[a-z0-9]+(?:-b\d+)?$/.test(String(body.clientTaskId || ""))
+      ? String(body.clientTaskId) : localNewTaskId()
     try {
       var coll = localEnsureColl()
       var rec = new Record(coll)
@@ -1196,10 +1407,41 @@ routerAdd("POST", "/api/aigc/submit", function (e) {
 // (POST /openapi/v2/price-preview/<原端点>)。任何失败都返回 { ok: false }, 不抛错、不 412
 // 阻塞生成流程 —— 前端只应隐藏价格徽标, 不应因为预估失败拦住用户点击生成按钮。
 routerAdd("POST", "/api/aigc/price-preview", function (e) {
+  // runow 网页通道（quick-creation）的真实商品/SKU 映射。
+  // JSVM 路由回调里不能可靠读取文件顶层的 var，所以映射直接声明在路由内部。
+  // 来源：runow /qc-service/api/qc/v2/models，必须与前端 runowChannel.ts 保持一致。
+  function localRunowBindings() {
+    return {
+      "google/nano-banana-3/edit": { bindingId: "2130673471095262976", skuId: "2130660904784318208", edit: true, style: "nanoV3", maxImages: 14 },
+      "google/nano-banana-3/text-to-image": { bindingId: "2130673465428758272", skuId: "2130660845527110144", edit: false, style: "nanoV3", maxImages: 0 },
+      "nano-banana-2.1/image-to-image-official-stable": { bindingId: "2111016845669699585", skuId: "2134101400000200002", edit: true, style: "nanoBanana21", maxImages: 14 },
+      "nano-banana-2.1/text-to-image-official-stable": { bindingId: "2111016407234908162", skuId: "2134101400000200001", edit: false, style: "nanoBanana21", maxImages: 0 },
+      "nano-banana2-gemini31flash/image-to-image-channel-low-price": { bindingId: "2043951705349238786", skuId: "2027196343409463297", edit: true, style: "nanoBanana2Low", maxImages: 10 },
+      "nano-banana2-gemini31flash/text-to-image-channel-low-price": { bindingId: "2043954826653806594", skuId: "2027192837726294017", edit: false, style: "nanoBanana2Low", maxImages: 0 },
+      // 全能图片 G-2.6-高质量（Sunburst）：尺寸走 size（auto 或 WxH），最多 16 张参考图
+      "gpt-image-2.6/sunburst/image-to-image-official-stable-token": { bindingId: "2119678979312062465", skuId: "2134110200000200008", edit: true, style: "gptImage26", maxImages: 16 },
+      "gpt-image-2.6/sunburst/text-to-image-official-stable-token": { bindingId: "2119679406258655233", skuId: "2134110200000200007", edit: false, style: "gptImage26", maxImages: 0 },
+    }
+  }
   function localExtraModels() {
     var image = function (endpoint, multiple, maxNum) { return { endpoint: endpoint, output_type: "image", primary_input: { name: "prompt", required: true }, scalar_params: [{ name: "resolution", type: "string", required: false, default: "2k", enum: ["1k", "2k", "4k"] }, { name: "aspectRatio", type: "string", required: false, default: "1:1", enum: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"] }], media_params: [{ name: multiple ? "imageUrls" : "imageUrl", type: "image", required: true, multiple: multiple, max_num: maxNum || 1, accept: "[\"JPG\",\"JPEG\",\"PNG\",\"WEBP\"]", max_size: 30 }] } }
+  // V2.1 / 2.0 低价版在 runow 通道里用小写分辨率 + 14 档比例；无参考图时不能声明 imageUrls
+  var runowBanana = function (endpoint, withImage, maxNum) {
     return {
-      "nano-banana-pro/edit/economy": image("rhart-image-n-pro/edit", true, 10),
+      endpoint: endpoint, output_type: "image", primary_input: { name: "prompt", required: true },
+      scalar_params: [
+        { name: "resolution", type: "string", required: false, default: "2k", enum: ["1k", "2k", "4k"] },
+        { name: "aspectRatio", type: "string", required: false, default: "3:4", enum: ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "5:4", "4:5", "21:9", "1:4", "4:1", "1:8", "8:1"] },
+      ],
+      media_params: withImage ? [{ name: "imageUrls", type: "image", required: true, multiple: true, max_num: maxNum || 1, accept: "[\"JPG\",\"JPEG\",\"PNG\",\"WEBP\"]", max_size: 30 }] : [],
+    }
+  }
+    return {
+      "nano-banana-2.1/image-to-image-official-stable": runowBanana("rhart-image-n-2.1/image-to-image", true, 14),
+    "nano-banana-2.1/text-to-image-official-stable": runowBanana("rhart-image-n-2.1/text-to-image", false, 0),
+    "nano-banana2-gemini31flash/image-to-image-channel-low-price": runowBanana("rhart-image-n-g31-flash/image-to-image", true, 10),
+    "nano-banana2-gemini31flash/text-to-image-channel-low-price": runowBanana("rhart-image-n-g31-flash/text-to-image", false, 0),
+    "nano-banana-pro/edit/economy": image("rhart-image-n-pro/edit", true, 10),
       "gpt-image-2.5/flare/image-to-image/stable-token": image("rhart-image-g-2.5-official-token/flare/edit", true, 10),
       "gpt-image-2.5/flare/image-to-image/economy": image("rhart-image-g-2.5/flare/image-to-image", true, 10),
       "nano-banana-2-lite/image-to-image/economy": image("rhart-image-n-g31-flash-lite/image-to-image", true, 10),
@@ -1353,10 +1595,134 @@ routerAdd("POST", "/api/aigc/price-preview", function (e) {
 })
 
 routerAdd("POST", "/api/aigc/jobs/{jobId}/poll", function (e) {
+  function localRunowToken() {
+    var t = ""
+    try { t = String($os.getenv("RH_RUNOW_TOKEN") || "").trim() } catch (_) {}
+    if (t) return t
+    var paths = ["pb_data/runow_token.txt", "pocketbase/pb_data/runow_token.txt"]
+    try { var dd = String($app.dataDir() || ""); if (dd) paths.unshift(dd + "/runow_token.txt") } catch (_) {}
+    for (var pi = 0; pi < paths.length; pi++) {
+      try {
+        var raw = $os.readFile(paths[pi])
+        if (typeof raw === "string") { t = raw.trim(); if (t) return t }
+        else if (raw && raw.length) {
+          var s = ""
+          for (var i = 0; i < raw.length; i++) s += String.fromCharCode(raw[i])
+          t = s.trim(); if (t) return t
+        }
+      } catch (_) {}
+    }
+    return ""
+  }
+  // ===== runow 网页通道轮询（全能图片V3）：记录 note=runow 时走 qc-service batchStatus =====
+  try {
+    var __rwJobId = e.request.pathValue("jobId")
+    if (__rwJobId) {
+      var __rwRec = null
+      try { __rwRec = $app.findFirstRecordByFilter("aigc_tasks", "task_id = {:tid}", { tid: __rwJobId }) } catch (_) {}
+      if (__rwRec && __rwRec.getString("note") === "runow") {
+        var __rwModel = __rwRec.getString("model_name")
+        var __rwTok = localRunowToken()
+        var __rwUsage = { consumeMoney: null, consumeCoins: null, taskCostTime: null, thirdPartyConsumeMoney: __rwRec.getString("third_party_consume_money") || null }
+        if (!__rwTok) return e.json(200, { ok: true, taskId: __rwJobId, status: "FAILED", outputs: [], error: "runow 登录令牌缺失：请在 .env.local 配置 RH_RUNOW_TOKEN（Rh-Accesstoken）后重启", model: __rwModel })
+        var __rwTask = __rwRec.getString("rh_task_id")
+        if (!__rwTask) return e.json(200, { ok: true, taskId: __rwJobId, status: "RUNNING", outputs: [], model: __rwModel })
+        var __rwRes = $http.send({
+          url: "https://www.runninghub.cn/qc-service/task/quick-creation/batchStatus",
+          method: "POST",
+          headers: {
+            "Authorization": "Bearer " + __rwTok,
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/plain, */*",
+            "User-Language": "zh_CN",
+            "x-rh-lang": "zh",
+            "Referer": "https://www.runninghub.cn/runow/",
+            "Origin": "https://www.runninghub.cn",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/159.0.0.0 Safari/537.36"
+          },
+          body: JSON.stringify({ taskIds: [__rwTask] }),
+          timeout: 30
+        })
+        var __rwRaw = (__rwRes && typeof __rwRes.raw === "string") ? __rwRes.raw : ""
+        var __rwData = null; try { __rwData = JSON.parse(__rwRaw) } catch (_) {}
+        if (!__rwData) return e.json(200, { ok: true, taskId: __rwJobId, status: "RUNNING", outputs: [], model: __rwModel, usage: __rwUsage })
+        if (__rwData.code !== 0) {
+          var __rwMsg = String(__rwData.msg || ("code " + __rwData.code))
+          if (/TOKEN_MISSION|token|401/i.test(__rwMsg)) {
+            try { __rwRec.set("status", "failed"); __rwRec.set("error_message", "runow 登录态已过期，请更新 RH_RUNOW_TOKEN"); $app.save(__rwRec) } catch (_) {}
+            return e.json(200, { ok: true, taskId: __rwJobId, status: "FAILED", outputs: [], error: "runow 登录态已过期，请更新 .env.local 里的 RH_RUNOW_TOKEN 后重启", model: __rwModel, usage: __rwUsage })
+          }
+          return e.json(200, { ok: true, taskId: __rwJobId, status: "RUNNING", outputs: [], model: __rwModel, usage: __rwUsage })
+        }
+        var __rwList = __rwData.data || []
+        var __rwOne = __rwList.length ? __rwList[0] : null
+        if (!__rwOne) return e.json(200, { ok: true, taskId: __rwJobId, status: "RUNNING", outputs: [], model: __rwModel, usage: __rwUsage })
+        var __rwStatus = String(__rwOne.taskStatus || "RUNNING").toUpperCase()
+        if (__rwStatus === "SUCCESS") {
+          var __rwOutputs = []
+          var __rwOuts = __rwOne.outputList || []
+          for (var __rwo = 0; __rwo < __rwOuts.length; __rwo++) {
+            var __rwItem = __rwOuts[__rwo] || {}
+            var __rwUrl = String(__rwItem.fileUrl || __rwItem.filePreviewUrl || __rwItem.url || "")
+            if (__rwUrl) __rwOutputs.push({ url: __rwUrl, type: "image" })
+          }
+          if (__rwOutputs.length) {
+            try {
+              __rwRec.set("status", "success")
+              __rwRec.set("result_url", __rwOutputs[0].url.substring(0, 2048))
+              if (__rwOne.taskCostTime != null) __rwRec.set("task_cost_time", String(__rwOne.taskCostTime))
+              $app.save(__rwRec)
+            } catch (_) {}
+            return e.json(200, { ok: true, taskId: __rwJobId, status: "SUCCESS", outputs: __rwOutputs, model: __rwModel, usage: __rwUsage })
+          }
+          return e.json(200, { ok: true, taskId: __rwJobId, status: "RUNNING", outputs: [], model: __rwModel, usage: __rwUsage })
+        }
+        if (__rwStatus === "FAILED" || __rwStatus === "FAIL" || __rwStatus === "CANCEL" || __rwStatus === "CANCELLED") {
+          var __rwErr = String(__rwOne.taskResultDesc || __rwOne.errorMessage || __rwOne.errorType || "runow task failed")
+          try { __rwRec.set("status", "failed"); __rwRec.set("error_message", __rwErr.substring(0, 4000)); $app.save(__rwRec) } catch (_) {}
+          return e.json(200, { ok: true, taskId: __rwJobId, status: "FAILED", outputs: [], error: __rwErr, model: __rwModel, usage: __rwUsage })
+        }
+        return e.json(200, { ok: true, taskId: __rwJobId, status: "RUNNING", outputs: [], model: __rwModel, usage: __rwUsage })
+      }
+    }
+  } catch (__rwPollErr) {
+    try { $app.logger().error("runow_poll_error: " + String(__rwPollErr && __rwPollErr.message || __rwPollErr)) } catch (_) {}
+  }
+  // runow 网页通道（quick-creation）的真实商品/SKU 映射。
+  // JSVM 路由回调里不能可靠读取文件顶层的 var，所以映射直接声明在路由内部。
+  // 来源：runow /qc-service/api/qc/v2/models，必须与前端 runowChannel.ts 保持一致。
+  function localRunowBindings() {
+    return {
+      "google/nano-banana-3/edit": { bindingId: "2130673471095262976", skuId: "2130660904784318208", edit: true, style: "nanoV3", maxImages: 14 },
+      "google/nano-banana-3/text-to-image": { bindingId: "2130673465428758272", skuId: "2130660845527110144", edit: false, style: "nanoV3", maxImages: 0 },
+      "nano-banana-2.1/image-to-image-official-stable": { bindingId: "2111016845669699585", skuId: "2134101400000200002", edit: true, style: "nanoBanana21", maxImages: 14 },
+      "nano-banana-2.1/text-to-image-official-stable": { bindingId: "2111016407234908162", skuId: "2134101400000200001", edit: false, style: "nanoBanana21", maxImages: 0 },
+      "nano-banana2-gemini31flash/image-to-image-channel-low-price": { bindingId: "2043951705349238786", skuId: "2027196343409463297", edit: true, style: "nanoBanana2Low", maxImages: 10 },
+      "nano-banana2-gemini31flash/text-to-image-channel-low-price": { bindingId: "2043954826653806594", skuId: "2027192837726294017", edit: false, style: "nanoBanana2Low", maxImages: 0 },
+      // 全能图片 G-2.6-高质量（Sunburst）：尺寸走 size（auto 或 WxH），最多 16 张参考图
+      "gpt-image-2.6/sunburst/image-to-image-official-stable-token": { bindingId: "2119678979312062465", skuId: "2134110200000200008", edit: true, style: "gptImage26", maxImages: 16 },
+      "gpt-image-2.6/sunburst/text-to-image-official-stable-token": { bindingId: "2119679406258655233", skuId: "2134110200000200007", edit: false, style: "gptImage26", maxImages: 0 },
+    }
+  }
   function localExtraModels() {
     var image = function (endpoint, multiple, maxNum) { return { endpoint: endpoint, output_type: "image", primary_input: { name: "prompt", required: true }, scalar_params: [{ name: "resolution", type: "string", required: false, default: "2k", enum: ["1k", "2k", "4k"] }, { name: "aspectRatio", type: "string", required: false, default: "1:1", enum: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"] }], media_params: [{ name: multiple ? "imageUrls" : "imageUrl", type: "image", required: true, multiple: multiple, max_num: maxNum || 1, accept: "[\"JPG\",\"JPEG\",\"PNG\",\"WEBP\"]", max_size: 30 }] } }
+  // V2.1 / 2.0 低价版在 runow 通道里用小写分辨率 + 14 档比例；无参考图时不能声明 imageUrls
+  var runowBanana = function (endpoint, withImage, maxNum) {
     return {
-      "nano-banana-pro/edit/economy": image("rhart-image-n-pro/edit", true, 10),
+      endpoint: endpoint, output_type: "image", primary_input: { name: "prompt", required: true },
+      scalar_params: [
+        { name: "resolution", type: "string", required: false, default: "2k", enum: ["1k", "2k", "4k"] },
+        { name: "aspectRatio", type: "string", required: false, default: "3:4", enum: ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "5:4", "4:5", "21:9", "1:4", "4:1", "1:8", "8:1"] },
+      ],
+      media_params: withImage ? [{ name: "imageUrls", type: "image", required: true, multiple: true, max_num: maxNum || 1, accept: "[\"JPG\",\"JPEG\",\"PNG\",\"WEBP\"]", max_size: 30 }] : [],
+    }
+  }
+    return {
+      "nano-banana-2.1/image-to-image-official-stable": runowBanana("rhart-image-n-2.1/image-to-image", true, 14),
+    "nano-banana-2.1/text-to-image-official-stable": runowBanana("rhart-image-n-2.1/text-to-image", false, 0),
+    "nano-banana2-gemini31flash/image-to-image-channel-low-price": runowBanana("rhart-image-n-g31-flash/image-to-image", true, 10),
+    "nano-banana2-gemini31flash/text-to-image-channel-low-price": runowBanana("rhart-image-n-g31-flash/text-to-image", false, 0),
+    "nano-banana-pro/edit/economy": image("rhart-image-n-pro/edit", true, 10),
       "gpt-image-2.5/flare/image-to-image/stable-token": image("rhart-image-g-2.5-official-token/flare/edit", true, 10),
       "gpt-image-2.5/flare/image-to-image/economy": image("rhart-image-g-2.5/flare/image-to-image", true, 10),
       "nano-banana-2-lite/image-to-image/economy": image("rhart-image-n-g31-flash-lite/image-to-image", true, 10),
@@ -1494,6 +1860,133 @@ routerAdd("POST", "/api/aigc/jobs/{jobId}/poll", function (e) {
     var msg = String(err && err.message || err)
     try { $app.logger().error("aigc_poll_transient: " + msg) } catch (_) {}
     return e.json(200, { ok: true, status: "RUNNING", outputs: [] })
+  }
+})
+
+// runow 任务兜底对账：runow 通道只有前端轮询（/jobs/{jobId}/poll）会写终态，
+// 页面刷新/关闭/取消后没人 poll，记录就永远停在 running。
+// 这里用 runow 令牌主动查 batchStatus 把终态补上；超过 15 分钟仍 RUNNING 的判超时失败。
+routerAdd("POST", "/api/aigc/runow/reconcile", function (e) {
+  function rwLocalTok() {
+    var t = ""
+    try { t = String($os.getenv("RH_RUNOW_TOKEN") || "").trim() } catch (_) {}
+    if (t) return t
+    var paths = ["pb_data/runow_token.txt", "pocketbase/pb_data/runow_token.txt"]
+    try { var dd = String($app.dataDir() || ""); if (dd) paths.unshift(dd + "/runow_token.txt") } catch (_) {}
+    for (var pi = 0; pi < paths.length; pi++) {
+      try {
+        var raw = $os.readFile(paths[pi])
+        if (typeof raw === "string") { t = raw.trim(); if (t) return t }
+        else if (raw && raw.length) {
+          var s = ""
+          for (var i = 0; i < raw.length; i++) s += String.fromCharCode(raw[i])
+          t = s.trim(); if (t) return t
+        }
+      } catch (_) {}
+    }
+    return ""
+  }
+  try {
+    var tok = rwLocalTok()
+    if (!tok) return e.json(200, { ok: true, items: [] })
+    var recs = []
+    try {
+      recs = $app.findRecordsByFilter("aigc_tasks", "note = 'runow' && status = 'running' && rh_task_id != ''", "-updated", 40, 0)
+    } catch (_) { recs = [] }
+    if (!recs || !recs.length) return e.json(200, { ok: true, items: [] })
+    var nowMs = Date.now()
+    var todo = []
+    for (var i = 0; i < recs.length; i++) {
+      var r = recs[i]
+      var updMs = NaN
+      try { updMs = new Date(String(r.getString("updated") || "").replace(" ", "T")).getTime() } catch (_) {}
+      // 15 秒内刚更新过的：可能还有前端在正常轮询，先不动
+      if (!isNaN(updMs) && nowMs - updMs < 15000) continue
+      todo.push(r)
+      if (todo.length >= 20) break
+    }
+    if (!todo.length) return e.json(200, { ok: true, items: [] })
+    var ids = []
+    for (var j = 0; j < todo.length; j++) ids.push(todo[j].getString("rh_task_id"))
+    var res = $http.send({
+      url: "https://www.runninghub.cn/qc-service/task/quick-creation/batchStatus",
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + tok,
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/plain, */*",
+        "User-Language": "zh_CN",
+        "x-rh-lang": "zh",
+        "Referer": "https://www.runninghub.cn/runow/",
+        "Origin": "https://www.runninghub.cn",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/159.0.0.0 Safari/537.36"
+      },
+      body: JSON.stringify({ taskIds: ids }),
+      timeout: 30
+    })
+    var raw = (res && typeof res.raw === "string") ? res.raw : ""
+    var data = null; try { data = JSON.parse(raw) } catch (_) {}
+    if (!data || data.code !== 0) return e.json(200, { ok: true, items: [] })
+    var byId = {}
+    var list = data.data || []
+    for (var k = 0; k < list.length; k++) {
+      var one = list[k]
+      if (one && one.taskId) byId[String(one.taskId)] = one
+    }
+    var items = []
+    for (var m = 0; m < todo.length; m++) {
+      var rec = todo[m]
+      var rhId = rec.getString("rh_task_id")
+      var taskId = rec.getString("task_id")
+      var one2 = byId[rhId]
+      try {
+        if (one2) {
+          var st = String(one2.taskStatus || "RUNNING").toUpperCase()
+          if (st === "SUCCESS") {
+            var outs = one2.outputList || []
+            var url = ""
+            for (var o = 0; o < outs.length; o++) {
+              var it = outs[o] || {}
+              var u = String(it.fileUrl || it.filePreviewUrl || it.url || "")
+              if (u) { url = u; break }
+            }
+            if (url) {
+              rec.set("status", "success")
+              rec.set("result_url", url.substring(0, 2048))
+              if (one2.taskCostTime != null) rec.set("task_cost_time", String(one2.taskCostTime))
+              $app.save(rec)
+              items.push({ taskId: taskId, status: "success", url: url })
+              continue
+            }
+          } else if (st === "FAILED" || st === "FAIL" || st === "CANCEL" || st === "CANCELLED") {
+            var errMsg = String(one2.taskResultDesc || one2.errorMessage || one2.errorType || "")
+            if (st.indexOf("CANCEL") === 0 || st === "CANCEL") errMsg = "任务已取消（云端被取消，未返回图片）"
+            if (!errMsg) errMsg = "runow task failed"
+            rec.set("status", "failed")
+            rec.set("error_message", errMsg.substring(0, 4000))
+            $app.save(rec)
+            items.push({ taskId: taskId, status: "failed", error: errMsg })
+            continue
+          }
+        }
+        // 仍无终态：超过 15 分钟判超时，避免永远转圈
+        var createdMs = NaN
+        try { createdMs = new Date(String(rec.getString("created") || "").replace(" ", "T")).getTime() } catch (_) {}
+        if (!isNaN(createdMs) && nowMs - createdMs > 15 * 60 * 1000) {
+          var tip = "云端任务超过 15 分钟没有返回结果，可能已被取消或卡住；如已扣费请到 RunningHub 查看"
+          rec.set("status", "failed")
+          rec.set("error_message", tip)
+          $app.save(rec)
+          items.push({ taskId: taskId, status: "failed", error: tip })
+        } else {
+          items.push({ taskId: taskId, status: "running" })
+        }
+      } catch (_) {}
+    }
+    return e.json(200, { ok: true, items: items })
+  } catch (err) {
+    try { $app.logger().error("runow_reconcile_error: " + String(err && err.message || err)) } catch (_) {}
+    return e.json(200, { ok: true, items: [] })
   }
 })
 
@@ -1781,3 +2274,34 @@ routerAdd("POST", "/api/aigc/history/{jobId}/delete", function (e) {
     return e.json(500, { error: "aigc_history_delete_error", message: msg, fingerprint: msg.substring(0, 80) })
   }
 })
+
+
+// runow 网页通道是否已配置（前端据此决定全能图片V3走 CN runow 还是全球站 API）
+routerAdd("GET", "/api/runow/status", function (e) {
+  function localRunowToken() {
+    var t = ""
+    try { t = String($os.getenv("RH_RUNOW_TOKEN") || "").trim() } catch (_) {}
+    if (t) return t
+    var paths = ["pb_data/runow_token.txt", "pocketbase/pb_data/runow_token.txt"]
+    try { var dd = String($app.dataDir() || ""); if (dd) paths.unshift(dd + "/runow_token.txt") } catch (_) {}
+    for (var pi = 0; pi < paths.length; pi++) {
+      try {
+        var raw = $os.readFile(paths[pi])
+        if (typeof raw === "string") { t = raw.trim(); if (t) return t }
+        else if (raw && raw.length) {
+          var s = ""
+          for (var i = 0; i < raw.length; i++) s += String.fromCharCode(raw[i])
+          t = s.trim(); if (t) return t
+        }
+      } catch (_) {}
+    }
+    return ""
+  }
+  try {
+    var tok = localRunowToken()
+    return e.json(200, { ok: true, configured: !!tok })
+  } catch (err) {
+    return e.json(200, { ok: false, configured: false, error: String(err && err.message || err).substring(0, 200) })
+  }
+})
+

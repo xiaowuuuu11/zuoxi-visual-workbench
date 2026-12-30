@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react"
-import { Sparkles, Library, Repeat2, Scissors, ImagePlus, Images, Brush } from "lucide-react"
+import { Sparkles, Library, Repeat2, Scissors, ImagePlus, Images, Brush, Expand, PersonStanding } from "lucide-react"
 import {
   buildFaceUpscaleLocalWorkflow,
   FACE_UPSCALE_LOCAL_META,
@@ -42,7 +42,7 @@ export interface ToolField {
 export interface ToolScalarControl {
   name: string
   label: string
-  type: "select" | "number"
+  type: "select" | "number" | "text"
   options?: { label: string; value: string }[]
   defaultValue: string
   min?: number
@@ -341,6 +341,15 @@ export const TOOL_REGISTRY: AigcToolConfig[] = [
     buildComfyWorkflow: (input) => buildOutfitChangeLocalWorkflow(input),
     fields: [
       { key: "personImages", label: "待换装图片", type: "images", required: true, maxCount: 30, description: "支持批量；最多 3 路同时生成，多出的自动排队" },
+      // 格调式输入：服装图、细节图为两个独立的多图上传位，顺序合并进 imageUrls
+      {
+        key: "garmentImages", label: "服装图", type: "images", required: false, maxCount: 6,
+        description: "主服装图：上衣 / 下装 / 整套，按顺序对应 @图2 起",
+      },
+      {
+        key: "garmentDetailImages", label: "细节图", type: "images", required: false, maxCount: 6,
+        description: "局部细节特写：领口 / 袖口 / 印花 / 面料等，提示词会自动追加细节一致性要求",
+      },
       // @图3 模特图：与批量参考图 personImages 完全独立的单图槽位
       { key: "modelImage", label: "模特图", type: "image", required: false, description: "可选：要替换进参考图的模特形象（@图3）" },
       { key: "topImage", label: "上衣", type: "image", required: false, description: "上衣参考图" },
@@ -383,13 +392,19 @@ export const TOOL_REGISTRY: AigcToolConfig[] = [
         ],
       },
       {
-        name: "outfitAspectRatio", label: "图片比例", type: "select", defaultValue: "3:4",
+        name: "outfitAspectRatio", label: "图片比例", type: "select", defaultValue: "auto",
         options: [
+          { label: "智能", value: "auto" },
           { label: "1:1", value: "1:1" },
           { label: "3:4", value: "3:4" },
           { label: "4:3", value: "4:3" },
           { label: "9:16", value: "9:16" },
           { label: "16:9", value: "16:9" },
+          { label: "3:2", value: "3:2" },
+          { label: "2:3", value: "2:3" },
+          { label: "4:5", value: "4:5" },
+          { label: "5:4", value: "5:4" },
+          { label: "21:9", value: "21:9" },
         ],
       },
     ],
@@ -502,10 +517,15 @@ export const TOOL_REGISTRY: AigcToolConfig[] = [
       { key: "prompt", label: "补充要求", type: "text", required: false, placeholder: "例如模特姿势幅度大一些" },
     ],
     scalarControls: [
-      { name: "msModel", label: "模型", type: "select", defaultValue: "seedream5.5", options: [] },
-      { name: "msRatio", label: "比例", type: "select", defaultValue: "3:4", options: [] },
+      { name: "msModel", label: "模型", type: "select", defaultValue: "seedream5.0flash", options: [] },
+      { name: "msRatio", label: "比例", type: "select", defaultValue: "auto", options: [] },
       { name: "msResolution", label: "清晰度", type: "select", defaultValue: "2k", options: [] },
-      { name: "msBgMode", label: "背景方式", type: "select", defaultValue: "keep", options: [] },
+      { name: "msBgMode", label: "背景方式", type: "select", defaultValue: "fixed", options: [] },
+      { name: "msGarmentType", label: "服装类型", type: "select", defaultValue: "", options: [] },
+      { name: "msGarmentGender", label: "服装性别", type: "select", defaultValue: "", options: [] },
+      { name: "msGarmentAge", label: "服装年龄", type: "select", defaultValue: "", options: [] },
+      { name: "msModelGender", label: "模特性别", type: "select", defaultValue: "", options: [] },
+      { name: "msModelAge", label: "模特年龄", type: "select", defaultValue: "", options: [] },
       { name: "msFrontCount", label: "正面张数", type: "select", defaultValue: "5", options: [] },
       { name: "msSideCount", label: "侧面张数", type: "select", defaultValue: "0", options: [] },
       { name: "msBackCount", label: "背面张数", type: "select", defaultValue: "0", options: [] },
@@ -538,9 +558,65 @@ export const TOOL_REGISTRY: AigcToolConfig[] = [
     ],
     scalarControls: [
       { name: "inpaintModel", label: "模型", type: "select", defaultValue: "seedream5.0flash", options: [] },
-      { name: "inpaintRatio", label: "比例", type: "select", defaultValue: "1:1", options: [] },
+      { name: "inpaintRatio", label: "比例", type: "select", defaultValue: "auto", options: [] },
       { name: "inpaintResolution", label: "清晰度", type: "select", defaultValue: "2k", options: [] },
       { name: "inpaintCount", label: "张数", type: "select", defaultValue: "1", options: [] },
+    ],
+    buildPrompt: () => "",
+  },
+  {
+    // 姿势迁移：直接调用 RunningHub 标准模型 API（AIGC 图生图），不再依赖本机 pose-worker 或云端工作流页面。
+    // 界面与换脸换背景一致：姿势参考多图批量 + 人物图单张 + 自动生成可编辑提示词。
+    toolKey: "pose-transfer",
+    name: "姿势迁移",
+    description: "上传姿势参考图和人物图，直接调用模型 API 把人物动作迁移到目标姿势",
+    icon: PersonStanding,
+    enabled: true,
+    backend: "runninghub",
+    model: "",
+    outputType: "image",
+    aspectRatioDefault: "auto",
+    resolutionDefault: "2k",
+    fields: [
+      { key: "poseImages", label: "姿势参考图", type: "images", required: true, maxCount: 8, description: "提供目标动作姿态，支持多图批量生成" },
+      { key: "personImage", label: "人物图", type: "image", required: true, description: "提供要保留的服装穿搭与身材，未上传形象图时也提供五官与发型" },
+      { key: "modelImage", label: "模特形象图", type: "image", required: false, description: "可选：上传后人物五官与发型参照形象图，不上传则参照人物图" },
+      { key: "prompt", label: "提示词", type: "text", required: false, placeholder: "上传图片后自动生成，可直接修改" },
+    ],
+    scalarControls: [
+      { name: "poseModel", label: "模型", type: "select", defaultValue: "seedream5.5", options: [] },
+      { name: "poseAspectRatio", label: "比例", type: "select", defaultValue: "auto", options: [] },
+      { name: "poseResolution", label: "清晰度", type: "select", defaultValue: "2k", options: [] },
+      { name: "poseBgRef", label: "背景参照", type: "select", defaultValue: "pose", options: [] },
+      { name: "posePropRef", label: "道具参照", type: "select", defaultValue: "pose", options: [] },
+      { name: "poseRatioRef", label: "图片比例参照", type: "select", defaultValue: "pose", options: [] },
+      { name: "poseHeadRef", label: "头上配饰参照", type: "select", defaultValue: "person", options: [] },
+      { name: "poseRatioText", label: "参照比例", type: "text", defaultValue: "" },
+      { name: "poseCustomRequirement", label: "自定义要求", type: "text", defaultValue: "" },
+    ],
+    buildPrompt: () => "",
+  },
+  {
+    // 图片扩图：对齐格调大师「智能修图 → 图片扩图」——一张图 + 目标比例 → 向外扩展画面。
+    // 不暴露提示词输入框：内置扩图提示词，走 seedream5.0flash（界面称 MQ-Flash）图生图。
+    toolKey: "retouch-outpaint",
+    name: "图片扩图",
+    description: "上传一张图，选好目标比例，AI 向外扩展画面补全背景",
+    icon: Expand,
+    enabled: true,
+    backend: "runninghub",
+    model: "",
+    outputType: "image",
+    aspectRatioDefault: "3:2",
+    resolutionDefault: "2k",
+    fields: [
+      { key: "outpaintImage", label: "上传图片", type: "image", required: true, description: "要扩展的原图（单张）" },
+    ],
+    scalarControls: [
+      { name: "outpaintModel", label: "模型", type: "select", defaultValue: "seedream5.0flash", options: [] },
+      { name: "outpaintRatio", label: "扩图比例", type: "select", defaultValue: "auto", options: [] },
+      { name: "outpaintResolution", label: "清晰度", type: "select", defaultValue: "2k", options: [] },
+      { name: "outpaintCount", label: "张数", type: "select", defaultValue: "1", options: [] },
     ],
     buildPrompt: () => "",
   },

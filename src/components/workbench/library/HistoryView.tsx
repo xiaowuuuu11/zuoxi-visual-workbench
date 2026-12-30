@@ -8,16 +8,22 @@ import {
   INPUT_REF_TAG,
   type AssetRecord,
 } from "@/lib/assetStore"
-import { ImageLightbox } from "@/components/workbench/common/ImageLightbox"
+import { ResultDetailViewer } from "@/components/workbench/common/ResultDetailViewer"
+import { WorkbenchConfirmDialog } from "@/components/workbench/common/WorkbenchDialog"
+import { StorageCleanupDialog } from "@/components/workbench/common/StorageManage"
+import { summarizeAssetStorage, readStoragePolicy, type AssetStorageStats } from "@/lib/assetHousekeeping"
+import { formatBytes } from "@/lib/imageCompress"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import { Trash2, Download, CheckSquare, Square, X, Images, RotateCcw, CalendarDays, Search, ChevronLeft, ChevronRight, LayoutGrid } from "lucide-react"
+import { Trash2, Download, CheckSquare, Square, X, Images, RotateCcw, CalendarDays, Search, ChevronLeft, ChevronRight, LayoutGrid, HardDrive } from "lucide-react"
 import { CREATIVE_BOARDS } from "@/config/creativeBoards"
+import { creativeAspectRatioLabel } from "@/config/creativeApi"
 import { decodeRhToken } from "@/lib/rhLogin"
 import { useAccount } from "@/hooks/useAccount"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { recordDownload } from "@/lib/downloadStats"
+import { promptImageSaveChoice, saveImageByPreference } from "@/lib/imageSave"
 
 type HistoryDateFilter = CalendarDateRange | undefined
 
@@ -182,7 +188,9 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
   const [inputAssets, setInputAssets] = useState<AssetRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [urls, setUrls] = useState<Record<string, string>>({})
-  const [lightbox, setLightbox] = useState<{ images: string[]; index: number } | null>(null)
+  const [lightbox, setLightbox] = useState<{ kind: "input" | "result"; index: number } | null>(null)
+  const [storageStats, setStorageStats] = useState<AssetStorageStats | null>(null)
+  const [storageOpen, setStorageOpen] = useState(false)
 
   const refresh = async () => {
     setLoading(true)
@@ -200,6 +208,11 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
     )
     setItems(list)
     setInputAssets(inputs)
+    try {
+      setStorageStats(summarizeAssetStorage(all, readStoragePolicy().autoThumbDays))
+    } catch {
+      /* 统计失败不阻断列表 */
+    }
     setLoading(false)
   }
   useEffect(() => {
@@ -217,11 +230,6 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
     const next: Record<string, string> = {}
     ;[...items, ...inputAssets].forEach((it) => { next[it.id] = assetObjectUrl(it) })
     setUrls(next)
-    return () => {
-      Object.values(next).forEach((u) => {
-        if (u.startsWith("blob:")) URL.revokeObjectURL(u)
-      })
-    }
   }, [items, inputAssets])
 
   const [filterTool, setFilterTool] = useState<string>(initialToolFilter || "all")
@@ -232,6 +240,11 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
   const [batchMode, setBatchMode] = useState(false)
   /** 点开某条历史后进入三栏详情；null 时保持原来的卡片列表 */
   const [activeGroupKey, setActiveGroupKey] = useState<string | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<{
+    title: string
+    description: string
+    onConfirm: () => void | Promise<void>
+  } | null>(null)
   const [keyword, setKeyword] = useState("")
   const [pageSize, setPageSize] = useState(10)
   const [jumpDraft, setJumpDraft] = useState("")
@@ -348,7 +361,7 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
   const allSelected = groups.length > 0 && groups.every((g) => selected.has(g.key))
   const activeGroup = activeGroupKey ? (groups.find((g) => g.key === activeGroupKey) || null) : null
 
-  const openLB = (assets: AssetRecord[], startId?: string) => {
+  const openLB = (assets: AssetRecord[], startId?: string, kind: "input" | "result" = "result") => {
     const imgs = assets.map((a) => urls[a.id]).filter(Boolean)
     if (!imgs.length) return
     let idx = 0
@@ -360,7 +373,7 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
         if (j >= 0) idx = j
       }
     }
-    setLightbox({ images: imgs, index: idx })
+    setLightbox({ kind, index: idx })
   }
 
   const toggleAll = () => {
@@ -377,25 +390,42 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
     return ids
   }
 
-  const batchDelete = async () => {
+  const batchDelete = () => {
     if (!selected.size) return
-    if (!confirm(`确认删除 ${selected.size} 条历史记录？`)) return
-    await deleteAssets(idsOfSelectedGroups())
-    setSelected(new Set())
-    refresh()
+    const ids = idsOfSelectedGroups()
+    const count = selected.size
+    setPendingDelete({
+      title: "删除所选历史记录？",
+      description: `确认删除已选的 ${count} 条历史记录吗？删除后对应图片会从素材库移除。`,
+      onConfirm: async () => {
+        await deleteAssets(ids)
+        setSelected(new Set())
+        refresh()
+      },
+    })
   }
 
   const batchDownload = async () => {
     if (!selected.size) return
-    const { downloadImage } = await import("@/lib/download")
+    // 批量下载只弹一次格式/保存方式选择，循环内复用
+    const choice = await promptImageSaveChoice()
+    if (!choice) return
     for (const g of groups) {
       if (!selected.has(g.key)) continue
       for (const a of g.assets) {
         const url = urls[a.id]
         if (!url) continue
         try {
-          await downloadImage(url, `generated-${a.id.slice(0, 10)}.png`)
-          recordDownload(a.id || url)
+          const result = await saveImageByPreference(url, `generated-${a.id.slice(0, 10)}`, {
+            jobId: g.jobId || a.jobId,
+            toolKey: g.toolKey || a.toolKey,
+            prompt: a.prompt,
+            name: a.name || a.id,
+            format: choice.format,
+            mode: choice.mode,
+            skipPrompt: true,
+          })
+          if (result === "local") recordDownload(a.id || url)
         } catch {
           /* 单张失败跳过 */
         }
@@ -444,7 +474,7 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
       { label: "任务 ID", value: jobShort },
       { label: "分辨率", value: pickScalar(scalars, ["outfitResolution", "faceResolution", "resolution", "imageResolution", "upscaleResolution"]) },
       { label: "模型", value: pickScalar(scalars, ["modelFamily", "model", "modelSlug", "outfitModel", "faceModel", "aiModel"]) },
-      { label: "比例", value: pickScalar(scalars, ["outfitAspectRatio", "faceAspectRatio", "aspectRatio", "imageAspectRatio"]) },
+      { label: "比例", value: (() => { const r = pickScalar(scalars, ["outfitAspectRatio", "faceAspectRatio", "poseAspectRatio", "msRatio", "inpaintRatio", "outpaintRatio", "aspectRatio", "imageAspectRatio"]); return r ? creativeAspectRatioLabel(r) : "" })() },
       { label: "张数", value: `${group.assets.length} 张` },
       { label: "创建时间", value: formatHistoryTime(group.createdAt) },
       { label: "账户", value: accountName },
@@ -460,30 +490,39 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
           <button
             type="button"
             onClick={() => onReuseParams(it)}
-            className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-2 text-[11px] text-foreground/75 transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
+            className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-2 text-[11px] text-[#4A505A] transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
           >
             <RotateCcw className="h-3.5 w-3.5" /> 复用参数
           </button>
         )}
         <button
           type="button"
-          onClick={() => {
-            void (async () => {
-              try {
-                const { downloadImage } = await import("@/lib/download")
-                for (const a of group.assets) {
-                  const u = urls[a.id]
-                  if (!u) continue
-                  await downloadImage(u, `generated-${a.id.slice(0, 10)}.png`)
-                  recordDownload(a.id || u)
-                }
-              } catch { /* 单张失败跳过 */ }
-            })()
-          }}
-          className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-2 text-[11px] text-foreground/75 transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
-        >
-          <Download className="h-3.5 w-3.5" /> 下载成片
-        </button>
+            onClick={() => {
+              void (async () => {
+                try {
+                  const choice = await promptImageSaveChoice()
+                  if (!choice) return
+                  for (const a of group.assets) {
+                    const u = urls[a.id]
+                    if (!u) continue
+                    const result = await saveImageByPreference(u, `generated-${a.id.slice(0, 10)}`, {
+                      jobId: group.jobId || a.jobId,
+                      toolKey: group.toolKey || a.toolKey,
+                      prompt: a.prompt,
+                      name: a.name || a.id,
+                      format: choice.format,
+                      mode: choice.mode,
+                      skipPrompt: true,
+                    })
+                    if (result === "local") recordDownload(a.id || u)
+                  }
+                } catch { /* 单张失败跳过 */ }
+              })()
+            }}
+            className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-2 text-[11px] text-[#4A505A] transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
+          >
+            <Download className="h-3.5 w-3.5" /> 下载成片
+          </button>
         {onSwitchTool && urls[it.id] && (
           <button
             type="button"
@@ -511,18 +550,23 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
                 } catch { onSwitchTool("face-upscale") }
               })()
             }}
-            className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-2 text-[11px] text-foreground/75 transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
+            className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-2 text-[11px] text-[#4A505A] transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
           >
             <Images className="h-3.5 w-3.5" /> 高清放大
           </button>
         )}
         <button
           type="button"
-          onClick={async () => {
-            if (!confirm("确认删除该历史记录？")) return
-            await deleteAssets(group.assets.map((a) => a.id))
-            setActiveGroupKey(null)
-            refresh()
+          onClick={() => {
+            setPendingDelete({
+              title: "删除这条历史记录？",
+              description: "删除后，这条记录对应的图片会从素材库移除，且无法恢复。",
+              onConfirm: async () => {
+                await deleteAssets(group.assets.map((a) => a.id))
+                setActiveGroupKey(null)
+                refresh()
+              },
+            })
           }}
           className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-destructive/30 bg-white px-2 text-[11px] text-destructive transition-colors hover:bg-destructive/5"
         >
@@ -582,7 +626,21 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
           <span className="text-muted-foreground/50">·</span>
           <span className="text-muted-foreground">{currentFilterLabel}</span>
         </div>
-        <span className="text-[11px] text-muted-foreground">自动保存的生成成片，可预览、下载或删除</span>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <span className="text-[11px] text-muted-foreground">自动保存的生成成片，可预览、下载或删除</span>
+          <button
+            type="button"
+            onClick={() => setStorageOpen(true)}
+            title="查看本地图片占用并清理"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#E7E1D2] bg-[#FCFBF8] px-2.5 text-[11.5px] text-[#8A6B33] transition-colors hover:border-[#C79A4B] hover:bg-[#FBF6EC]"
+          >
+            <HardDrive className="h-3.5 w-3.5" />
+            <span className="tabular-nums">
+              {storageStats ? `本地存储 ${formatBytes(storageStats.totalBytes)}` : "本地存储"}
+            </span>
+            <span className="text-[#B98A3E]">· 清理</span>
+          </button>
+        </div>
       </div>
 
       {/* 筛选条：搜索 + 创建时间 + 批量操作 */}
@@ -679,7 +737,17 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
                   </div>
                   <div className="flex shrink-0 gap-2">
                     {(item.videoUrl || item.previewUrl) && <a className="text-primary hover:underline" href={item.videoUrl || item.previewUrl} download="zuoxi-video.mp4">下载</a>}
-                    <button type="button" className="text-destructive hover:underline" onClick={() => { if (!confirm("确认删除该视频任务？")) return; const next = videoHistory.filter((x) => x.id !== item.id); setVideoHistory(next); localStorage.setItem("workbench_video_tasks_v2", JSON.stringify(next)) }}>删除</button>
+                    <button type="button" className="text-destructive hover:underline" onClick={() => {
+                      setPendingDelete({
+                        title: "删除这个视频任务？",
+                        description: "删除后，该视频任务会从历史记录中移除。",
+                        onConfirm: () => {
+                          const next = videoHistory.filter((x) => x.id !== item.id)
+                          setVideoHistory(next)
+                          localStorage.setItem("workbench_video_tasks_v2", JSON.stringify(next))
+                        },
+                      })
+                    }}>删除</button>
                   </div>
                 </div>
               </div>
@@ -695,7 +763,7 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
               <button
                 type="button"
                 onClick={() => setActiveGroupKey(null)}
-                className="inline-flex items-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-2 py-1 text-[12px] text-foreground/75 transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
+                className="inline-flex items-center gap-1 rounded-md border border-[#E5E4DC] bg-white px-2 py-1 text-[12px] text-[#4A505A] transition-colors hover:border-[#B98A3E] hover:text-[#B98A3E]"
               >
                 <ChevronLeft className="h-3.5 w-3.5" /> 返回列表
               </button>
@@ -725,13 +793,13 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
               title="输入图"
               assets={inputByJob.get(activeGroup.key) || []}
               urls={urls}
-              onOpen={(id) => openLB(inputByJob.get(activeGroup.key) || [], id)}
+              onOpen={(id) => openLB(inputByJob.get(activeGroup.key) || [], id, "input")}
             />
             <HistoryImagePane
               title="生成结果"
               assets={activeGroup.assets}
               urls={urls}
-              onOpen={(id) => openLB(activeGroup.assets, id)}
+              onOpen={(id) => openLB(activeGroup.assets, id, "result")}
             />
             <div className="min-w-0 lg:col-span-2 xl:col-span-1">
               <HistoryInfoPane
@@ -862,12 +930,21 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
                         <button type="button" onClick={() => {
                           void (async () => {
                             try {
-                              const { downloadImage } = await import("@/lib/download")
+                              const choice = await promptImageSaveChoice()
+                              if (!choice) return
                               for (const a of group.assets) {
                                 const u = urls[a.id]
                                 if (!u) continue
-                                await downloadImage(u, `generated-${a.id.slice(0, 10)}.png`)
-                                recordDownload(a.id || u)
+                                const result = await saveImageByPreference(u, `generated-${a.id.slice(0, 10)}`, {
+                                  jobId: group.jobId || a.jobId,
+                                  toolKey: group.toolKey || a.toolKey,
+                                  prompt: a.prompt,
+                                  name: a.name || a.id,
+                                  format: choice.format,
+                                  mode: choice.mode,
+                                  skipPrompt: true,
+                                })
+                                if (result === "local") recordDownload(a.id || u)
                               }
                             } catch {
                               /* 失败不计下载 */
@@ -878,10 +955,15 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
                           <Download className="h-3.5 w-3.5" />
                         </button>
                       )}
-                      <button type="button" onClick={async () => {
-                        if (!confirm("确认删除该历史记录？")) return
-                        await deleteAssets(group.assets.map((a) => a.id))
-                        refresh()
+                      <button type="button" onClick={() => {
+                        setPendingDelete({
+                          title: "删除这条历史记录？",
+                          description: "删除后，这条记录对应的图片会从素材库移除，且无法恢复。",
+                          onConfirm: async () => {
+                            await deleteAssets(group.assets.map((a) => a.id))
+                            refresh()
+                          },
+                        })
                       }} title="删除"
                         className="flex h-6 w-6 items-center justify-center rounded-md bg-foreground/60 text-background backdrop-blur-sm transition-colors hover:bg-destructive">
                         <Trash2 className="h-3.5 w-3.5" />
@@ -980,10 +1062,68 @@ export function HistoryView({ onReuseParams, onSwitchTool, initialToolFilter }: 
         </>
       )}
 
-      {lightbox && (
-        <ImageLightbox images={lightbox.images} index={lightbox.index} open onClose={() => setLightbox(null)} />
-      )}
+      {lightbox && activeGroup && (() => {
+        const group = activeGroup
+        const inputAssets = inputByJob.get(group.key) || []
+        const inputImgs = inputAssets.map((a) => urls[a.id]).filter(Boolean)
+        const resultImgs = group.assets.map((a) => urls[a.id]).filter(Boolean)
+        if (!resultImgs.length) return null
+        const rows = historyInfoRows(group)
+        const valueOf = (label: string) => rows.find((r) => r.label === label)?.value || ""
+        const model = valueOf("模型")
+        const resolution = valueOf("分辨率")
+        const ratio = valueOf("比例")
+        const outputParams = [
+          model,
+          resolution,
+          `${group.assets.length} 张`,
+        ].filter(Boolean).join(" · ")
+        const extraParams = ratio ? `画面比例 ${ratio}` : ""
+        const refParams = inputImgs.length ? `输入图 ${inputImgs.length} 张` : ""
+        return (
+          <ResultDetailViewer
+            open
+            inputImages={inputImgs.map((url, i) => ({ url, label: `输入图 ${i + 1}` }))}
+            inputLabel="输入图"
+            resultImages={resultImgs}
+            resultIndex={lightbox.kind === "result" ? lightbox.index : 0}
+            prompt={String(group.cover.prompt || group.cover.paramsSnapshot?.prompt || "")}
+            moduleLabel={TOOL_LABEL[group.toolKey] || group.toolKey || "未知功能"}
+            outputParams={outputParams}
+            extraParams={extraParams}
+            refParams={refParams}
+            operator={currentAccount?.name || accountName || "本机账号"}
+            taskId={String(group.jobId || group.cover.id || "")}
+            name={(group.cover.name || "").trim() || "未命名"}
+            createdAt={formatHistoryTime(group.createdAt)}
+            downloadPrefix={`history-${group.jobId || group.cover.id}`}
+            toolKey={group.toolKey || group.cover.toolKey}
+            actions={historyActions(group)}
+            onClose={() => setLightbox(null)}
+          />
+        )
+      })()}
       </div>
+      <WorkbenchConfirmDialog
+        open={Boolean(pendingDelete)}
+        title={pendingDelete?.title || "确认删除？"}
+        description={pendingDelete?.description}
+        confirmText="删除"
+        cancelText="取消"
+        tone="danger"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          const pending = pendingDelete
+          setPendingDelete(null)
+          void pending?.onConfirm()
+        }}
+      />
+      <StorageCleanupDialog
+        open={storageOpen}
+        onClose={() => setStorageOpen(false)}
+        onChanged={() => { void refresh() }}
+        defaultDays={readStoragePolicy().autoThumbDays}
+      />
     </div>
   )
 }

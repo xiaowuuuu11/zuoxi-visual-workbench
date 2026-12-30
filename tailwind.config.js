@@ -17,6 +17,7 @@ export default {
       fontFamily: {
         sans: ["\"Noto Sans SC\"", "\"PingFang SC\"", "\"Microsoft YaHei\"", "-apple-system", "BlinkMacSystemFont", "\"Segoe UI\"", "system-ui", "sans-serif"],
         display: ["\"Noto Sans SC\"", "\"PingFang SC\"", "\"Microsoft YaHei\"", "-apple-system", "BlinkMacSystemFont", "\"Segoe UI\"", "system-ui", "sans-serif"],
+        brand: ["\"Noto Serif SC\"", "\"Songti SC\"", "\"STSong\"", "\"SimSun\"", "serif"],
         mono: ["\"SF Mono\"", "ui-monospace", "Menlo", "Consolas", "monospace"],
       },
       fontWeight: {

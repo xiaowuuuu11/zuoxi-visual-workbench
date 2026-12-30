@@ -1,8 +1,9 @@
 import type { LucideIcon } from "lucide-react"
-import { Shirt, Repeat2, Sparkles, Images } from "lucide-react"
+import { Shirt, Repeat2, Sparkles, Images, PersonStanding } from "lucide-react"
 import coverOutfitChange from "@/assets/home-covers/outfit-change.jpg"
 import coverFaceSwap from "@/assets/home-covers/face-swap.jpg"
 import coverFreeformGen from "@/assets/home-covers/freeform-gen.jpg"
+import coverPoseTransfer from "@/assets/home-covers/pose-transfer.jpg"
 
 /**
  * 三大创作板块。
@@ -50,6 +51,16 @@ export const CREATIVE_BOARDS: CreativeBoard[] = [
     icon: Repeat2,
     cover: coverFaceSwap,
     steps: ["上传目标场景", "上传人物形象", "一键合成"],
+  },
+  {
+    key: "pose-transfer",
+    name: "姿势迁移",
+    enName: "POSE TRANSFER",
+    desc: "上传姿势参考图与人物图，直接调用模型 API 把人物动作迁移到目标姿势。",
+    toolKey: "pose-transfer",
+    icon: PersonStanding,
+    cover: coverPoseTransfer,
+    steps: ["上传姿势参考图", "上传人物图", "一键生成"],
   },
   {
     key: "free-create",

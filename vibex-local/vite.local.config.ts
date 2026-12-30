@@ -15,6 +15,11 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 8000,
     strictPort: true,
+    // 忽略历史构建验证残留的 .tmp-* 目录，避免文件监听拖慢启动与首次加载；
+    // 姿势迁移专用 Edge 配置目录（文件被浏览器锁定）和 pose-worker 运行数据也不监听。
+    watch: {
+      ignored: ['**/.tmp-*', '**/rh-browser-profile/**', '**/pose-worker/data/**'],
+    },
     proxy: {
       '/__pb': {
         target: 'http://127.0.0.1:7000',

@@ -9,12 +9,15 @@ import {
 import { Wand2 } from "lucide-react"
 import type { WorkbenchProps } from "@/pages/Workbench/useWorkbench"
 import { StickyParamsPanel } from "@/components/workbench/common/StickyParamsPanel"
-import { ResultPanel } from "@/components/workbench/common/ResultPanel"
+import { BatchResultPanel } from "@/components/workbench/outfit-change/BatchResultPanel"
+import { RecentTasks } from "@/components/workbench/common/RecentTasks"
 import { DropUploadBox, AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
-import { PARAM_PANEL_WIDTH_CLASS } from "@/components/workbench/common/layoutTheme"
+import { PARAM_PANEL_WIDTH_CLASS, RECENT_TASKS_RAIL_WIDTH_CLASS } from "@/components/workbench/common/layoutTheme"
 import { useCreativePrice } from "@/lib/creativePrice"
-import { CREATIVE_RESOLUTION_LABELS, creativeResolutionOptions, normalizeCreativeResolution } from "@/config/creativeApi"
-import { SEEDREAM_MODEL_DEFS, resolveCreativeSlug } from "@/config/creativeModels"
+import { rememberToolQuote } from "@/lib/usageLog"
+import { creativeResolutionOptions, normalizeCreativeAspectRatio, normalizeCreativeResolution } from "@/config/creativeApi"
+import { CreativeOutputSettings } from "@/components/workbench/common/CreativeOutputSettings"
+import { CREATIVE_MODEL_DEFS, resolveCreativeSlug } from "@/config/creativeModels"
 import { cn } from "@/lib/utils"
 
 interface Props {
@@ -31,7 +34,8 @@ const EXAMPLES = [
 /**
  * 局部重绘 —— 照抄格调大师「智能修图 → 局部重绘」页：
  * 左侧「上传图片 + 请输入要重绘的内容（含示例）+ 底部参数栏」，
- * 右侧结果区（空态「暂无智能修图记录」）。
+ * 中间批次结果卡片流 + 最右最近任务栏，与换衣/换脸/套图完全同款
+ * （不再用旧的 ResultPanel「大圆圈 + 请稍候」结果框）。
  * 本质是「一张图 + 文字描述 → 图生图编辑」，生成链路走 creativeAigc 的云端 AIGC，
  * 与换衣/换脸共用并发、历史、积分能力。界面不显示免责声明（按用户要求）。
  */
@@ -39,38 +43,59 @@ export function RetouchInpaintTool({ p }: Props) {
   const { slots, scalars, setScalar, handleSlotChange } = p
   const [picker, setPicker] = useState(false)
 
+  /** 右侧最近任务点选：只定位到中间对应卡片，不回填参数（与换衣/换脸一致） */
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const [locateNonce, setLocateNonce] = useState(0)
+  const locateTask = (id: string) => {
+    setSelectedTaskId(id)
+    setLocateNonce((n) => n + 1)
+  }
+  useEffect(() => {
+    if (p.isGenerating) {
+      setSelectedTaskId(null)
+      setLocateNonce(0)
+    }
+  }, [p.isGenerating])
+
+  const goToHistory = () =>
+    window.dispatchEvent(new CustomEvent("switch-tool", { detail: { tool: "history", filter: "retouch-inpaint" } }))
+
   const sourceSlot = slots.inpaintImage
   const hasImage = Boolean(sourceSlot?.file || sourceSlot?.previewUrl)
   const promptText = String(scalars.prompt ?? "")
   const count = Math.max(1, Math.min(4, Number(scalars.inpaintCount) || 1))
-  const isLocalRuntime =
-    (p.effectiveRuntimeMode || p.runtimeMode) === "local"
 
-  const modelId = SEEDREAM_MODEL_DEFS.some((m) => m.id === String(scalars.inpaintModel ?? ""))
+  const modelId = CREATIVE_MODEL_DEFS.some((m) => m.id === String(scalars.inpaintModel ?? ""))
     ? String(scalars.inpaintModel)
     : "seedream5.0flash"
-  const modelSlug = resolveCreativeSlug(modelId, "image", SEEDREAM_MODEL_DEFS)
+  const modelSlug = resolveCreativeSlug(modelId, "image", CREATIVE_MODEL_DEFS)
   const resolution = normalizeCreativeResolution(String(scalars.inpaintResolution ?? "2k"))
   useEffect(() => {
     if (!creativeResolutionOptions(modelSlug).includes(resolution)) setScalar("inpaintResolution", "2k")
   }, [modelSlug, resolution, setScalar])
 
   const creativePrice = useCreativePrice(
-    !isLocalRuntime && hasImage && promptText.trim()
+    hasImage && promptText.trim()
       ? {
           toolKey: "retouch-inpaint",
           imageCount: count,
           inputImageCount: 1,
           model: modelSlug,
           resolution,
-          aspectRatio: String(scalars.inpaintRatio ?? "1:1"),
+          aspectRatio: normalizeCreativeAspectRatio(scalars.inpaintRatio),
         }
       : null,
   )
   const priceAmount =
-    !isLocalRuntime && creativePrice.totalCredits != null
+    creativePrice.totalCredits != null
       ? `${creativePrice.estimated ? "≈" : ""}${creativePrice.totalCredits}积分`
       : null
+
+  // 记住当前实时报价（元/张）：任务结束后按成片张数折算本次消耗，写进「消耗记录」
+  useEffect(() => {
+    if (creativePrice.unitPrice == null) return
+    rememberToolQuote("retouch-inpaint", { unitPrice: creativePrice.unitPrice, model: modelSlug })
+  }, [creativePrice.unitPrice, modelSlug])
 
   const canRun = hasImage && Boolean(promptText.trim()) && p.canGenerate
   const priceTitle = useMemo(
@@ -79,10 +104,12 @@ export function RetouchInpaintTool({ p }: Props) {
   )
 
   return (
-    <div className="flex items-stretch gap-5">
+    <div className="!mt-0 flex h-[calc(100vh-108px)] flex-col overflow-hidden bg-[#FAFAF7] lg:h-[calc(100vh-116px)]">
+      <div className="flex min-h-0 flex-1 items-stretch">
       {/* 左：上传 + 描述 + 示例 + 固定底部生成条 */}
-      <div className={cn(PARAM_PANEL_WIDTH_CLASS, "shrink-0")}>
+      <div className={cn("flex shrink-0 flex-col border-r border-[#ECEBE4] bg-white", PARAM_PANEL_WIDTH_CLASS)}>
         <StickyParamsPanel
+          className="!h-full min-h-0 rounded-none shadow-none"
           bodyClassName="px-4 py-4"
           footerClassName="px-4 py-3"
           footer={
@@ -92,33 +119,27 @@ export function RetouchInpaintTool({ p }: Props) {
                   value={modelId}
                   onValueChange={(v) => setScalar("inpaintModel", v)}
                 >
-                  <SelectTrigger className="h-7 w-auto rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
+                  <SelectTrigger className="h-7 w-auto shrink-0 rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {SEEDREAM_MODEL_DEFS.map((m) => (
+                    {CREATIVE_MODEL_DEFS.map((m) => (
                       <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <Select
-                  value={resolution}
-                  onValueChange={(v) => setScalar("inpaintResolution", v)}
-                >
-                  <SelectTrigger className="h-7 w-auto rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {creativeResolutionOptions(modelSlug).map((r) => (
-                      <SelectItem key={r} value={r}>{CREATIVE_RESOLUTION_LABELS[r] ?? r}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <CreativeOutputSettings
+                  ratio={scalars.inpaintRatio}
+                  onRatioChange={(v) => setScalar("inpaintRatio", v)}
+                  resolution={resolution}
+                  onResolutionChange={(v) => setScalar("inpaintResolution", v)}
+                  resolutionOptions={creativeResolutionOptions(modelSlug)}
+                />
                 <Select
                   value={String(count)}
                   onValueChange={(v) => setScalar("inpaintCount", v)}
                 >
-                  <SelectTrigger className="h-7 w-auto rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
+                  <SelectTrigger className="h-7 w-auto shrink-0 rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -144,15 +165,13 @@ export function RetouchInpaintTool({ p }: Props) {
                 </button>
               </div>
               <p className="px-1 text-[10px] leading-snug text-muted-foreground" title={priceTitle}>
-                {isLocalRuntime
-                  ? "局部重绘只支持云端生成，请在顶部切换到「云端」"
-                  : creativePrice.loading && creativePrice.totalText == null
-                    ? "正在查询本次消耗…"
-                    : creativePrice.totalText
-                      ? creativePrice.estimated
-                        ? `本次预计消耗 ${creativePrice.totalText}（按官方价目表估算，最终以实际调用为准）`
-                        : `本次预计消耗 ${creativePrice.totalText}（按所选模型实时计价，最终以实际调用为准）`
-                      : "云端按所选模型调用 RunningHub API，费用以实际调用结算"}
+                {creativePrice.loading && creativePrice.totalText == null
+                  ? "正在查询本次消耗…"
+                  : creativePrice.totalText
+                    ? creativePrice.estimated
+                      ? `本次预计消耗 ${creativePrice.totalText}（按官方价目表估算，最终以实际调用为准）`
+                      : `本次预计消耗 ${creativePrice.totalText}（按所选模型实时计价，最终以实际调用为准）`
+                    : "云端按所选模型调用 RunningHub API，费用以实际调用结算"}
               </p>
             </div>
           }
@@ -213,11 +232,33 @@ export function RetouchInpaintTool({ p }: Props) {
         </StickyParamsPanel>
       </div>
 
-      {/* 右：结果区，空态与格调一致 */}
+      {/* 中：批次结果卡片流（与换衣/换脸同款） */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-hidden rounded-2xl bg-[#F6F5F2] shadow-[0_4px_20px_rgba(20,20,20,0.05)]">
-          <ResultPanel p={p} plainEmpty emptyTitle="暂无智能修图记录" />
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <BatchResultPanel
+            p={p}
+            filterToolKey="retouch-inpaint"
+            selectedTaskId={selectedTaskId}
+            locateNonce={locateNonce}
+          />
         </div>
+      </div>
+
+      {/* 右：最近任务栏 */}
+      <div className={cn("shrink-0 border-l border-[#ECEBE4] bg-white", RECENT_TASKS_RAIL_WIDTH_CLASS)}>
+        <RecentTasks
+          p={p}
+          filterToolKey="retouch-inpaint"
+          activeTaskIdOverride={selectedTaskId}
+          onSelectTask={locateTask}
+          onNewTask={() => setSelectedTaskId(null)}
+          allowMultiRunning
+          runningTaskIds={p.cloudRunningTaskIds || []}
+          runningTaskId={null}
+          onDeleteTask={(id) => p.deleteHistoryItem?.(id)}
+          onViewAll={goToHistory}
+        />
+      </div>
       </div>
 
       <AssetPickerDialog

@@ -6,6 +6,9 @@
  * 本机生成不扣费记 0，取不到报价记 null（页面显示 —）。
  */
 
+import { resolveCreativeSlug, CREATIVE_MODEL_DEFS } from "@/config/creativeModels"
+import { estimateCreativeUnitPrice } from "@/lib/creativePrice"
+
 export type UsageStatus = "succeeded" | "failed" | "cancelled" | "running"
 
 export interface UsageRecord {
@@ -40,6 +43,9 @@ const TOOL_NAMES: Record<string, string> = {
   "freeform-gen": "自由创作",
   "outfit-change": "自由换衣",
   "face-swap": "换脸换背景",
+  "model-set": "模特套图",
+  "retouch-inpaint": "局部重绘",
+  "retouch-outpaint": "图片扩图",
   "product-shoot": "商品图生成",
   "pose-transfer": "姿势迁移",
   "color-swap": "一键换色",
@@ -167,30 +173,94 @@ function amountOfTask(h: Record<string, unknown>, count: number): number | null 
   // 3) 明确标记为本机的任务才记 0（外部渠道有时也会带 comfyPromptId，不能一刀切）
   if (h.runtimeMode === "local" || h.localOnly === true) return 0
 
-  // 4) 记住的实时报价 × 张数（外部渠道参考价也会记进来）
-  const quote = readQuote(String(h.toolKey || ""))
-  if (quote && quote.unitPrice != null) {
-    return roundMoney(quote.unitPrice * Math.max(1, count))
+  // 4) 记住的实时报价 × 张数（仅当模型一致时直接用；模型对不上说明任务用的是别的模型）
+  const toolKey = String(h.toolKey || "")
+  const quote = readQuote(toolKey)
+  const quoteUnit = quote && quote.unitPrice != null ? quote.unitPrice : null
+  const taskModel = modelFromHistory(h)
+  if (quoteUnit != null && (!quote?.model || !taskModel || quote.model === taskModel)) {
+    return roundMoney(quoteUnit * Math.max(1, count))
   }
 
   // 5) 纯本机 Comfy 任务
   const isLocal = Boolean(h.comfyPromptId) && !h.aigcJobId && !h.aigcJobIds
   if (isLocal) return 0
 
-  // 6) 云端任务但历史里没存报价：用工具默认参考价估算，别再显示 ¥0.00
-  const fallback = FALLBACK_UNIT_PRICE[String(h.toolKey || "")]
+  // 6) 按任务自己的模型 / 清晰度用官方价目表估算（老任务没记真实扣费时的兜底）
+  const est = estimateTaskUnitPrice(h)
+  if (est != null) return roundMoney(est * Math.max(1, count))
+
+  // 6.5) 模型对不上但手头有实时报价，按它折算
+  if (quoteUnit != null) return roundMoney(quoteUnit * Math.max(1, count))
+
+  // 7) 云端任务但历史里没存报价：用工具默认参考价估算，别再显示 ¥0.00
+  const fallback = FALLBACK_UNIT_PRICE[toolKey]
   return fallback == null ? null : roundMoney(fallback * Math.max(1, count))
+}
+
+/** 各工具在 scalars 里存模型 / 清晰度用的参数键（历史条目里只有 scalars，没有 aigcModel） */
+const TOOL_MODEL_KEYS: Record<string, string> = {
+  "model-set": "msModel",
+  "retouch-inpaint": "inpaintModel",
+  "retouch-outpaint": "outpaintModel",
+  "outfit-change": "outfitModel",
+  "face-swap": "faceModel",
+  "freeform-gen": "modelSlug",
+}
+
+const TOOL_RESOLUTION_KEYS: Record<string, string> = {
+  "model-set": "msResolution",
+  "retouch-inpaint": "inpaintResolution",
+  "retouch-outpaint": "outpaintResolution",
+  "outfit-change": "outfitResolution",
+  "face-swap": "faceResolution",
+  "freeform-gen": "resolution",
+}
+
+/** 各工具一次调用送几张参考图（仅影响按输入图加价的模型，flash 输入图不收费） */
+const TOOL_INPUT_IMAGES: Record<string, number> = {
+  "model-set": 3,
+  "outfit-change": 3,
+  "face-swap": 2,
+  "retouch-inpaint": 1,
+  "retouch-outpaint": 1,
+  "freeform-gen": 1,
+}
+
+function scalarsOf(h: Record<string, unknown>): Record<string, unknown> | null {
+  return h.scalars && typeof h.scalars === "object" ? (h.scalars as Record<string, unknown>) : null
+}
+
+/** 只从任务自身记录里解析模型 slug（不回退到当前工具报价，避免拿今天选的模型套昨天任务） */
+function modelFromHistory(h: Record<string, unknown>): string | undefined {
+  const toolKey = String(h.toolKey || "")
+  const scalars = scalarsOf(h)
+  const keyed = TOOL_MODEL_KEYS[toolKey] ? scalars?.[TOOL_MODEL_KEYS[toolKey]] : undefined
+  const direct = h.aigcModel ?? h.model ?? h.modelSlug ?? scalars?.modelSlug ?? keyed
+  if (typeof direct !== "string" || !direct.trim()) return undefined
+  const raw = direct.trim().replace(/^ext:/, "")
+  const slug = resolveCreativeSlug(raw, "image", CREATIVE_MODEL_DEFS)
+  return (slug || raw).trim()
 }
 
 /** 模型名：任务自身没记录时，回退到该工具记住的实时报价里的 model */
 function modelOfTask(h: Record<string, unknown>): string | undefined {
-  const scalars = h.scalars && typeof h.scalars === "object"
-    ? (h.scalars as Record<string, unknown>)
-    : null
-  const direct = h.aigcModel ?? h.model ?? h.modelSlug ?? scalars?.modelSlug
-  if (typeof direct === "string" && direct.trim()) return direct.trim()
+  const own = modelFromHistory(h)
+  if (own) return own
   const quote = readQuote(String(h.toolKey || ""))
   return quote?.model && String(quote.model).trim() ? String(quote.model).trim() : undefined
+}
+
+/** 按任务自身的模型 + 清晰度，用官方价目表估算「单张」价格（元） */
+function estimateTaskUnitPrice(h: Record<string, unknown>): number | null {
+  const toolKey = String(h.toolKey || "")
+  const model = modelFromHistory(h)
+  if (!model) return null
+  const scalars = scalarsOf(h)
+  const resKey = TOOL_RESOLUTION_KEYS[toolKey]
+  const resolution = String((resKey && scalars?.[resKey]) || "2k")
+  const inputCount = TOOL_INPUT_IMAGES[toolKey] || 1
+  return estimateCreativeUnitPrice(model, resolution, inputCount)
 }
 
 function buildRecord(

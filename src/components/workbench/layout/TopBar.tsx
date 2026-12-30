@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react"
-import { Menu, Moon, Sun } from "lucide-react"
+import { Download, Menu, Moon, Sun } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import brandLogo from "@/assets/brand-logo.png"
+import { ImageSaveSettings } from "@/components/workbench/common/ImageSaveSettings"
+import { WorkbenchDialog } from "@/components/workbench/common/WorkbenchDialog"
+import brandLogoNew from "@/assets/brand-logo-new.png"
 import { cn } from "@/lib/utils"
 import { isDarkBg, readAppearanceState, setAppearance } from "@/lib/appearance"
 import { useAccount } from "@/hooks/useAccount"
@@ -65,31 +67,36 @@ function ThemeToggle() {
 /** 顶栏右上角：深浅色开关 + 账号入口（圆形头像取昵称首字，点击进账号管理） */
 export function TopBar({ onToggleSidebar }: TopBarProps) {
   const { account } = useAccount()
+  const [saveOpen, setSaveOpen] = useState(false)
 
   const openAccount = () => {
     window.dispatchEvent(new CustomEvent("switch-tool", { detail: "account" }))
   }
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border/70 bg-card/90 px-4 backdrop-blur-md lg:px-6">
+    <header className="sticky top-0 z-30 flex h-16 items-center justify-between bg-card/90 px-4 backdrop-blur-md lg:px-6">
       <div className="flex items-center gap-3">
         <Button variant="ghost" size="icon" className="lg:hidden" onClick={onToggleSidebar}>
           <Menu className="h-5 w-5" />
         </Button>
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl bg-card shadow-[0_4px_14px_hsl(var(--primary)/0.18)] ring-1 ring-border/60">
-            <img
-              src={brandLogo}
-              alt="左西电商"
-              className="h-8 w-auto max-w-[2.25rem] object-contain"
-              draggable={false}
-            />
-          </div>
-          <div className="text-base font-bold tracking-tight text-foreground">左西电商视觉工作台</div>
-        </div>
+        <img
+          src={brandLogoNew}
+          alt="左西视觉工作台"
+          className="h-10 w-auto object-contain dark:invert"
+          draggable={false}
+        />
       </div>
 
       <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setSaveOpen(true)}
+          title="下载与保存设置"
+          className="flex h-8 items-center gap-1.5 rounded-full border border-[#E8E5DC] bg-white px-2.5 text-[12px] text-foreground/80 transition-colors hover:border-[#E8D9BC] hover:bg-[#FDFAF4]"
+        >
+          <Download className="h-3.5 w-3.5 text-[#B98A3E]" />
+          <span className="hidden sm:block">保存设置</span>
+        </button>
         <ThemeToggle />
         {account && (
           <button
@@ -105,6 +112,21 @@ export function TopBar({ onToggleSidebar }: TopBarProps) {
           </button>
         )}
       </div>
+
+      <WorkbenchDialog
+        open={saveOpen}
+        onClose={() => setSaveOpen(false)}
+        title="下载与保存"
+        icon={<Download className="h-4 w-4" />}
+        size="md"
+      >
+        <div className="space-y-2.5">
+          <ImageSaveSettings compact />
+          <p className="text-[10.5px] leading-relaxed text-muted-foreground">
+            点击任意下载按钮时会先弹窗选择 JPG / PNG；保存位置（询问位置 / 直接下载）统一按这里的设置生效，「询问位置」会弹出系统「另存为」窗口。
+          </p>
+        </div>
+      </WorkbenchDialog>
     </header>
   )
 }

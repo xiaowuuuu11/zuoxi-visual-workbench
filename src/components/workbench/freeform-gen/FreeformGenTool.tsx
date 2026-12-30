@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Trash2, Copy, Check, Undo2, Plus, ArrowUp, Pencil, RotateCcw, ChevronDown, ChevronUp, ChevronsUpDown, ImagePlus, Clock } from "lucide-react"
+import { Trash2, Copy, Check, Undo2, Plus, ArrowUp, Pencil, RotateCcw, ChevronDown, ChevronUp, ChevronsUpDown, ImagePlus, Clock, Sparkles, Loader2 } from "lucide-react"
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
@@ -13,7 +13,7 @@ import {
   CommandList,
 } from "@/components/ui/command"
 import { MultiImageUploader, type SlotItem } from "@/components/workbench/common/MultiImageUploader"
-import { ImageLightbox } from "@/components/workbench/common/ImageLightbox"
+import { ResultDetailViewer } from "@/components/workbench/common/ResultDetailViewer"
 import {
   PromptMentionInput,
   remapPromptMentionsByIds,
@@ -44,6 +44,7 @@ import {
   type Provider,
 } from "@/lib/apiSettings"
 import { loadRhConfig } from "@/lib/rhStore"
+import { isRunowModelSlug, refreshRunowStatus, runowModelSpec } from "@/lib/runowChannel"
 import {
   CREATIVE_AIGC_REGION,
   creativeAigcKeyByRegion,
@@ -66,8 +67,10 @@ import {
 } from "@/lib/imageCompress"
 import { useImageLimitGate } from "@/components/workbench/common/ImageCompressDialog"
 import { rememberToolQuote } from "@/lib/usageLog"
-import { toCredits } from "@/lib/credits"
+import { toCredits, toCnyAmount } from "@/lib/credits"
+import { estimateCreativeUnitPrice, shouldUseLocalCreativePrice } from "@/lib/creativePrice"
 import { cn } from "@/lib/utils"
+import { optimizeImagePrompt } from "@/lib/promptOptimize"
 import type { WorkbenchProps, LocalHistoryItem } from "@/pages/Workbench/useWorkbench"
 
 const TOOL_KEY = "freeform-gen"
@@ -102,8 +105,13 @@ function friendlyFreeformError(raw: unknown): string {
   if (/upload|上传|空图/i.test(msg)) {
     return "参考图上传失败，请检查 AI 站密钥和上传接口后重试"
   }
+  if (/upstream returned no image|上游没有返回图片/i.test(msg)) {
+    const detail = msg.replace(/\s+/g, " ").trim().slice(0, 160)
+    return `上游模型没有返回图片（模型瞬时失败或被内容策略拦截），请点「重试」重新生成。上游原因：${detail}`
+  }
   if (/没有图片|未返回成片|no image|empty result/i.test(msg)) {
-    return "任务已完成，但没有返回成片，请重新生成"
+    const detail = msg.replace(/\s+/g, " ").trim().slice(0, 160)
+    return `上游未返回成片，请点「重试」重新生成。上游原因：${detail}`
   }
   if (/failed to fetch|networkerror|load failed|ECONN|网络|连接失败/i.test(msg)) {
     return "无法连接当前渠道，请检查网络和「平台设置」后重试"
@@ -487,6 +495,19 @@ const EXTERNAL_RATIOS = [
   "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9",
 ]
 
+/** 智能比例：不强制比例，跟随参考图 / 让模型自行决定画幅 */
+const AUTO_RATIO = "auto"
+
+function isAutoImageRatio(v: unknown): boolean {
+  const s = String(v ?? "").trim()
+  return !s || s === AUTO_RATIO || s === "智能" || s === "自适应" || s === "empty"
+}
+
+/** 给任意模型的比例列表头部补上「智能」选项 */
+function withAutoImageRatio(list: string[]): string[] {
+  return [AUTO_RATIO, ...list.filter((r) => r !== AUTO_RATIO)]
+}
+
 function ratioToOpenAISize(aspectRatio: string, resolution = "1k"): string {
   // 外部兼容渠道常优先读取 size；仅传 resolution 会被部分渠道忽略并回落到 1K。
   const long = resolution === "4k" ? 4096 : resolution === "2k" ? 2048 : 1024
@@ -768,7 +789,7 @@ async function materializeResultUrl(
       window.clearTimeout(timer)
     }
   } catch {
-    // 3) 原链兜底；调用方会先展示远程 URL，ResultPanel 裂图时再重试代理
+    // 3) 原链兜底；调用方会先展示远程 URL，裂图时再重试代理
     return { displayUrl: remoteUrl, blob: null }
   }
 }
@@ -973,9 +994,10 @@ function formatUnitPrice(prev: {
   currency?: string
 }): string {
   if (!prev.ok) return ""
-  // 统一按积分展示：接口给的是金额（元），1 元 = 100 积分，不再显示 ¥
+  // 统一按积分展示：接口给的是金额，1 元 = 100 积分，不再显示 ¥。
+  // 全球站模型返回的是美元（currency: USD），先折成人民币再换算，避免低报约 7 倍。
   if (typeof prev.estimatedPrice === "number" && Number.isFinite(prev.estimatedPrice)) {
-    return `${toCredits(prev.estimatedPrice)} 积分 / 张`
+    return `${toCredits(toCnyAmount(prev.estimatedPrice, prev.currency))} 积分 / 张`
   }
   if (prev.priceText) {
     let t = prev.priceText.trim()
@@ -1005,7 +1027,7 @@ function dynamicModelDef(model: RunningHubAiImageModel | null): ModelDef {
     // 全能图片V3 的分辨率档位是大写 1K/2K/4K/8K，不能走通用的小写收口
     sizeMode: /nano-banana-3/i.test(String(model?.id || "")) ? "nanoV3" : "aspectRatio",
     resolutions,
-    ratios,
+    ratios: withAutoImageRatio(ratios),
     maxRefImages: model?.maxImages || 1,
     imageField,
     showRatio: ratios.length > 0,
@@ -1022,30 +1044,48 @@ function buildSchemaRequestBody(
 ): { body: Record<string, unknown>; missing: string[] } {
   const body: Record<string, unknown> = { page: TOOL_KEY }
   const supports = (key: string) => modelSupports(model, key)
+  const isGptImage26 = runowModelSpec(model.id)?.style === "gptImage26"
   const params = model.parameters
   for (const param of params) {
     if (param.defaultValue !== undefined && param.type !== "images") body[param.key] = param.defaultValue
   }
   const set = (key: string, value: unknown) => { if (supports(key)) body[key] = value }
+  const autoRatio = isAutoImageRatio(ratio)
   set("prompt", text)
-  set("aspectRatio", ratio)
-  set("aspect_ratio", ratio)
+  if (!autoRatio) {
+    set("aspectRatio", ratio)
+    set("aspect_ratio", ratio)
+  } else {
+    // 智能：比例参数全部留空，让模型跟随参考图 / 自行决定画幅
+    delete body.aspectRatio
+    delete body.aspect_ratio
+    delete body.width
+    delete body.height
+    delete body.size
+  }
   // Seedream 的 4k 不在 resolution 枚举里（会被后端静默回退成 2k）。
   // 统一用 creativeResolutionParams：4k → resolution:"empty" + width/height，
   // 其余档位仍走 resolution。同一转换供询价与提交共用，保证所见即所扣。
-  const resParams = creativeResolutionParams(resolution, ratio, model.id, true)
+  // 智能时不强制比例（forceAspectRatio=false），沿用分辨率预设跟随输入图。
+  const resParams = creativeResolutionParams(
+    resolution,
+    autoRatio ? "3:4" : ratio,
+    model.id,
+    !autoRatio,
+  )
   set("resolution", resParams.resolution)
   if (typeof resParams.width === "number") {
     set("width", resParams.width)
     set("height", resParams.height)
-  } else {
+  } else if (!autoRatio && !isGptImage26) {
     set("width", ratioToSeedreamSize(ratio, resolution).width)
     set("height", ratioToSeedreamSize(ratio, resolution).height)
   }
   set("n", count)
   set("count", count)
   set("imageNum", String(count))
-  set("size", qwenSizeFromRatioAndRes(ratio, resolution))
+  if (isGptImage26) set("size", resParams.size)
+  else if (!autoRatio) set("size", qwenSizeFromRatioAndRes(ratio, resolution))
   const media = model.source.media_params || []
   const image = media.find((item) => item.type === "image")
   if (image && imageUrls.length) {
@@ -1084,6 +1124,14 @@ export function FreeformGenTool({ p }: Props) {
   const registerPromptUndo = useCallback((fn: (() => void) | null) => {
     undoPromptRef.current = fn
   }, [])
+  const replacePromptRef = useRef<((next: string) => void) | null>(null)
+  const registerPromptReplace = useCallback((fn: ((next: string) => void) | null) => {
+    replacePromptRef.current = fn
+  }, [])
+  const [promptOptimizing, setPromptOptimizing] = useState(false)
+  const [promptOptDone, setPromptOptDone] = useState(false)
+  const [promptOptError, setPromptOptError] = useState<string | null>(null)
+  const promptOptTimerRef = useRef<number | null>(null)
 
   // 渠道固定 RunningHub AI：旧版的「API 渠道」切换已废弃，不再跟随外部平台设置
   const channelId = RH_CHANNEL_ID
@@ -1106,12 +1154,14 @@ export function FreeformGenTool({ p }: Props) {
   const [rhModels, setRhModels] = useState<RunningHubAiImageModel[]>([])
   const [rhModelsLoading, setRhModelsLoading] = useState(true)
   const [rhModelsError, setRhModelsError] = useState("")
+  /** 后端是否已配置 runow 网页令牌（决定全能图片系列走 CN 网页通道还是标准 API） */
+  const [runowReady, setRunowReady] = useState(false)
   /** 外部渠道当前模型 id（来自平台 imageModels） */
   const [externalModelId, setExternalModelId] = useState<string>("")
 
   // RunningHub AI 模型由目录决定；目录未加载前不猜测默认模型。
   const [resolution, setRes] = useState("2k")
-  const [aspectRatio, setRatio] = useState("3:4")
+  const [aspectRatio, setRatio] = useState(AUTO_RATIO)
   const [imageCount, setImageCount] = useState("1")
   // 一句话改图走 API 渠道，与本地 Comfy 工作流排队完全隔离；平台侧可高并发
   const FF_MAX_CONCURRENT = 100
@@ -1211,6 +1261,16 @@ export function FreeformGenTool({ p }: Props) {
   }, [])
 
   useEffect(() => {
+    let alive = true
+    refreshRunowStatus().then((ok) => {
+      if (alive) setRunowReady(ok)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  useEffect(() => {
     if (isExternalChannel || !rhModels.length) return
     if (!rhModels.some((model) => model.id === modelFamily)) setModelFamily(rhModels[0].id)
   }, [isExternalChannel, modelFamily, rhModels])
@@ -1241,18 +1301,9 @@ export function FreeformGenTool({ p }: Props) {
       if (prev.length <= maxImages) return prev
       return prev.slice(0, maxImages)
     })
-    const allowedRatios = isExternalChannel ? EXTERNAL_RATIOS : modelDef.ratios
+    const allowedRatios = withAutoImageRatio(isExternalChannel ? EXTERNAL_RATIOS : modelDef.ratios)
     if (!allowedRatios.includes(aspectRatio)) {
-      const fallback = allowedRatios.includes("3:4")
-        ? "3:4"
-        : allowedRatios.includes("2:3")
-          ? "2:3"
-          : allowedRatios.includes("4:3")
-            ? "4:3"
-            : allowedRatios.includes("auto")
-              ? "auto"
-              : allowedRatios[0]
-      setRatio(fallback)
+      setRatio(AUTO_RATIO)
     }
     if (isExternalChannel) {
       // 外部渠道统一 1k/2k/4k；从 MJ「否」/ 千问「标准」切来时归位
@@ -1536,12 +1587,7 @@ export function FreeformGenTool({ p }: Props) {
         file,
         status: "done" as const,
       }))
-      setItems((prev) => {
-        prev.forEach((it) => {
-          if (it.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(it.previewUrl)
-        })
-        return next
-      })
+      setItems(next)
       // 聊天「图+文」同送：立刻写入提示词；纯送图才清空
       if (importedPrompt) {
         applyImportPromptText(importedPrompt)
@@ -1702,12 +1748,7 @@ export function FreeformGenTool({ p }: Props) {
 
         const nextItems = await loadFreeformRefItems(restoreId, item.paramsSnapshot)
         if (!stillHere()) return
-        setItems((prev) => {
-          prev.forEach((it) => {
-            if (it.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(it.previewUrl)
-          })
-          return nextItems
-        })
+        setItems(nextItems)
         updatePromptMentionIds(
           mentionIdsFromPrompt(item.prompt || item.paramsSnapshot?.prompt || "", nextItems),
         )
@@ -1912,12 +1953,7 @@ export function FreeformGenTool({ p }: Props) {
       setFreshChat(false)
       updatePromptMentionIds([])
       newlyUploadedIdsRef.current.clear()
-      setItems((prev) => {
-        prev.forEach((it) => {
-          if (it.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(it.previewUrl)
-        })
-        return []
-      })
+      setItems([])
       setPromptText("")
       setModelFamily(freeformRhModels()[0]?.id || "")
       setRes("2k")
@@ -2059,8 +2095,34 @@ export function FreeformGenTool({ p }: Props) {
   useEffect(() => {
     return () => {
       if (promptCopiedTimerRef.current) window.clearTimeout(promptCopiedTimerRef.current)
+      if (promptOptTimerRef.current) window.clearTimeout(promptOptTimerRef.current)
     }
   }, [])
+
+  /** 提示词优化：按 gpt-image 2.5 规则润色并直接回填输入框（支持撤回） */
+  const handleOptimizePrompt = useCallback(async () => {
+    const draft = String(prompt || "").trim()
+    if (!draft || promptOptimizing) return
+    setPromptOptimizing(true)
+    setPromptOptError(null)
+    setPromptOptDone(false)
+    try {
+      const next = await optimizeImagePrompt(draft)
+      if (replacePromptRef.current) {
+        replacePromptRef.current(next)
+      } else {
+        setPromptText(next)
+      }
+      updatePromptMentionIds(mentionIdsFromPrompt(next, items))
+      setPromptOptDone(true)
+      if (promptOptTimerRef.current) window.clearTimeout(promptOptTimerRef.current)
+      promptOptTimerRef.current = window.setTimeout(() => setPromptOptDone(false), 1600)
+    } catch (err) {
+      setPromptOptError(err instanceof Error && err.message ? err.message : "提示词优化失败，请稍后再试")
+    } finally {
+      setPromptOptimizing(false)
+    }
+  }, [prompt, promptOptimizing, items, updatePromptMentionIds])
 
   const buildRequestBody = useCallback((text: string, imageUrls: string[]) => {
     if (!isExternalChannel && rhModel) {
@@ -2069,18 +2131,27 @@ export function FreeformGenTool({ p }: Props) {
     const body: Record<string, unknown> = {
       page: TOOL_KEY,
     }
+    const autoRatio = isAutoImageRatio(aspectRatio)
     if (modelDef.sizeMode === "widthHeight") {
       body.prompt = text
-      const size = ratioToSeedreamSize(aspectRatio, resolution)
-      body.width = size.width
-      body.height = size.height
+      if (!autoRatio) {
+        const size = ratioToSeedreamSize(aspectRatio, resolution)
+        body.width = size.width
+        body.height = size.height
+      }
       // 单张输出；多张由前端循环调用
       body.sequentialImageGeneration = "disabled"
       body.maxImages = 1
     } else if (modelDef.sizeMode === "seedreamV5") {
       body.prompt = text
-      // 4k 必须走 width/height + resolution:"empty"，否则被回退成 2k 同价同尺寸
-      const rp = creativeResolutionParams(resolution, aspectRatio, modelSlug, true)
+      // 4k 必须走 width/height + resolution:"empty"，否则被回退成 2k 同价同尺寸；
+      // 智能比例时不强制宽高，跟随输入图。
+      const rp = creativeResolutionParams(
+        resolution,
+        autoRatio ? "3:4" : aspectRatio,
+        modelSlug,
+        !autoRatio,
+      )
       body.resolution = rp.resolution
       if (typeof rp.width === "number") {
         body.width = rp.width
@@ -2104,18 +2175,20 @@ export function FreeformGenTool({ p }: Props) {
       body.imageNum = "1"
       body.promptExtend = false
       body.promptExtendMode = "direct"
-      body.aspectRatio = aspectRatio
-      body.size = qwenSizeFromRatioAndRes(aspectRatio, resolution)
+      if (!autoRatio) {
+        body.aspectRatio = aspectRatio
+        body.size = qwenSizeFromRatioAndRes(aspectRatio, resolution)
+      }
     } else if (modelDef.sizeMode === "nanoV3") {
       // 全能图片V3：只有 resolution（大写 1K/2K/4K/8K）+ 比例 + 输出格式，
-      // 传 width/height 或 resolution:"empty" 一律报错
+      // 智能时不传 aspectRatio 跟随参考图；传 width/height 或 resolution:"empty" 一律报错
       body.prompt = text
-      body.aspectRatio = aspectRatio
+      if (!autoRatio) body.aspectRatio = aspectRatio
       body.resolution = nanoBanana3Resolution(resolution)
       body.outputFormat = "jpeg"
     } else {
       body.prompt = text
-      body.aspectRatio = aspectRatio
+      if (!autoRatio) body.aspectRatio = aspectRatio
       if (modelDef.supportsResolution) {
         const r = String(resolution || "2k").trim().toLowerCase()
         body.resolution = (r === "1k" || r === "2k" || r === "4k") ? r : "2k"
@@ -2152,13 +2225,13 @@ export function FreeformGenTool({ p }: Props) {
     priceAbortRef.current?.abort()
     const priceAbort = new AbortController()
     priceAbortRef.current = priceAbort
+    // 官方价格表按输入图张数另计费（v5-pro ¥0.018/张首张免费，v5.5 ¥0.05/张），
+    // 询价要用与真实提交一致的参考图张数，否则多参考图时会低估。
+    const inputImageCount = modelDef.imageField === "imageUrl"
+      ? 1
+      : Math.max(1, Math.min(items.length || 1, maxImages))
     try {
       const placeholderUrl = window.location.origin + "/home-covers/freeform-gen.jpg"
-      // 官方价格表按输入图张数另计费（v5-pro ¥0.018/张首张免费，v5.5 ¥0.05/张），
-      // 询价要用与真实提交一致的参考图张数，否则多参考图时会低估。
-      const inputImageCount = modelDef.imageField === "imageUrl"
-        ? 1
-        : Math.max(1, Math.min(items.length || 1, maxImages))
       const placeholder = modelDef.imageField === "imageUrl"
         ? { imageUrl: placeholderUrl }
         : { imageUrls: Array.from({ length: inputImageCount }, () => placeholderUrl) }
@@ -2168,19 +2241,39 @@ export function FreeformGenTool({ p }: Props) {
         ...buildRequestBody(pricePrompt, []),
         ...placeholder,
       }
+      // V3 按 token 计费、V2.1 / 2.0 低价版走 runow 现金通道：
+      // openapi price-preview 要么低报、要么不覆盖这些 SKU，直接用本地价目表估算。
+      if (shouldUseLocalCreativePrice(modelSlug)) {
+        const est = estimateCreativeUnitPrice(modelSlug, resolution, inputImageCount)
+        if (priceAbort.signal.aborted) return
+        setUnitPriceText(est != null ? `${toCredits(est)} 积分 / 张` : "")
+        setUnitPriceValue(est)
+        return
+      }
       const prev = await previewAigcPrice(modelSlug, body, priceAbort.signal, {
         region: creativeAigcRegionFor(modelSlug),
         apiKey: creativeAigcKeyFor(modelSlug, loadRhConfig()),
       })
       if (priceAbort.signal.aborted) return
-      setUnitPriceText(formatUnitPrice(prev) || "")
-      setUnitPriceValue(
-        Number.isFinite(prev.estimatedPrice) ? Number(prev.estimatedPrice) : null,
-      )
+      // 全球站接口返回美元，先按汇率折成人民币再写入 unitPriceValue（内部记账以元为单位）
+      const previewCny =
+        prev.ok && Number.isFinite(prev.estimatedPrice)
+          ? toCnyAmount(Number(prev.estimatedPrice), prev.currency)
+          : null
+      if (previewCny != null && Number.isFinite(previewCny)) {
+        setUnitPriceText(formatUnitPrice(prev) || "")
+        setUnitPriceValue(previewCny)
+        return
+      }
+      // 远程询价失败 / 未返回价格：用官方价目表算一个保底报价，避免界面一个积分都不显示
+      const est = estimateCreativeUnitPrice(modelSlug, resolution, inputImageCount)
+      setUnitPriceText(est != null ? `${toCredits(est)} 积分 / 张` : "")
+      setUnitPriceValue(est)
     } catch {
       if (priceAbort.signal.aborted) return
-      setUnitPriceText("")
-      setUnitPriceValue(null)
+      const est = estimateCreativeUnitPrice(modelSlug, resolution, inputImageCount)
+      setUnitPriceText(est != null ? `${toCredits(est)} 积分 / 张` : "")
+      setUnitPriceValue(est)
     }
   }, [
     isExternalChannel,
@@ -2189,6 +2282,7 @@ export function FreeformGenTool({ p }: Props) {
     prompt,
     buildRequestBody,
     modelSlug,
+    resolution,
     items,
     maxImages,
     modelDef.imageField,
@@ -2251,10 +2345,14 @@ export function FreeformGenTool({ p }: Props) {
     const runModelLabel = runExternal
       ? prettyModelLabel(runModelSlug)
       : (runRhModel?.displayName || runModelDef.label)
-    // 站点与 Key 跟着模型走：全能图片V3 只能在全球站跑（CN 节点 40310），
-    // seedream 三个仍在国内站；参考图上传也必须跟模型同站。
-    const runUploadRegion = creativeAigcRegionFor(runModelSlug)
-    const runApiKey = creativeAigcKeyFor(runModelSlug, loadRhConfig())
+    // 站点与 Key 跟着模型走：全能图片 V3 / V2.1 / 2.0 低价版优先走 CN 站 runow
+    // 网页通道（后端配了 RH_RUNOW_TOKEN 时会自动接管 /api/aigc/submit），此时参考图
+    // 要上传到 CN 站；没配令牌才退回各自的标准接口。seedream 三个仍在国内站。
+    const runUseRunow = !runExternal && runowReady && isRunowModelSlug(runModelSlug)
+    const runUploadRegion = runUseRunow ? "cn" : creativeAigcRegionFor(runModelSlug)
+    const runApiKey = runUseRunow
+      ? creativeAigcKeyByRegion("cn", loadRhConfig())
+      : creativeAigcKeyFor(runModelSlug, loadRhConfig())
 
     const text = runPrompt
     if (!text) {
@@ -2268,8 +2366,9 @@ export function FreeformGenTool({ p }: Props) {
       setErrorMsg(rhModelsLoading ? "模型目录加载中，请稍候再试" : (rhModelsError || "无法获取 RunningHub AI 模型目录"))
       return
     }
-    if (!runExternal && !runApiKey.trim()) {
-      setErrorMsg(creativeKeyHintFor(runModelSlug))
+    // runow 通道：只有带参考图时才需要 CN 站 Key 做上传，纯文生图不依赖 API Key
+    if (!runExternal && !runApiKey.trim() && !(runUseRunow && !runHasImages)) {
+      setErrorMsg(creativeKeyHintFor(runUseRunow ? "seedream-v5-flash" : runModelSlug))
       return
     }
     if (runExternal) {
@@ -2514,6 +2613,7 @@ export function FreeformGenTool({ p }: Props) {
       const resultBlobs: Blob[] = []
       let lastTaskId: string | null = null
       let lastError: string | null = null
+      let lastUsage: Record<string, unknown> | undefined
 
       for (let i = 0; i < runCountNum; i++) {
         setPreviewStatus(runCountNum > 1 ? `生成中 ${i + 1}/${runCountNum}…` : "AI 生成中…")
@@ -2536,14 +2636,22 @@ export function FreeformGenTool({ p }: Props) {
           body = built.body
         } else if (runExternal && runModelDef.sizeMode === "widthHeight") {
           body.prompt = text
-          const size = ratioToSeedreamSize(runRatio, runRes)
-          body.width = size.width
-          body.height = size.height
+          if (!isAutoImageRatio(runRatio)) {
+            const size = ratioToSeedreamSize(runRatio, runRes)
+            body.width = size.width
+            body.height = size.height
+          }
           body.sequentialImageGeneration = "disabled"
           body.maxImages = 1
         } else if (runModelDef.sizeMode === "seedreamV5") {
           body.prompt = text
-          const rp = creativeResolutionParams(runRes, runRatio, runModelSlug, true)
+          const autoRatio = isAutoImageRatio(runRatio)
+          const rp = creativeResolutionParams(
+            runRes,
+            autoRatio ? "3:4" : runRatio,
+            runModelSlug,
+            !autoRatio,
+          )
           body.resolution = rp.resolution
           if (typeof rp.width === "number") {
             body.width = rp.width
@@ -2566,21 +2674,27 @@ export function FreeformGenTool({ p }: Props) {
           body.imageNum = "1"
           body.promptExtend = false
           body.promptExtendMode = "direct"
-          body.aspectRatio = runRatio
-          body.size = qwenSizeFromRatioAndRes(runRatio, runRes)
+          if (!isAutoImageRatio(runRatio)) {
+            body.aspectRatio = runRatio
+            body.size = qwenSizeFromRatioAndRes(runRatio, runRes)
+          }
         } else if (runModelDef.sizeMode === "nanoV3") {
-          // 全能图片V3：resolution 必须大写，且不能夹带 width/height
+          // 全能图片V3：resolution 必须大写，且不能夹带 width/height；智能时不传比例
           body.prompt = text
-          body.aspectRatio = runRatio
+          if (!isAutoImageRatio(runRatio)) body.aspectRatio = runRatio
           body.resolution = nanoBanana3Resolution(runRes)
           body.outputFormat = "jpeg"
         } else {
           body.prompt = text
-          body.aspectRatio = runRatio
+          if (!isAutoImageRatio(runRatio)) body.aspectRatio = runRatio
           if (runModelDef.supportsResolution) {
             // 后端 enum 是小写 1k/2k/4k；写错会静默回落到默认 1k
             const r = String(runRes || "2k").trim().toLowerCase()
             body.resolution = (r === "1k" || r === "2k" || r === "4k") ? r : "2k"
+          }
+          if (runowModelSpec(runModelSlug)?.style === "gptImage26") {
+            const autoRatio = isAutoImageRatio(runRatio)
+            body.size = creativeResolutionParams(runRes, autoRatio ? "3:4" : runRatio, runModelSlug, !autoRatio).size
           }
         }
         if (runExternal && urlsForBody.length) {
@@ -2605,8 +2719,10 @@ export function FreeformGenTool({ p }: Props) {
               protocol: runChannelProvider.protocol,
               model: runModelSlug,
               prompt: text,
-              aspectRatio: runRatio,
-              size: ratioToOpenAISize(runRatio, String(runRes || "1k").trim().toLowerCase()),
+              aspectRatio: isAutoImageRatio(runRatio) ? undefined : runRatio,
+              size: isAutoImageRatio(runRatio)
+                ? undefined
+                : ratioToOpenAISize(runRatio, String(runRes || "1k").trim().toLowerCase()),
               resolution: String(runRes || "2k").trim().toLowerCase(),
               imageUrls: urlsForBody,
               signal: ctrl.signal,
@@ -2711,6 +2827,7 @@ export function FreeformGenTool({ p }: Props) {
             continue
           }
           lastTaskId = res.taskId || lastTaskId
+          if (res.usage) lastUsage = res.usage as unknown as Record<string, unknown>
           if (res.taskId) {
             p.patchGenHistory?.(localTaskId, {
               aigcJobId: String(res.taskId),
@@ -2833,6 +2950,7 @@ export function FreeformGenTool({ p }: Props) {
       p.patchGenHistory?.(localTaskId, {
         status: "succeeded",
         ...(lastTaskId ? ({ aigcJobId: lastTaskId, aigcModel: runModelSlug } as any) : {}),
+        ...(lastUsage ? ({ usage: lastUsage } as any) : {}),
         // 历史 images 只存 durable（远程或后续 data），不要同时塞 remote+blob 两份
         images: successImages,
         // 侧栏优先 coverDataUrl 小图；coverUrl 保留高清链给点开
@@ -2975,7 +3093,7 @@ export function FreeformGenTool({ p }: Props) {
     prompt, items, hasImages, modelFamily, modelSlug, modelDef,
     resolution, aspectRatio, imageCount, countNum, maxImages,
     channelId, channelProviders, activeChannelProvider, externalModelId,
-    isExternalChannel, buildRequestBody, p,
+    isExternalChannel, buildRequestBody, p, runowReady,
   ])
 
   const handleGenerate = () => {
@@ -3066,12 +3184,7 @@ export function FreeformGenTool({ p }: Props) {
     void (async () => {
       const nextItems = await loadFreeformRefItems(hist.id, hist.paramsSnapshot)
       if (!nextItems.length) return
-      setItems((prev) => {
-        prev.forEach((it) => {
-          if (it.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(it.previewUrl)
-        })
-        return nextItems
-      })
+      setItems(nextItems)
       updatePromptMentionIds(
         mentionIdsFromPrompt(hist.prompt || hist.paramsSnapshot?.prompt || "", nextItems),
       )
@@ -3093,7 +3206,7 @@ export function FreeformGenTool({ p }: Props) {
       .filter((h) => h.toolKey === TOOL_KEY)
       .slice()
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
-      .slice(0, 40),
+      .slice(0, 120),
     [p.genHistory],
   )
 
@@ -3106,6 +3219,8 @@ export function FreeformGenTool({ p }: Props) {
     statusMessage?: string
     pending?: boolean
     cover?: string | null
+    /** 是否有真实成片信号。cover 在提交瞬间是参考图缩略，绝不能当结果 */
+    resultReady?: boolean
   }
 
   const currentTags = [
@@ -3139,6 +3254,8 @@ export function FreeformGenTool({ p }: Props) {
       .filter((h) => chatStartedAt == null || (h.createdAt || 0) >= chatStartedAt)
       .slice()
       .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+      // 只渲染最近 120 轮，与左侧历史栏一致，避免一次挂载几百张大图
+      .slice(-120)
       .map<ChatTurn>((h) => ({
         id: h.id,
         prompt: h.prompt || "图片创作",
@@ -3148,6 +3265,12 @@ export function FreeformGenTool({ p }: Props) {
         statusMessage: h.statusMessage,
         pending: previewIsThisRun && h.id === resultTaskId,
         cover: h.coverDataUrl || h.coverUrl || null,
+        resultReady: Boolean(
+          (h.images && h.images.length) ||
+          (h.imageDataUrls && h.imageDataUrls.length) ||
+          h.hasResult ||
+          (Number(h.resultCount) || 0) > 0,
+        ),
       }))
     if (previewIsThisRun && resultTaskId && !list.some((t) => t.id === resultTaskId)) {
       list.push({
@@ -3210,9 +3333,11 @@ export function FreeformGenTool({ p }: Props) {
   const imgsOf = (t: ChatTurn): string[] => {
     if (t.images.length) return t.images
     if (hydrated[t.id]?.length) return hydrated[t.id]
-    // 生成中的任务，cover 是提交瞬间挂上的「参考图缩略」；绝不能当结果图显示，
-    // 否则等待期会直接把参考图摆在结果区。留空让「正在生成…」转圈占位出现。
-    if (t.pending) return []
+    // cover 在提交瞬间挂的是「参考图缩略」，只有拿到真实成片信号后才可能是成片封面。
+    // 提交下一个任务后本轮不再是 pending，但仍可能在生成中/云端刚结束没回图，
+    // 此时必须继续留空，让「正在生成…」占位出现，绝不能把上传图当结果摆出来。
+    if (t.pending || t.status === 'running' || t.status === 'queued') return []
+    if (!t.resultReady) return []
     return t.cover ? [t.cover] : []
   }
 
@@ -3329,7 +3454,7 @@ export function FreeformGenTool({ p }: Props) {
     if (el) el.scrollTop = 0
   }, [historyCards.length])
 
-  const [lightbox, setLightbox] = useState<string | null>(null)
+  const [lightbox, setLightbox] = useState<{ turnId: string; url: string; index: number } | null>(null)
   const [composerCollapsed, setComposerCollapsed] = useState(false)
   const [historyCollapsed, setHistoryCollapsed] = useState(false)
   // 每轮提示词前的头像用登录账号昵称的首字（姓）
@@ -3397,10 +3522,10 @@ export function FreeformGenTool({ p }: Props) {
     ? `开始生成 · 预计 ${generatePrice}（${countNum} 张）`
     : "开始生成"
 
-  const ratioOptions = (isExternalChannel ? EXTERNAL_RATIOS : modelDef.ratios).map((r) => ({
+  const ratioOptions = withAutoImageRatio(isExternalChannel ? EXTERNAL_RATIOS : modelDef.ratios).map((r) => ({
     value: r,
     label:
-      r === "auto" ? "自适应"
+      r === "auto" ? "智能"
       : r === "empty" ? "跟随原图"
       : r,
   }))
@@ -3459,7 +3584,11 @@ export function FreeformGenTool({ p }: Props) {
             </p>
           )}
           {historyCards.map((h) => {
-            const cover = h.imageDataUrls?.[0] || h.images?.[0] || h.coverDataUrl || h.coverUrl || null
+            // 提交时的 cover 是参考图缩略；没有真实成片信号就不挂到历史卡上
+            const realImg = h.imageDataUrls?.[0] || h.images?.[0] || null
+            const inFlight = h.status === 'running' || h.status === 'queued'
+            const resultReady = Boolean(realImg || h.hasResult || (Number(h.resultCount) || 0) > 0)
+            const cover = realImg || (!inFlight && resultReady ? (h.coverDataUrl || h.coverUrl || null) : null)
             const active = h.id === (activeCardId ?? resultTaskId)
             const statusText = h.status === "running" || h.status === "queued"
               ? "生成中"
@@ -3580,7 +3709,7 @@ export function FreeformGenTool({ p }: Props) {
                           key={`${t.id}-${i}`}
                           type="button"
                           title="点击查看大图"
-                          onClick={() => setLightbox(url)}
+                          onClick={() => setLightbox({ turnId: t.id, url, index: i })}
                           className="group overflow-hidden rounded-xl border border-[#ECEDEF] bg-white shadow-sm hover-lift"
                         >
                           <img
@@ -3591,10 +3720,15 @@ export function FreeformGenTool({ p }: Props) {
                           />
                         </button>
                       ))}
-                      {t.pending && imgsOf(t).length === 0 && (
+                      {(t.pending || t.status === 'running' || t.status === 'queued') && imgsOf(t).length === 0 && (
                         <div className="flex h-[360px] w-[280px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#DDE2EA] bg-white/60 text-[12px] text-muted-foreground">
                           <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#C9D7F0] border-t-[#3B76E8]" />
-                          正在生成…
+                          {t.status === 'queued' && !t.pending ? '排队中…' : '正在生成…'}
+                        </div>
+                      )}
+                      {(t.status === 'failed' || t.status === 'cancelled') && imgsOf(t).length === 0 && (
+                        <div className="flex h-[360px] w-[280px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#EDE7E7] bg-white/50 text-[12px] text-muted-foreground/80">
+                          未生成图片
                         </div>
                       )}
                     </div>
@@ -3775,6 +3909,7 @@ export function FreeformGenTool({ p }: Props) {
                   disabled={false}
                   registerClear={registerPromptClear}
                   registerUndo={registerPromptUndo}
+                  registerReplace={registerPromptReplace}
                   onCanUndoChange={setCanUndoPrompt}
                   placeholder="上传参考图片、输入文字或 @ 主体，支持 Ctrl+V 粘贴图片"
                   className="h-[86px] min-h-[86px] max-h-[86px] overflow-y-auto rounded-none border-0 bg-transparent px-0 py-0 shadow-none focus:border-0 focus-visible:shadow-none [scrollbar-width:thin]"
@@ -3808,7 +3943,26 @@ export function FreeformGenTool({ p }: Props) {
                   >
                     <Trash2 className="h-3 w-3" /> 清空
                   </button>
+                  <button
+                    type="button"
+                    disabled={!String(prompt || "").trim() || promptOptimizing}
+                    onClick={() => void handleOptimizePrompt()}
+                    title="调用 gpt-image 2.5 提示词规则润色当前提示词并回填（可点撤回还原）"
+                    className="flex items-center gap-1 rounded-full bg-[#3B76E8]/10 px-2.5 py-1 text-[11px] font-medium text-[#3B76E8] transition hover:bg-[#3B76E8]/16 disabled:pointer-events-none disabled:opacity-40"
+                  >
+                    {promptOptimizing ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : promptOptDone ? (
+                      <Check className="h-3 w-3" />
+                    ) : (
+                      <Sparkles className="h-3 w-3" />
+                    )}
+                    {promptOptimizing ? "润色中…" : promptOptDone ? "已润色" : "提示词优化"}
+                  </button>
                 </div>
+                {promptOptError && (
+                  <p className="mt-1 text-right text-[11px] text-[#E5533D]">{promptOptError}</p>
+                )}
               </div>
             )}
 
@@ -3917,15 +4071,66 @@ export function FreeformGenTool({ p }: Props) {
         </div>
       </div>
 
-      {lightbox && (
-        <ImageLightbox
-          images={[lightbox]}
-          index={0}
-          open
-          onClose={() => setLightbox(null)}
-          resultLabel="生成结果"
-        />
-      )}
+      {lightbox && (() => {
+        const turn = turns.find((t) => t.id === lightbox.turnId)
+        const hist = (p.genHistory || []).find((h) => h.id === lightbox.turnId)
+        const turnImgs = turn ? imgsOf(turn) : []
+        const resultImgs = turnImgs.length ? turnImgs : [lightbox.url]
+        const refs = (lightbox.turnId === resultTaskId ? currentRefs : turnRefs[lightbox.turnId]) || []
+        const sc = (hist?.scalars || hist?.paramsSnapshot?.scalars || {}) as Record<string, unknown>
+        const modelRaw = String(sc.modelFamily || sc.modelSlug || "").replace(/^ext:/, "")
+        const modelLabel = freeformRhModels().find((m) => m.id === modelRaw)?.displayName || modelRaw || ""
+        const outputParams = [
+          modelLabel,
+          String(sc.aspectRatio || ""),
+          String(sc.resolution || "").toUpperCase(),
+          `${resultImgs.length || 1} 张`,
+        ].filter(Boolean).join(" · ")
+        const refParams = refs.length ? `参考图 ${refs.length} 张` : "无参考图"
+        return (
+          <ResultDetailViewer
+            open
+            inputImages={refs.map((url, i) => ({ url, label: `参考图 ${i + 1}` }))}
+            inputLabel="参考图"
+            resultImages={resultImgs}
+            resultIndex={lightbox.index}
+            prompt={String(turn?.prompt || hist?.prompt || prompt || "")}
+            moduleLabel="自由创作"
+            outputParams={outputParams}
+            refParams={refParams}
+            operator={currentAccount?.name || "本机账号"}
+            taskId={String(hist?.aigcJobId || lightbox.turnId)}
+            name={String(hist?.title || "未命名")}
+            onRename={hist ? (n) => p.patchGenHistory?.(hist.id, { title: n }) : undefined}
+            createdAt={formatTime(hist?.createdAt)}
+            downloadPrefix="freeform"
+            toolKey="freeform-gen"
+            actions={(
+              <>
+                {turn && (
+                  <button
+                    type="button"
+                    onClick={() => { setLightbox(null); editTurn(turn) }}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E5E4DC] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#4A505A] transition-colors hover:bg-[#F2F3F6]"
+                  >
+                    <Pencil className="h-3.5 w-3.5" /> 重新编辑
+                  </button>
+                )}
+                {hist && (
+                  <button
+                    type="button"
+                    onClick={() => { setLightbox(null); openHistoryCard(hist) }}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E5E4DC] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#4A505A] transition-colors hover:bg-[#F2F3F6]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> 复用这轮
+                  </button>
+                )}
+              </>
+            )}
+            onClose={() => setLightbox(null)}
+          />
+        )
+      })()}
 
       <CostConfirmDialog
         costConfirmOpen={cost.costConfirmOpen}

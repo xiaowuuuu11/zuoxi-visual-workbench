@@ -1,10 +1,11 @@
-import { useEffect, useCallback } from "react"
-import { Coins, Info, Wand2 } from "lucide-react"
+import { useEffect, useCallback, useState } from "react"
+import { Info, Wand2 } from "lucide-react"
 import type { WorkbenchProps } from "@/pages/Workbench/useWorkbench"
-import { ResultPanel } from "@/components/workbench/common/ResultPanel"
+import { BatchResultPanel } from "@/components/workbench/outfit-change/BatchResultPanel"
+import { RecentTasks } from "@/components/workbench/common/RecentTasks"
 import { FaceUpscaleForm } from "./FaceUpscaleForm"
 import { StickyParamsPanel } from "@/components/workbench/common/StickyParamsPanel"
-import { PARAM_PANEL_WIDTH_CLASS } from "@/components/workbench/common/layoutTheme"
+import { PARAM_PANEL_WIDTH_CLASS, RECENT_TASKS_RAIL_WIDTH_CLASS } from "@/components/workbench/common/layoutTheme"
 import { cn } from "@/lib/utils"
 
 interface Props {
@@ -21,8 +22,24 @@ type PendingWindow = Window & {
   __faceupscale_import_scalars?: unknown
 }
 
-/** 高清放大：左上传 + 开关，右结果；生成逻辑全部复用 p.handleGenerate */
+/** 高清放大：左上传 + 开关，中间批次结果卡片流 + 最右最近任务栏；生成逻辑全部复用 p.handleGenerate */
 export function FaceUpscaleTool({ p, active }: Props & { active: boolean }) {
+  /** 最近任务点选只定位到中间对应卡片，不回填参数（与换衣/换脸一致） */
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const [locateNonce, setLocateNonce] = useState(0)
+  const locateTask = (id: string) => {
+    setSelectedTaskId(id)
+    setLocateNonce((n) => n + 1)
+  }
+  useEffect(() => {
+    if (p.isGenerating) {
+      setSelectedTaskId(null)
+      setLocateNonce(0)
+    }
+  }, [p.isGenerating])
+  const goToHistory = () =>
+    window.dispatchEvent(new CustomEvent("switch-tool", { detail: { tool: "history", filter: "face-upscale" } }))
+
   const importPendingFile = useCallback(() => {
     const w = window as PendingWindow
     const many = w.__faceupscale_pending_files || w.__faceupscale_import_files
@@ -34,13 +51,6 @@ export function FaceUpscaleTool({ p, active }: Props & { active: boolean }) {
 
     const replace = w.__faceupscale_import_replace !== false
     const current = p.multiSlots.images || []
-    if (replace) {
-      try {
-        for (const it of current) {
-          if (it?.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(it.previewUrl)
-        }
-      } catch { /* ignore */ }
-    }
     const base = replace ? [] : [...current]
     const next = [...base]
     for (const file of files) {
@@ -105,11 +115,8 @@ export function FaceUpscaleTool({ p, active }: Props & { active: boolean }) {
 
   const images = p.multiSlots.images || []
   const mode = (p.scalars.mode as "upscale-only" | "upscale+face") || "upscale-only"
-  const runMode = p.effectiveRuntimeMode || p.runtimeMode
-  const blockedByLocal = runMode === "local" && p.comfyOnline === false
-  const canGenerate = images.length > 0 && !blockedByLocal && p.canGenerate
+  const canGenerate = images.length > 0 && p.canGenerate
   const priceText = p.priceText || ""
-  const isFree = /不扣费|免费|本机/.test(priceText) || runMode === "local"
 
   return (
     <div className="flex items-stretch gap-5">
@@ -120,8 +127,8 @@ export function FaceUpscaleTool({ p, active }: Props & { active: boolean }) {
           footerClassName="px-4 py-3"
           footer={
             <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-white px-3 py-2 shadow-sm">
-              <span className="flex items-center gap-1 text-[11px] text-muted-foreground" title="本机生成不扣费；云端生成按渠道实际扣费">
-                免费消耗 <span className="tabular-nums text-foreground/80">{isFree ? 0 : "—"}</span> <Info className="h-3 w-3" />
+              <span className="flex items-center gap-1 text-[11px] text-muted-foreground" title="云端生成按渠道实际扣费">
+                {priceText || "云端生成"} <Info className="h-3 w-3" />
               </span>
               <span className="ml-auto rounded-lg border border-[#E6E2D7] bg-card px-2.5 py-1 text-[12px] font-medium tabular-nums text-foreground">
                 {images.length || 1}张
@@ -135,9 +142,6 @@ export function FaceUpscaleTool({ p, active }: Props & { active: boolean }) {
               >
                 <Wand2 className="h-3.5 w-3.5" />
                 {p.isGenerating ? "生成中" : "开始生成"}
-                <span className="flex items-center gap-0.5 rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-medium tabular-nums">
-                  {isFree ? "0" : "0.4"} <Coins className="h-3 w-3" />
-                </span>
               </button>
             </div>
           }
@@ -151,11 +155,32 @@ export function FaceUpscaleTool({ p, active }: Props & { active: boolean }) {
         </StickyParamsPanel>
       </div>
 
-      {/* 右：结果区，空态按参考图为一行浅灰文字 */}
+      {/* 中：批次结果卡片流（与换衣/换脸/局部重绘同款） */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-hidden rounded-2xl bg-[#F6F5F2] shadow-[0_4px_20px_rgba(20,20,20,0.05)]">
-          <ResultPanel p={p} plainEmpty emptyTitle="暂无智能修图记录" />
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <BatchResultPanel
+            p={p}
+            filterToolKey="face-upscale"
+            selectedTaskId={selectedTaskId}
+            locateNonce={locateNonce}
+          />
         </div>
+      </div>
+
+      {/* 右：最近任务栏 */}
+      <div className={cn("shrink-0 border-l border-[#ECEBE4] bg-white", RECENT_TASKS_RAIL_WIDTH_CLASS)}>
+        <RecentTasks
+          p={p}
+          filterToolKey="face-upscale"
+          activeTaskIdOverride={selectedTaskId}
+          onSelectTask={locateTask}
+          onNewTask={() => setSelectedTaskId(null)}
+          allowMultiRunning
+          runningTaskIds={p.cloudRunningTaskIds || []}
+          runningTaskId={null}
+          onDeleteTask={(id) => p.deleteHistoryItem?.(id)}
+          onViewAll={goToHistory}
+        />
       </div>
     </div>
   )

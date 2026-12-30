@@ -7,7 +7,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { SEEDREAM_MODEL_DEFS, resolveCreativeSlug } from "@/config/creativeModels"
+import { CREATIVE_MODEL_DEFS, resolveCreativeSlug } from "@/config/creativeModels"
 import {
   buildFacePrompt, faceAvailableRefs, faceImageRoles, faceRefHint, faceRefLabel, faceRefNumbers,
   FACE_PROMPT_TEMPLATE,
@@ -22,7 +22,8 @@ import { PARAM_PANEL_WIDTH_CLASS, RECENT_TASKS_RAIL_WIDTH_CLASS } from "@/compon
 import { cn } from "@/lib/utils"
 import { useCreativePrice } from "@/lib/creativePrice"
 import { rememberToolQuote } from "@/lib/usageLog"
-import { CREATIVE_RESOLUTION_LABELS, creativeResolutionOptions, normalizeCreativeResolution } from "@/config/creativeApi"
+import { creativeResolutionOptions, normalizeCreativeAspectRatio, normalizeCreativeResolution } from "@/config/creativeApi"
+import { CreativeOutputSettings } from "@/components/workbench/common/CreativeOutputSettings"
 import type { AssetCategory } from "@/lib/assetStore"
 import type { WorkbenchProps } from "@/pages/Workbench/useWorkbench"
 
@@ -129,9 +130,8 @@ export function FaceSwapTool({ p }: Props) {
     setScalar("prompt", autoPrompt)
   }
 
-  const isLocalRuntime = (p.effectiveRuntimeMode || p.runtimeMode) === "local"
   const faceModelSlug = resolveCreativeSlug(
-    String(scalars.faceModel ?? "seedream5.5"), "image", SEEDREAM_MODEL_DEFS,
+    String(scalars.faceModel ?? "seedream5.5"), "image", CREATIVE_MODEL_DEFS,
   )
   // 切模型后旧分辨率档位可能不受支持（如 v5-flash 无 4K），归位到 2k
   useEffect(() => {
@@ -142,28 +142,29 @@ export function FaceSwapTool({ p }: Props) {
   // availableRefs 即每次调用实际传入的参考图（原图 / 模特 / 背景参考图）数量。
   const faceResolution = normalizeCreativeResolution(String(scalars.faceResolution ?? "2k"))
   const creativePrice = useCreativePrice(
-    !isLocalRuntime && poseBgItems.length > 0
+    poseBgItems.length > 0
       ? {
           toolKey: "face-swap",
           imageCount: poseBgItems.length,
           inputImageCount: Math.max(1, availableRefs.length),
           model: faceModelSlug,
           resolution: faceResolution,
+          aspectRatio: normalizeCreativeAspectRatio(scalars.faceAspectRatio),
         }
       : null,
   )
-  const priceLabel = isLocalRuntime ? null : creativePrice.totalText
+  const priceLabel = creativePrice.totalText
   // 按钮里只放「≈22积分」这种紧凑写法，避免把参数行其他下拉挤成省略号；
   // 询价失败走官方价目表估算时加 ≈，避免被误当成实时报价
-  const priceAmount = !isLocalRuntime && creativePrice.totalCredits != null
+  const priceAmount = creativePrice.totalCredits != null
     ? `${creativePrice.estimated ? "≈" : ""}${creativePrice.totalCredits}积分`
     : null
 
   // 记住当前实时报价（元/张）：任务结束时按成片张数折算本次消耗
   useEffect(() => {
-    if (isLocalRuntime || creativePrice.unitPrice == null) return
+    if (creativePrice.unitPrice == null) return
     rememberToolQuote("face-swap", { unitPrice: creativePrice.unitPrice, model: faceModelSlug })
-  }, [isLocalRuntime, creativePrice.unitPrice, faceModelSlug])
+  }, [creativePrice.unitPrice, faceModelSlug])
 
   return (
     <div className="!mt-0 flex h-[calc(100vh-108px)] flex-col overflow-hidden bg-[#FAFAF7] lg:h-[calc(100vh-116px)]">
@@ -260,31 +261,25 @@ export function FaceSwapTool({ p }: Props) {
               />
               <div className="flex flex-nowrap items-center gap-1.5 border-t border-[#E5E4DC] px-2 py-1.5">
                 <Select
-                  value={SEEDREAM_MODEL_DEFS.some((m) => m.id === String(scalars.faceModel ?? "")) ? String(scalars.faceModel) : "seedream5.5"}
+                  value={CREATIVE_MODEL_DEFS.some((m) => m.id === String(scalars.faceModel ?? "")) ? String(scalars.faceModel) : "seedream5.5"}
                   onValueChange={(v) => setScalar("faceModel", v)}
                 >
-                  <SelectTrigger className="h-7 w-auto rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
+                  <SelectTrigger className="h-7 w-auto shrink-0 rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {SEEDREAM_MODEL_DEFS.map((m) => (
+                    {CREATIVE_MODEL_DEFS.map((m) => (
                       <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <Select
-                  value={faceResolution}
-                  onValueChange={(v) => setScalar("faceResolution", v)}
-                >
-                  <SelectTrigger className="h-7 w-auto rounded-lg border-[#E5E4DC] bg-white px-2 text-[11px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {creativeResolutionOptions(faceModelSlug).map((r) => (
-                      <SelectItem key={r} value={r}>{CREATIVE_RESOLUTION_LABELS[r]}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <CreativeOutputSettings
+                  ratio={scalars.faceAspectRatio}
+                  onRatioChange={(v) => setScalar("faceAspectRatio", v)}
+                  resolution={faceResolution}
+                  onResolutionChange={(v) => setScalar("faceResolution", v)}
+                  resolutionOptions={creativeResolutionOptions(faceModelSlug)}
+                />
                 <button
                   type="button"
                   disabled={!canRun || !p.canGenerate}
@@ -306,19 +301,17 @@ export function FaceSwapTool({ p }: Props) {
               <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">{refLabel}</p>
             )}
             <p className="mt-1 text-[10px] leading-snug text-muted-foreground">
-              {isLocalRuntime
-                ? "本机生成走本地 ComfyUI 工作流（模型选择仅云端生效），不计费；只换背景需切换云端"
-                : creativePrice.loading && creativePrice.totalText == null
-                  ? "正在查询本次消耗…"
-                  : creativePrice.totalText
-                    ? creativePrice.estimated
-                      ? `本次预计消耗 ${creativePrice.totalText}（按官方价目表估算，最终以实际调用为准）`
-                      : `本次预计消耗 ${creativePrice.totalText}（按分辨率与参考图数实时计价，最终以实际调用为准）`
-                    : promptState.hasModel && promptState.hasBackground
-                      ? "云端同时换脸 + 换背景，按所选模型调用 RunningHub API"
-                      : promptState.hasBackground
-                        ? "云端只换背景（不生成换脸段落），按所选模型调用 RunningHub API"
-                        : "云端只换脸（不生成换背景段落），按所选模型调用 RunningHub API"}
+              {creativePrice.loading && creativePrice.totalText == null
+                ? "正在查询本次消耗…"
+                : creativePrice.totalText
+                  ? creativePrice.estimated
+                    ? `本次预计消耗 ${creativePrice.totalText}（按官方价目表估算，最终以实际调用为准）`
+                    : `本次预计消耗 ${creativePrice.totalText}（按分辨率与参考图数实时计价，最终以实际调用为准）`
+                  : promptState.hasModel && promptState.hasBackground
+                    ? "云端同时换脸 + 换背景，按所选模型调用 RunningHub API"
+                    : promptState.hasBackground
+                      ? "云端只换背景（不生成换脸段落），按所选模型调用 RunningHub API"
+                      : "云端只换脸（不生成换背景段落），按所选模型调用 RunningHub API"}
             </p>
             {p.errorMsg && !p.isGenerating && (
               <div className="mt-2 rounded-lg border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-[11px] leading-snug text-destructive">
@@ -329,7 +322,7 @@ export function FaceSwapTool({ p }: Props) {
         </div>
 
         {/* ============ 中：批次结果列表 ============ */}
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
             <BatchResultPanel
               p={p}
@@ -348,17 +341,9 @@ export function FaceSwapTool({ p }: Props) {
             activeTaskIdOverride={selectedTaskId}
             onSelectTask={locateTask}
             onNewTask={() => setSelectedTaskId(null)}
-            allowMultiRunning={(p.effectiveRuntimeMode || p.runtimeMode) === "cloud"}
-            runningTaskIds={
-              (p.effectiveRuntimeMode || p.runtimeMode) === "cloud"
-                ? (p.cloudRunningTaskIds || [])
-                : undefined
-            }
-            runningTaskId={
-              (p.effectiveRuntimeMode || p.runtimeMode) === "cloud"
-                ? null
-                : undefined
-            }
+            allowMultiRunning
+            runningTaskIds={p.cloudRunningTaskIds || []}
+            runningTaskId={null}
             onDeleteTask={(id) => p.deleteHistoryItem?.(id)}
             onViewAll={goToHistory}
           />

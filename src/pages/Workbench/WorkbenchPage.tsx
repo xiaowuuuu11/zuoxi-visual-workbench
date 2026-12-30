@@ -9,29 +9,25 @@ import { FaceUpscaleTool } from "@/components/workbench/face-upscale/FaceUpscale
 import { RETOUCH_BOARDS } from "@/config/retouchBoards"
 import { RetouchComingSoon } from "@/components/workbench/retouch/RetouchComingSoon"
 import { RetouchInpaintTool } from "@/components/workbench/retouch/RetouchInpaintTool"
+import { RetouchOutpaintTool } from "@/components/workbench/retouch/RetouchOutpaintTool"
+import { PoseTransferTool } from "@/components/workbench/pose-transfer/PoseTransferTool"
 import { HistoryView } from "@/components/workbench/library/HistoryView"
 import { UsageRecords } from "@/components/workbench/usage/UsageRecords"
 import { AccountSettings } from "@/components/workbench/account/AccountSettings"
+import { ApiSettingsPanel } from "@/components/workbench/account/ApiSettingsPanel"
 import { LoginScreen } from "@/components/workbench/account/LoginScreen"
 import { useAccount } from "@/hooks/useAccount"
 import { LockScreen, isLocked } from "@/components/workbench/lock/AccessLock"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+import { Info } from "lucide-react"
+import { WB_BTN_PRIMARY, WorkbenchDialog } from "@/components/workbench/common/WorkbenchDialog"
 import type { WorkbenchProps } from "./useWorkbench"
 
 const HISTORY_KEY = "history"
 const USAGE_KEY = "usage"
 const ACCOUNT_KEY = "account"
-/** 旧入口兼容：素材库 → 历史记录；旧 API/RunningHub/平台设置 → 账号管理 */
+const API_SETTINGS_KEY = "api-settings"
+/** 旧入口兼容：素材库 → 历史记录；旧 RunningHub/平台设置 → 账号管理 */
 const HIDDEN_KEY_REDIRECTS: Record<string, string> = {
-  "api-settings": ACCOUNT_KEY,
   runninghub: ACCOUNT_KEY,
   "asset-library": HISTORY_KEY,
   "platform-settings": ACCOUNT_KEY,
@@ -71,9 +67,10 @@ export function WorkbenchPage(p: WorkbenchProps) {
   const isHistory = activeKey === HISTORY_KEY
   const isUsage = activeKey === USAGE_KEY
   const isAccount = activeKey === ACCOUNT_KEY
+  const isApiSettings = activeKey === API_SETTINGS_KEY
   const isFaceUpscale = activeKey === "face-upscale"
   const retouchComingSoon = RETOUCH_BOARDS.find(
-    (b) => b.key === activeKey && b.key !== "face-upscale" && b.key !== "retouch-inpaint",
+    (b) => b.key === activeKey && b.key !== "face-upscale" && b.key !== "retouch-inpaint" && b.key !== "retouch-outpaint",
   )
 
   // 未登录先走手机号登录页（登录态存本机，刷新后保持）
@@ -88,38 +85,22 @@ export function WorkbenchPage(p: WorkbenchProps) {
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-secondary/30 to-background">
       <TopBar onToggleSidebar={() => setSidebarOpen(true)} />
-      <AlertDialog
+      <WorkbenchDialog
         open={Boolean(p.pathBlockAlert)}
-        onOpenChange={(open) => {
-          if (!open) p.dismissPathBlockAlert?.()
-        }}
+        onClose={() => p.dismissPathBlockAlert?.()}
+        title={p.pathBlockAlert?.title || "暂时无法生成"}
+        icon={<Info className="h-4 w-4" />}
+        size="sm"
+        footer={
+          <button type="button" className={WB_BTN_PRIMARY} onClick={() => p.dismissPathBlockAlert?.()}>
+            知道了
+          </button>
+        }
       >
-        <AlertDialogContent className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-[var(--elev-raised)]">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-primary/70 to-transparent"
-          />
-          <AlertDialogHeader>
-            <div className="mb-1 inline-flex w-fit items-center rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary shadow-sm">
-              温馨提示
-            </div>
-            <AlertDialogTitle className="text-foreground">
-              {p.pathBlockAlert?.title || "暂时无法生成"}
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-sm leading-relaxed text-muted-foreground">
-              {p.pathBlockAlert?.description || "请换一种方式后再试。"}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogAction
-              className="rounded-xl bg-primary text-primary-foreground shadow-md hover:bg-primary/90 focus-visible:shadow-[var(--focus-ring)]"
-              onClick={() => p.dismissPathBlockAlert?.()}
-            >
-              知道了
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+          {p.pathBlockAlert?.description || "请稍后再试。"}
+        </p>
+      </WorkbenchDialog>
       <div className="flex">
         <SideBar
           activeKey={activeKey}
@@ -133,7 +114,6 @@ export function WorkbenchPage(p: WorkbenchProps) {
             <div className={activeToolKey === "freeform-gen" ? "block" : "hidden"} aria-hidden={activeToolKey !== "freeform-gen"}>
               <FreeformGenTool p={p} />
             </div>
-
             {isHistory ? (
               <div className="rounded-2xl border border-border/60 bg-card/80 p-5 shadow-[var(--elev-raised)] backdrop-blur-md">
                 <HistoryView initialToolFilter={historyFilter} onReuseParams={handleReuseAssetParams} onSwitchTool={(k) => p.switchTool(k)} />
@@ -144,6 +124,8 @@ export function WorkbenchPage(p: WorkbenchProps) {
               </div>
             ) : isAccount ? (
               <AccountSettings />
+            ) : isApiSettings ? (
+              <ApiSettingsPanel />
             ) : retouchComingSoon ? (
               <RetouchComingSoon item={retouchComingSoon} />
             ) : activeToolKey === "face-swap" ? (
@@ -156,6 +138,10 @@ export function WorkbenchPage(p: WorkbenchProps) {
               <FaceUpscaleTool p={p} active />
             ) : activeToolKey === "retouch-inpaint" ? (
               <RetouchInpaintTool p={p} />
+            ) : activeToolKey === "retouch-outpaint" ? (
+              <RetouchOutpaintTool p={p} />
+            ) : activeToolKey === "pose-transfer" ? (
+              <PoseTransferTool p={p} />
             ) : activeToolKey === "freeform-gen" ? null : (
               <OutfitChangeTool p={p} />
             )}

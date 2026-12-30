@@ -56,6 +56,15 @@ export interface AssetRecord {
   height?: number
 }
 
+/** 资产库变更通知：历史成片弹窗等订阅后即时刷新缓存 */
+export const ASSETS_CHANGED_EVENT = "workbench-assets-changed"
+
+function notifyAssetsChanged(): void {
+  try {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(ASSETS_CHANGED_EVENT))
+  } catch { /* ignore */ }
+}
+
 let dbPromise: Promise<IDBDatabase> | null = null
 
 function getDb(): Promise<IDBDatabase> {
@@ -113,9 +122,35 @@ export async function listAssets(): Promise<AssetRecord[]> {
   return (await promisifyReq(store.getAll())) as AssetRecord[]
 }
 
+/** 按 jobId 索引查询单个任务的资产：避免 getAll 全表反序列化（数据量大时卡数秒） */
+export async function listAssetsByJob(jobId: string): Promise<AssetRecord[]> {
+  if (!jobId) return []
+  const store = await tx("readonly")
+  try {
+    const idx = store.index("jobId")
+    return (await promisifyReq(idx.getAll(jobId))) as AssetRecord[]
+  } catch {
+    const all = (await promisifyReq(store.getAll())) as AssetRecord[]
+    return all.filter((a) => a.jobId === jobId)
+  }
+}
+
+/** 只查成片资产：走 kind 索引，避开大量 job-input 参考图记录 */
+export async function listGeneratedAssets(): Promise<AssetRecord[]> {
+  const store = await tx("readonly")
+  try {
+    const idx = store.index("kind")
+    return (await promisifyReq(idx.getAll("generated"))) as AssetRecord[]
+  } catch {
+    const all = (await promisifyReq(store.getAll())) as AssetRecord[]
+    return all.filter((a) => a.kind === "generated")
+  }
+}
+
 export async function deleteAssets(ids: string[]): Promise<void> {
   const store = await tx("readwrite")
   await Promise.all(ids.map((id) => promisifyReq(store.delete(id))))
+  if (ids.length) notifyAssetsChanged()
 }
 
 export async function updateAsset(id: string, patch: Partial<AssetRecord>): Promise<void> {
@@ -127,14 +162,26 @@ export async function updateAsset(id: string, patch: Partial<AssetRecord>): Prom
 // ---------- 业务辅助 ----------
 
 /** 展示用 URL：优先本地 blob，否则公网 url（跨设备拉取后可能只有 url） */
-export function assetObjectUrl(asset: AssetRecord): string {
-  if (asset?.blob && asset.blob.size > 0) {
+/** 同一个 Blob 只生成一个 objectURL，避免资产库/历史列表反复重建造成卡顿与内存堆积 */
+const objectUrlByBlob = new WeakMap<Blob, string>()
+
+export function blobObjectUrl(blob?: Blob | null): string {
+  if (!blob || blob.size <= 0) return ""
+  let u = objectUrlByBlob.get(blob)
+  if (!u) {
     try {
-      return URL.createObjectURL(asset.blob)
+      u = URL.createObjectURL(blob)
+      objectUrlByBlob.set(blob, u)
     } catch {
-      /* fallthrough */
+      return ""
     }
   }
+  return u
+}
+
+export function assetObjectUrl(asset: AssetRecord): string {
+  const local = blobObjectUrl(asset?.blob)
+  if (local) return local
   const u = (asset?.url || "").trim()
   if (u && /^https?:\/\//i.test(u)) return u
   return ""
@@ -279,8 +326,8 @@ export async function saveGeneratedImage(opts: {
   const blob = opts.blob || new Blob([], { type: "image/remote" })
   const fp = await fingerprintGenerated(blob, opts.url)
   try {
-    const existing = (await listAssets()).filter(
-      (a) => a.jobId === opts.jobId && isGeneratedAsset(a) && assetHasVisual(a),
+    const existing = (await listAssetsByJob(opts.jobId)).filter(
+      (a) => isGeneratedAsset(a) && assetHasVisual(a),
     )
     for (const a of existing) {
       const aUrl = String(a.url || "").trim()
@@ -311,6 +358,7 @@ export async function saveGeneratedImage(opts: {
     rating: 0,
   }
   await saveAsset(record)
+  notifyAssetsChanged()
   return record
 }
 
@@ -320,7 +368,7 @@ export async function saveGeneratedImage(opts: {
  */
 export async function dedupeGeneratedAssets(): Promise<number> {
   try {
-    const list = (await listAssets()).filter((a) => isGeneratedAsset(a) && assetHasVisual(a))
+    const list = (await listGeneratedAssets()).filter((a) => isGeneratedAsset(a) && assetHasVisual(a))
     const byJob = new Map<string, AssetRecord[]>()
     for (const a of list) {
       const jid = String(a.jobId || a.id)
@@ -375,8 +423,8 @@ export async function saveJobInputImages(opts: {
   const fieldKey = opts.fieldKey || "refImages"
   // 先清掉同 job + 同字段旧参考，避免重复堆积
   try {
-    const existing = (await listAssets()).filter((a) => {
-      if (a.jobId !== opts.jobId || !a.tags?.includes(INPUT_REF_TAG)) return false
+    const existing = (await listAssetsByJob(opts.jobId)).filter((a) => {
+      if (!a.tags?.includes(INPUT_REF_TAG)) return false
       const fk = parseFieldTag(a.tags) || "refImages"
       return fk === fieldKey
     })
@@ -423,8 +471,8 @@ export async function saveJobInputSnapshot(opts: {
   if (!opts.jobId) return
   // 清掉该 job 全部旧输入图
   try {
-    const existing = (await listAssets()).filter(
-      (a) => a.jobId === opts.jobId && a.tags?.includes(INPUT_REF_TAG),
+    const existing = (await listAssetsByJob(opts.jobId)).filter(
+      (a) => a.tags?.includes(INPUT_REF_TAG),
     )
     if (existing.length) await deleteAssets(existing.map((a) => a.id))
   } catch { /* ignore */ }
@@ -476,8 +524,8 @@ export async function saveJobInputSnapshot(opts: {
 /** 按任务 id 取回参考图（按 refIndex 排序；兼容旧 freeform 无 fieldKey 记录） */
 export async function listJobInputImages(jobId: string): Promise<SnapshotImage[]> {
   if (!jobId) return []
-  const list = (await listAssets()).filter(
-    (a) => a.jobId === jobId && a.tags?.includes(INPUT_REF_TAG) && assetHasVisual(a),
+  const list = (await listAssetsByJob(jobId)).filter(
+    (a) => a.tags?.includes(INPUT_REF_TAG) && assetHasVisual(a),
   )
   list.sort((a, b) => {
     const ia = Number(a.scalars?.refIndex ?? 0)
@@ -515,8 +563,8 @@ export async function loadJobInputSnapshot(jobId: string): Promise<{
   const multiUploadedImages: Record<string, SnapshotImage[]> = {}
   if (!jobId) return { uploadedImages, multiUploadedImages }
 
-  const list = (await listAssets()).filter(
-    (a) => a.jobId === jobId && a.tags?.includes(INPUT_REF_TAG) && assetHasVisual(a),
+  const list = (await listAssetsByJob(jobId)).filter(
+    (a) => a.tags?.includes(INPUT_REF_TAG) && assetHasVisual(a),
   )
   list.sort((a, b) => {
     const ia = Number(a.scalars?.refIndex ?? 0)
@@ -559,8 +607,8 @@ export async function loadJobInputSnapshot(jobId: string): Promise<{
 /** 按任务 id 取回生成成片（kind=generated，按创建时间） */
 export async function listJobGeneratedImages(jobId: string): Promise<SnapshotImage[]> {
   if (!jobId) return []
-  const list = (await listAssets()).filter((a) => {
-    if (a.jobId !== jobId || !assetHasVisual(a)) return false
+  const list = (await listAssetsByJob(jobId)).filter((a) => {
+    if (!assetHasVisual(a)) return false
     // 只收成片；排除参考图 / 输入快照，避免点开任务时串成参考人物
     if (a.kind === "job-input") return false
     if (a.tags?.includes(INPUT_REF_TAG)) return false

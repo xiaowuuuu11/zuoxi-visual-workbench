@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import {
   Brush, Check, ChevronDown, Crop, Eraser, Maximize2, Plus, Redo2, Scan, Trash2, Undo2, X, ZoomIn, ZoomOut,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { ensureImageWithinApiLimits } from "@/lib/imageCompress"
 
 interface Props {
   imageUrl: string
@@ -28,9 +29,13 @@ const MIN_ZOOM = 0.05
 const MAX_ZOOM = 6
 const GOLD = "#C0A16B"
 
+/** 画框/裁剪时的十字光标：白色主体 + 深色描边，明暗背景上都看得清 */
+const CROSSHAIR_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><g fill="none" stroke-linecap="round"><path d="M14 1v8M14 19v8M1 14h8M19 14h8" stroke="rgba(0,0,0,.6)" stroke-width="3"/><path d="M14 1v8M14 19v8M1 14h8M19 14h8" stroke="#fff" stroke-width="1.3"/><circle cx="14" cy="14" r="2.4" stroke="rgba(0,0,0,.6)" stroke-width="2"/><circle cx="14" cy="14" r="2.4" stroke="#fff" stroke-width="1"/></g></svg>`
+const CROSSHAIR_CURSOR = `url("data:image/svg+xml;utf8,${encodeURIComponent(CROSSHAIR_SVG)}") 14 14, crosshair`
+
 /* ---------------- 笔刷默认值 ---------------- */
 /** 笔刷上限 / 下限（下限用于自适应时的最小值） */
-const BRUSH_MAX = 160
+const BRUSH_MAX = 300
 const BRUSH_MIN_AUTO = 48
 /** 默认笔刷按图片短边的比例取，避免大图进去笔刷细得像根针 */
 const BRUSH_RATIO = 0.045
@@ -126,7 +131,8 @@ function filterCss(a: Adjust): string {
   return parts.length ? parts.join(" ") : "none"
 }
 
-type Snap = { w: number; h: number; data: ImageData; base: ImageData }
+/** 撤销快照：图像像素 + 橡皮擦底图 + 全部框，保证 Ctrl+Z 对框操作也生效 */
+type Snap = { w: number; h: number; data: ImageData; base: ImageData; boxes: SelectionBox[] }
 
 export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onConfirm }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -134,6 +140,11 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
   /** 框选图层：只画选区描边，确认时合成进导出图，不影响底图与撤销栈 */
   const boxCanvasRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
+  /** 包住画布的内层容器：滚轮缩放时用它的位置换算「鼠标下那一点」 */
+  const wrapRef = useRef<HTMLDivElement>(null)
+  /** 滚轮缩放前记住鼠标指向的图片相对位置，缩放后在新布局里把这一点滚回鼠标下方 */
+  const pendingAnchorRef = useRef<{ rx: number; ry: number; cx: number; cy: number } | null>(null)
+  const zoomRef = useRef(1)
   /** 画笔光标的圆圈（跟随指针显示当前笔刷大小） */
   const cursorRef = useRef<HTMLDivElement>(null)
   /** 未涂抹的原图：橡皮擦只从这里恢复，不影响底图 */
@@ -141,6 +152,7 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
 
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [zoom, setZoom] = useState(1)
+  zoomRef.current = zoom
   const [mode, setMode] = useState<Mode>("crop")
   const [brushKind, setBrushKind] = useState<BrushKind>("paint")
   const [paintColor, setPaintColor] = useState("#ffffff")
@@ -154,8 +166,28 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
   const [selectWidth, setSelectWidth] = useState(3)
   const [selectDashed, setSelectDashed] = useState(true)
   const [boxes, setBoxes] = useState<SelectionBox[]>([])
+  /** 与 boxes 同步的 ref：撤销快照读它，避免拿到过期的 state */
+  const boxesRef = useRef<SelectionBox[]>([])
+  /** 所有框的增删/移动都走这里，保证 ref 与 state 同时更新 */
+  const updateBoxes = (next: SelectionBox[] | ((prev: SelectionBox[]) => SelectionBox[])) => {
+    const val = typeof next === "function" ? next(boxesRef.current) : next
+    boxesRef.current = val
+    setBoxes(val)
+  }
   const [draftBox, setDraftBox] = useState<SelectionBox | null>(null)
   const [selectedBoxId, setSelectedBoxId] = useState<number | null>(null)
+  /** 鼠标悬停在可拖动的框上：显示四边/四角手把并切换 move 光标 */
+  const [hoverBoxId, setHoverBoxId] = useState<number | null>(null)
+  const hoverBoxIdRef = useRef<number | null>(null)
+  const setHover = (id: number | null) => {
+    if (hoverBoxIdRef.current === id) return
+    hoverBoxIdRef.current = id
+    setHoverBoxId(id)
+  }
+  /** 正在整体拖动某个框：光标变 grabbing */
+  const [boxDragging, setBoxDragging] = useState(false)
+  /** 拖动中是否已入过撤销栈（只有真正移动了才记一步） */
+  const boxDragMovedRef = useRef(false)
   const boxSeqRef = useRef(1)
   /** 草稿框用 ref 同步，endStroke 读它落定，避免 setState updater 里再 setState 被严格模式执行两次 */
   const draftBoxRef = useRef<SelectionBox | null>(null)
@@ -167,12 +199,14 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
     newBoxArmedRef.current = true
     setNewBoxArmed(true)
     setSelectedBoxId(null)
+    setHover(null)
     boxDragRef.current = null
   }
   const [ratioIdx, setRatioIdx] = useState(0)
   const [showFull, setShowFull] = useState(true)
   const [adjust, setAdjust] = useState<Adjust>(DEFAULT_ADJUST)
   const [ready, setReady] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [canUndo, setCanUndo] = useState(false)
   const [canRedo, setCanRedo] = useState(false)
   const [cropOpen, setCropOpen] = useState(true)
@@ -234,9 +268,10 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
       overlay.width = w
       overlay.height = h
       if (boxCanvasRef.current) { boxCanvasRef.current.width = w; boxCanvasRef.current.height = h }
-      setBoxes([])
+      updateBoxes([])
       updateDraft(null)
       setSelectedBoxId(null)
+      setHover(null)
       boxSeqRef.current = 1
       const ctx = canvas.getContext("2d")
       if (ctx) {
@@ -301,6 +336,7 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
       h: canvas.height,
       data: ctx.getImageData(0, 0, canvas.width, canvas.height),
       base: bctx.getImageData(0, 0, base.width, base.height),
+      boxes: boxesRef.current.map((b) => ({ ...b })),
     }
   }
 
@@ -319,6 +355,9 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
     const canvas = canvasRef.current
     const overlay = overlayRef.current
     if (!canvas || !overlay) return
+    // 只有画布尺寸真的变了（如撤回裁剪）才重新适应窗口；
+    // 普通笔画撤回/重做保留当前缩放和滚动位置，不把用户放大后的画布缩回去。
+    const sizeChanged = canvas.width !== snap.w || canvas.height !== snap.h
     canvas.width = snap.w
     canvas.height = snap.h
     overlay.width = snap.w
@@ -332,7 +371,15 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
     baseRef.current = base
     setSize({ w: snap.w, h: snap.h })
     setCropBox(null)
-    requestAnimationFrame(() => fitToView(snap.w, snap.h))
+    // 框也跟着一起回滚，选中/悬停态清掉，避免指向已不存在的框
+    updateBoxes((snap.boxes || []).map((b) => ({ ...b })))
+    updateDraft(null)
+    setSelectedBoxId(null)
+    setHover(null)
+    boxDragRef.current = null
+    boxDragMovedRef.current = false
+    setBoxDragging(false)
+    if (sizeChanged) requestAnimationFrame(() => fitToView(snap.w, snap.h))
   }
 
   const undo = () => {
@@ -396,7 +443,7 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
 
   /* ---------------- 框选图层 ---------------- */
   /** 画单个选区：形状只影响描边路径，坐标/尺寸用原图像素 */
-  const strokeBox = (ctx: CanvasRenderingContext2D, b: SelectionBox, lineScale: number, selected: boolean) => {
+  const strokeBox = (ctx: CanvasRenderingContext2D, b: SelectionBox, lineScale: number, active: boolean) => {
     const { x, y, w, h } = b
     const lw = Math.max(1, b.width * lineScale)
     ctx.save()
@@ -418,14 +465,21 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
       ctx.rect(x, y, w, h)
     }
     ctx.stroke()
-    if (selected) {
-      // 选中框：四角实心小方块，提示可整体拖动 / 删除
+    if (active) {
+      // 悬停 / 选中框：四角 + 四边中点共 8 个拖手把，提示可以整体拖动
+      // 白色底衬 + 框色实心，任何图片上都能看清
       ctx.setLineDash([])
+      const s = Math.max(4, 5 * lineScale)
+      const pad = Math.max(1, 1.2 * lineScale)
+      const pts: [number, number][] = [
+        [x, y], [x + w / 2, y], [x + w, y],
+        [x + w, y + h / 2], [x + w, y + h],
+        [x + w / 2, y + h], [x, y + h], [x, y + h / 2],
+      ]
+      ctx.fillStyle = "#fff"
+      for (const [px, py] of pts) ctx.fillRect(px - s / 2 - pad, py - s / 2 - pad, s + pad * 2, s + pad * 2)
       ctx.fillStyle = b.color
-      const s = Math.max(3, 4 * lineScale)
-      for (const [px, py] of [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]) {
-        ctx.fillRect(px - s / 2, py - s / 2, s, s)
-      }
+      for (const [px, py] of pts) ctx.fillRect(px - s / 2, py - s / 2, s, s)
     }
     ctx.restore()
   }
@@ -438,9 +492,9 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
     ctx.clearRect(0, 0, boxCanvas.width, boxCanvas.height)
     // 线宽按缩放反向补偿，屏幕上看起来的粗细不随缩放变化
     const lineScale = 1 / zoom
-    for (const b of boxes) strokeBox(ctx, b, lineScale, b.id === selectedBoxId)
+    for (const b of boxes) strokeBox(ctx, b, lineScale, b.id === selectedBoxId || b.id === hoverBoxId)
     if (draftBox) strokeBox(ctx, draftBox, lineScale, false)
-  }, [boxes, draftBox, selectedBoxId, size, zoom])
+  }, [boxes, draftBox, selectedBoxId, hoverBoxId, size, zoom])
 
   /* ---------------- 画笔光标 ---------------- */
   /** 把圆圈移到指针位置（相对画布显示坐标，已含缩放） */
@@ -457,6 +511,12 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
   const hideCursor = () => {
     const el = cursorRef.current
     if (el) el.style.opacity = "0"
+  }
+
+  /** 指针离开画布：隐藏笔刷圈并清掉框悬停态（正在拖拽/画框时不打断） */
+  const handlePointerLeave = () => {
+    hideCursor()
+    if (!boxDragRef.current && !boxStartRef.current && !drawingRef.current) setHover(null)
   }
 
   // 笔刷大小 / 缩放 / 模式变化后，旧位置不再准确，先隐藏等下一次移动
@@ -607,10 +667,14 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
       if (hit) {
         // 点中已有选区：选中并进入整体拖动
         setSelectedBoxId(hit.id)
+        setBoxDragging(true)
+        boxDragMovedRef.current = false
         boxDragRef.current = { id: hit.id, dx: p.x - hit.x, dy: p.y - hit.y }
       } else {
         // 空白处：开始画新框
         setSelectedBoxId(null)
+        setBoxDragging(false)
+        boxDragMovedRef.current = false
         boxStartRef.current = p
         updateDraft({
           x: p.x, y: p.y, w: 0, h: 0, id: -1,
@@ -653,8 +717,13 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
     if (mode === "select") {
       const cur = getPos(e)
       if (boxDragRef.current) {
+        // 第一次真正移动时记一步撤销（只点选没拖动不算）
+        if (!boxDragMovedRef.current) {
+          boxDragMovedRef.current = true
+          pushUndo()
+        }
         const { id, dx, dy } = boxDragRef.current
-        setBoxes((prev) => prev.map((b) => {
+        updateBoxes((prev) => prev.map((b) => {
           if (b.id !== id) return b
           const x = Math.max(0, Math.min(cur.x - dx, size.w - b.w))
           const y = Math.max(0, Math.min(cur.y - dy, size.h - b.h))
@@ -663,6 +732,7 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
         return
       }
       if (boxStartRef.current) {
+        setHover(null)
         const start = boxStartRef.current
         const box = clampBox(
           { x: Math.min(start.x, cur.x), y: Math.min(start.y, cur.y), w: Math.abs(cur.x - start.x), h: Math.abs(cur.y - start.y) },
@@ -671,6 +741,9 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
         updateDraft({
           ...box, id: -1, shape: selectShape, color: selectColor, width: selectWidth, dashed: selectDashed,
         })
+      } else {
+        // 空闲悬停：命中已有框的边线/手把时高亮并显示拖手把
+        setHover(newBoxArmedRef.current ? null : (hitBox(cur)?.id ?? null))
       }
       return
     }
@@ -690,13 +763,18 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
     if (mode === "select") {
       boxStartRef.current = null
       boxDragRef.current = null
+      setBoxDragging(false)
       const d = draftBoxRef.current
       if (d && d.w >= 4 && d.h >= 4) {
+        // 画成的新框也记一步撤销（拖动是在首次 move 时记）
+        pushUndo()
         const next = { ...d, id: boxSeqRef.current++ }
-        setBoxes((prev) => [...prev, next])
+        updateBoxes((prev) => [...prev, next])
         setSelectedBoxId(next.id)
       }
       updateDraft(null)
+      // 抬手后按当前位置恢复悬停态，手把继续显示
+      setHover(newBoxArmedRef.current ? null : (hitBox(getPos(e))?.id ?? null))
     }
     try { canvasRef.current?.releasePointerCapture(e.pointerId) } catch { /* ignore */ }
   }
@@ -713,14 +791,18 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
       }
       if (e.code === "Space") { spaceRef.current = true; e.preventDefault() }
       if (e.key === "Escape") {
-        if (draftBox || selectedBoxId != null) { updateDraft(null); setSelectedBoxId(null); boxDragRef.current = null }
-        else if (cropBox) setCropBox(null)
+        if (draftBox || selectedBoxId != null) {
+          updateDraft(null); setSelectedBoxId(null); setHover(null)
+          boxDragRef.current = null; setBoxDragging(false); boxDragMovedRef.current = false
+        } else if (cropBox) setCropBox(null)
         else onCancel()
       }
       if ((e.key === "Delete" || e.key === "Backspace") && mode === "select" && selectedBoxId != null) {
         e.preventDefault()
-        setBoxes((prev) => prev.filter((b) => b.id !== selectedBoxId))
+        pushUndo()
+        updateBoxes((prev) => prev.filter((b) => b.id !== selectedBoxId))
         setSelectedBoxId(null)
+        setHover(null)
       }
     }
     const onUp = (e: KeyboardEvent) => { if (e.code === "Space") spaceRef.current = false }
@@ -732,18 +814,50 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
     }
   })
 
-  /* ---------------- 滚轮缩放 ---------------- */
+  /* ---------------- 滚轮缩放（以鼠标位置为中心） ---------------- */
   useEffect(() => {
     const stage = stageRef.current
     if (!stage) return
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey && !e.altKey) return
+      // 直接滚轮即可缩放（不再要求按住 Ctrl）；触控板双指捏合也会走这里
       e.preventDefault()
-      setZoom((z) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, +(z * (e.deltaY < 0 ? 1.1 : 0.9)).toFixed(3))))
+      const wrap = wrapRef.current
+      if (!wrap) return
+      // deltaMode: 0=像素, 1=行, 2=页 —— 统一换算成像素，避免不同鼠标滚一格跳太多
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? stage.clientHeight : 1
+      const delta = e.deltaY * unit
+      if (!delta) return
+      const cur = zoomRef.current
+      const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, +(cur * Math.exp(-delta * 0.0015)).toFixed(3)))
+      if (next === cur) return
+      const rect = wrap.getBoundingClientRect()
+      if (rect.width > 0 && rect.height > 0) {
+        pendingAnchorRef.current = {
+          rx: (e.clientX - rect.left) / rect.width,
+          ry: (e.clientY - rect.top) / rect.height,
+          cx: e.clientX,
+          cy: e.clientY,
+        }
+      }
+      setZoom(next)
     }
     stage.addEventListener("wheel", onWheel, { passive: false })
     return () => stage.removeEventListener("wheel", onWheel)
   }, [])
+
+  // 缩放后（新布局已渲染）把鼠标下的那个点滚回鼠标正下方：鼠标指哪就放大哪，不用拖画布
+  useLayoutEffect(() => {
+    const anchor = pendingAnchorRef.current
+    if (!anchor) return
+    pendingAnchorRef.current = null
+    const stage = stageRef.current
+    const wrap = wrapRef.current
+    if (!stage || !wrap) return
+    const rect = wrap.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return
+    stage.scrollLeft += rect.left + anchor.rx * rect.width - anchor.cx
+    stage.scrollTop += rect.top + anchor.ry * rect.height - anchor.cy
+  }, [zoom])
 
   /* ---------------- 裁剪 ---------------- */
   const applyCrop = useCallback((box?: Box | null) => {
@@ -775,10 +889,11 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
     canvas.getContext("2d")?.drawImage(tmp, 0, 0)
     if (tmpBase) baseRef.current = tmpBase
     // 框坐标跟随裁剪区域平移，完全落在裁剪区外的框丢掉
-    setBoxes((prev) => prev
+    updateBoxes((prev) => prev
       .map((b) => ({ ...b, x: b.x - x, y: b.y - y }))
       .filter((b) => b.x + b.w > 0 && b.y + b.h > 0 && b.x < w && b.y < h))
     setSelectedBoxId(null)
+    setHover(null)
     setSize({ w, h })
     setCropBox(null)
     requestAnimationFrame(() => fitToView(w, h))
@@ -809,6 +924,7 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
 
   /* ---------------- 确认 ---------------- */
   const handleConfirm = () => {
+    if (exporting) return
     const canvas = canvasRef.current
     if (!canvas) return
     const pending = mode === "crop" && cropBox && cropBox.w > 4 && cropBox.h > 4 ? cropBox : null
@@ -854,9 +970,23 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
         }
       }
     }
+    setExporting(true)
     out.toBlob((blob) => {
-      if (!blob) return
-      onConfirm(new File([blob], "edited.png", { type: "image/png" }))
+      if (!blob) {
+        setExporting(false)
+        return
+      }
+      void (async () => {
+        let file = new File([blob], "edited.png", { type: "image/png" })
+        try {
+          // 编辑导出直接按接口限制收敛（超限才压），避免上传时再弹一次压缩确认
+          file = await ensureImageWithinApiLimits(file, { nameHint: "edited.png" })
+        } catch {
+          /* 保持原导出，交给后续门禁兜底 */
+        }
+        setExporting(false)
+        onConfirm(file)
+      })()
     }, "image/png")
   }
 
@@ -910,11 +1040,12 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
           <div className="flex min-w-0 flex-1 p-4">
           <div
             ref={stageRef}
-            className="relative flex min-w-0 flex-1 items-center justify-center overflow-auto rounded-[10px] bg-[#F2F2F3] p-5"
+            className="relative flex min-w-0 flex-1 overflow-auto rounded-[10px] bg-[#F2F2F3] p-5"
           >
             {!ready && <span className="text-[12px] text-[#8A909B]">图片加载中…</span>}
             <div
-              className="relative shrink-0"
+              ref={wrapRef}
+              className="relative m-auto shrink-0"
               style={{ width: dispW, height: dispH }}
             >
               <canvas
@@ -923,14 +1054,18 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
                 onPointerMove={onPointerMove}
                 onPointerUp={endStroke}
                 onPointerCancel={endStroke}
-                onPointerLeave={hideCursor}
+                onPointerLeave={handlePointerLeave}
                 className="absolute left-0 top-0 rounded-[2px] shadow-[0_6px_24px_rgba(16,20,28,0.18)] touch-none"
                 style={{
                   width: dispW,
                   height: dispH,
                   filter: cssFilter,
-                  // 涂抹模式隐藏系统十字光标，改用圆圈指示笔刷大小
-                  cursor: mode === "paint" ? "none" : "crosshair",
+                  // 涂抹模式隐藏系统光标改用圆圈；框选时画框显示十字，悬停/拖动可移动框显示抓手
+                  cursor: mode === "paint"
+                    ? "none"
+                    : mode === "select" && (boxDragging || hoverBoxId != null)
+                      ? (boxDragging ? "grabbing" : "move")
+                      : CROSSHAIR_CURSOR,
                 }}
               />
               {mode === "paint" && (
@@ -1150,7 +1285,7 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
                     <button
                       type="button"
                       disabled={!boxes.length}
-                      onClick={() => { setBoxes([]); setSelectedBoxId(null) }}
+                      onClick={() => { pushUndo(); updateBoxes([]); setSelectedBoxId(null); setHover(null) }}
                       className="text-[12px] text-[#8A909B] transition-colors hover:text-[#B4433B] disabled:opacity-40"
                     >
                       清空全部
@@ -1191,8 +1326,10 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
                             title="删除此框"
                             onClick={(e) => {
                               e.stopPropagation()
-                              setBoxes((prev) => prev.filter((x) => x.id !== b.id))
+                              pushUndo()
+                              updateBoxes((prev) => prev.filter((x) => x.id !== b.id))
                               if (selectedBoxId === b.id) setSelectedBoxId(null)
+                              if (hoverBoxIdRef.current === b.id) setHover(null)
                             }}
                             className="flex h-5 w-5 items-center justify-center rounded text-[#A7ADB8] hover:bg-white hover:text-[#B4433B]"
                           >
@@ -1203,8 +1340,33 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
                     </div>
                   )}
                   <p className="mt-2.5 text-[11px] leading-relaxed text-[#9AA0AA]">
-                    在框内部或空白处拖拽 = 画新框；点框的边线/四角 = 选中并移动；选中后按 Delete 删除。框会画进导出的图片里。
+                    画框时鼠标是十字光标；移到框边线/角上会出现手把，按住即可拖动。框内或空白处拖拽 = 画新框；Ctrl+Z 撤销上一步，Delete 删除选中框。框会画进导出的图片里。
                   </p>
+                </section>
+
+                <section className="rounded-xl border border-[#EDEEF1] p-3.5">
+                  <div className="mb-2.5 text-[13px] font-medium text-[#1F2430]">历史</div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={!canUndo}
+                      onClick={undo}
+                      className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md border border-[#E5E7EB] text-[12px] text-[#5B6270] transition-colors hover:border-[#DCC9A4] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Undo2 className="h-3.5 w-3.5" />
+                      撤销 Ctrl+Z
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canRedo}
+                      onClick={redo}
+                      className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md border border-[#E5E7EB] text-[12px] text-[#5B6270] transition-colors hover:border-[#DCC9A4] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Redo2 className="h-3.5 w-3.5" />
+                      重做 Ctrl+Shift+Z
+                    </button>
+                  </div>
+                  <p className="mt-2 text-[11px] leading-relaxed text-[#9AA0AA]">新增框、移动、删除、裁剪和涂抹都可以逐步回退。</p>
                 </section>
               </>
             ) : (
@@ -1331,7 +1493,7 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
                     </button>
                   </div>
                   <p className="mt-2.5 text-[11px] leading-relaxed text-[#9AA0AA]">
-                    白色画笔可遮盖画面元素，橡皮擦可擦掉涂抹并恢复原图。切换回「裁剪」可继续裁切，最后统一确认。
+                    白色画笔可遮盖画面元素，橡皮擦可擦掉涂抹并恢复原图。滚轮缩放以鼠标所在位置为中心，指哪放大哪，不用拖动画布；按住空格或鼠标中键拖动可平移。切换回「裁剪」可继续裁切，最后统一确认。
                   </p>
                 </section>
               </>
@@ -1351,11 +1513,11 @@ export function DrawingCanvas({ imageUrl, title = "编辑图片", onCancel, onCo
           <button
             type="button"
             onClick={handleConfirm}
-            disabled={!ready}
+            disabled={!ready || exporting}
             className="flex h-9 items-center gap-1.5 rounded-lg bg-[#C6A96E] px-5 text-[13px] font-medium text-white transition-colors hover:bg-[#B99A5C] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Check className="h-3.5 w-3.5" />
-            确认
+            {exporting ? "处理中…" : "确认"}
           </button>
         </div>
       </div>

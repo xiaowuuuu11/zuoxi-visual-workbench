@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useState } from "react"
 import { previewAigcPrice } from "@/lib/aigc"
-import { CREATIVE_AIGC_REGION, creativeAigcKey, creativeResolutionParams } from "@/config/creativeApi"
-import { toCredits } from "@/lib/credits"
+import {
+  creativeAigcKeyFor,
+  creativeAigcRegionFor,
+  creativeResolutionParams,
+  isExplicitCreativeAspectRatio,
+  isRunowChannelSlug,
+  normalizeCreativeAspectRatio,
+} from "@/config/creativeApi"
+import { toCnyAmount, toCredits } from "@/lib/credits"
 
 /**
  * 换衣 / 换脸的云端真实报价。
@@ -68,6 +75,21 @@ interface FallbackPriceRow {
   firstInputFree?: boolean
 }
 
+/**
+ * 全能图片V3（Nano Banana 3）按 token 计费，不能按张一口价。
+ *
+ * 计费走 CN 站 runow 网页通道（qc-service quick-creation）：实测 fee-preview
+ * 图像编辑 1 张参考图：1K ¥0.2399 / 2K ¥0.3542 / 4K ¥0.7826 / 8K ¥2.3248；
+ * 每多一张参考图加约 ¥0.0114；thinkingLevel 档位不影响价格。
+ * 若没配 RH_RUNOW_TOKEN 会回退全球站 API（$30/百万输出 token），量级一致。
+ */
+const NANO_BANANA_3_CNY: Record<string, number> = {
+  "1k": 0.2399,
+  "2k": 0.3542,
+  "4k": 0.7826,
+  "8k": 2.3248,
+}
+
 const FALLBACK_BASE_PRICE: Record<string, FallbackPriceRow> = {
   // Seedream 5.5：1.5K ¥0.13 / 2K ¥0.23 / 4K ¥0.52，输入图 ¥0.05/张
   "seedream-v5.5-image-to-image": { default: 0.23, byResolution: { "1k": 0.13, "1.5k": 0.13, "2k": 0.23, "4k": 0.52 }, inputPerImage: 0.05 },
@@ -78,6 +100,28 @@ const FALLBACK_BASE_PRICE: Record<string, FallbackPriceRow> = {
   // Seedream 5.0 Flash：1K/1.5K/2K 同价 ¥0.11，参考图不另收费
   "seedream-v5-flash-image-to-image": { default: 0.11, byResolution: { "1k": 0.11, "1.5k": 0.11, "2k": 0.11 } },
   "seedream-v5-flash-text-to-image": { default: 0.11, byResolution: { "1k": 0.11, "1.5k": 0.11, "2k": 0.11 } },
+  // 全能图片V3（Google Nano Banana 3，全球站，按 token 计费）：图片输出 + 思考 token 折人民币
+  "google/nano-banana-3/edit": { default: NANO_BANANA_3_CNY["2k"], byResolution: NANO_BANANA_3_CNY, inputPerImage: 0.0114, firstInputFree: true },
+  "google/nano-banana-3/text-to-image": { default: NANO_BANANA_3_CNY["2k"], byResolution: NANO_BANANA_3_CNY },
+  // runow 网页通道按现金余额扣费，openapi 的 price-preview 不覆盖这些 SKU。
+  // 数值来自 runow quick-creation/prepare 的 feePreview（1 张图、1:1）。
+  "nano-banana-2.1/image-to-image-official-stable": { default: 0.29, byResolution: { "1k": 0.20, "2k": 0.29, "4k": 0.66 } },
+  "nano-banana-2.1/text-to-image-official-stable": { default: 0.29, byResolution: { "1k": 0.20, "2k": 0.29, "4k": 0.66 } },
+  "nano-banana2-gemini31flash/image-to-image-channel-low-price": { default: 0.19, byResolution: { "1k": 0.19, "2k": 0.19, "4k": 0.30 } },
+  "nano-banana2-gemini31flash/text-to-image-channel-low-price": { default: 0.19, byResolution: { "1k": 0.19, "2k": 0.19, "4k": 0.30 } },
+  // 全能图片 G-2.6-高质量（Sunburst）：runow feePreview 实测 ¥0.34~0.42(1k) / ¥0.79(2k) / ¥1.27(4k/auto)
+  "gpt-image-2.6/sunburst/image-to-image-official-stable-token": { default: 0.79, byResolution: { "1k": 0.42, "2k": 0.79, "4k": 1.27 } },
+  "gpt-image-2.6/sunburst/text-to-image-official-stable-token": { default: 0.79, byResolution: { "1k": 0.42, "2k": 0.79, "4k": 1.27 } },
+}
+
+/** 按 token 计费、且 price-preview 返回的固定预估价不可信的模型（Nano Banana 3 全球站） */
+export function isTokenBilledCreativeSlug(slug: string): boolean {
+  return /nano-banana-3/i.test(String(slug || ""))
+}
+
+/** 是否能用本地价目表直接出价，不走 openapi price-preview */
+export function shouldUseLocalCreativePrice(slug: string): boolean {
+  return isTokenBilledCreativeSlug(slug) || isRunowChannelSlug(slug)
 }
 
 /** 界面里传的是模型 id（seedream5.0flash），价目表按真实 slug 存，这里做一次归一 */
@@ -85,6 +129,14 @@ const MODEL_ID_ALIASES: Record<string, string> = {
   "seedream5.5": "seedream-v5.5-image-to-image",
   "seedream5.0pro": "seedream-v5-pro-image-to-image",
   "seedream5.0flash": "seedream-v5-flash-image-to-image",
+  "nanobanana3": "google/nano-banana-3/edit",
+  "全能图片V3": "google/nano-banana-3/edit",
+  "nanobanana21": "nano-banana-2.1/image-to-image-official-stable",
+  "全能图片V2.1": "nano-banana-2.1/image-to-image-official-stable",
+  "nanobanana2low": "nano-banana2-gemini31flash/image-to-image-channel-low-price",
+  "全能图片2.0低价版": "nano-banana2-gemini31flash/image-to-image-channel-low-price",
+  "gptImage26High": "gpt-image-2.6/sunburst/image-to-image-official-stable-token",
+  "全能图片-G-2.6-高质量": "gpt-image-2.6/sunburst/image-to-image-official-stable-token",
 }
 
 /** 官方价目表估算的「单次调用」价格（元）；未收录的模型返回 null */
@@ -144,6 +196,12 @@ export function useCreativePrice(query: CreativePriceQuery | null): CreativePric
       }
       /** 远程询价失败：已算好的保底报价原样保留，只补一条失败原因 */
       const fallback = (reason: string) => settle({ ...seed, error: reason })
+      // 按 token 计费的 V3 / runow 网页通道的 V2.1、2.0 低价版：
+      // openapi price-preview 要么低报、要么不覆盖这些 SKU，直接用本地价目表出价。
+      if (shouldUseLocalCreativePrice(query.model)) {
+        settle({ ...seed, loading: false, error: null })
+        return
+      }
       try {
         // 价格与图片内容无关，但按「输入图张数」计费，所以占位图要按真实数量重复。
         // 上游不去重，实测 v5-pro 1K：1 张 ¥0.27、2 张 ¥0.288、3 张 ¥0.306。
@@ -155,19 +213,30 @@ export function useCreativePrice(query: CreativePriceQuery | null): CreativePric
           {
             prompt: "pricing preview",
             imageUrls: Array.from({ length: inputCount }, () => placeholder),
-            // 4K 必须走 width/height=4096，且 resolution 传 empty 让后端跳过；
-            // 否则后端按默认 2k 回退，2K/4K 会显示同价。
-            ...creativeResolutionParams(query.resolution, query.aspectRatio || "3:4", query.model),
+            // 显式比例按与提交一致的 width/height 询价；智能(auto) 沿用分辨率预设
+            ...creativeResolutionParams(
+              query.resolution,
+              isExplicitCreativeAspectRatio(query.aspectRatio)
+                ? normalizeCreativeAspectRatio(query.aspectRatio)
+                : "3:4",
+              query.model,
+              isExplicitCreativeAspectRatio(query.aspectRatio),
+            ),
           },
           ctrl.signal,
-          { region: CREATIVE_AIGC_REGION, apiKey: creativeAigcKey() },
+          { region: creativeAigcRegionFor(query.model), apiKey: creativeAigcKeyFor(query.model) },
         )
         if (!alive) return
         if (!res?.ok || typeof res.estimatedPrice !== "number" || !Number.isFinite(res.estimatedPrice)) {
           fallback(String((res as { message?: string })?.message || "price_preview_unavailable"))
           return
         }
-        const unitPrice = res.estimatedPrice
+        // 全球站返回美元：先折人民币，再按 1 元 = 100 积分换算。
+        const unitPrice = toCnyAmount(res.estimatedPrice, res.currency)
+        if (!Number.isFinite(unitPrice)) {
+          fallback("price_preview_unavailable")
+          return
+        }
         const totalCredits = toCredits(unitPrice * query.imageCount)
         settle({
           unitPrice,

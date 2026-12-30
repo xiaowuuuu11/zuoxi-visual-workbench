@@ -4,7 +4,7 @@ import { CREATIVE_BOARDS } from "@/config/creativeBoards"
 import { RETOUCH_BOARDS } from "@/config/retouchBoards"
 import {
   LayoutGrid, Library, ReceiptText,
-  PanelLeftClose, PanelLeftOpen, UserRound,
+  KeyRound, PanelLeftClose, PanelLeftOpen, UserRound,
 } from "lucide-react"
 
 const COLLAPSE_KEY = "workbench_sidebar_collapsed"
@@ -50,7 +50,8 @@ const NAV_GROUPS = [
   {
     title: "设置",
     items: [
-      // API 全部内置，外观改用顶栏开关，平台设置入口已隐藏
+      // 外观改用顶栏开关，平台设置入口已隐藏；RunningHub 密钥在 API 设置里自行填写
+      { key: "api-settings", label: "API 设置", Icon: KeyRound },
       { key: "account", label: "账号管理", Icon: UserRound },
     ],
   },
@@ -78,23 +79,21 @@ export function SideBar({ activeKey, onSelect, mobileOpen, onCloseMobile }: Side
           mobileOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full",
         )}
       >
-        {/* 折叠按钮 */}
+        {/* 折叠按钮：参照格调大师，只留一个图标，不写文字 */}
         <button
           type="button"
           onClick={() => setCollapsed((v) => !v)}
           className={cn(
-            "mt-1 flex items-center justify-center gap-1.5 border-t border-border/60 px-3 py-2 text-[12px] text-muted-foreground transition-colors hover:text-foreground",
-            collapsed && "lg:px-0",
+            "mx-2 mb-1 flex h-8 items-center rounded-lg px-2.5 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground",
+            collapsed ? "lg:justify-center lg:px-0" : "justify-end",
           )}
           title={collapsed ? "展开侧边栏" : "收起侧边栏"}
+          aria-label={collapsed ? "展开侧边栏" : "收起侧边栏"}
         >
           {collapsed ? (
-            <PanelLeftOpen className="h-3.5 w-3.5" />
+            <PanelLeftOpen className="h-4 w-4" />
           ) : (
-            <>
-              <PanelLeftClose className="h-3.5 w-3.5" />
-              <span>收起菜单</span>
-            </>
+            <PanelLeftClose className="h-4 w-4" />
           )}
         </button>
 
@@ -142,7 +141,7 @@ export function SideBar({ activeKey, onSelect, mobileOpen, onCloseMobile }: Side
           <div className="border-t border-border/60 px-4 py-2.5">
             <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground/70">
               <LayoutGrid className="h-3 w-3 shrink-0" />
-              <span>左西电商视觉工作台</span>
+              <span>左西视觉工作台</span>
             </div>
           </div>
         )}

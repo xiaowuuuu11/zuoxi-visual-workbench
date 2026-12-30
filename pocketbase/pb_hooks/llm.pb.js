@@ -255,13 +255,30 @@ routerAdd("POST", "/api/llm/chat", function (e) {
       payload.temperature = body.temperature
     }
 
-    var res = $http.send({
-      url: llmBase + "/chat/completions", method: "POST",
-      // X-LLM-Include-Billing 让响应体带 billing.charged_amount (本次平台现金/元), 用于收益看板归属
-      headers: { "Authorization": "Bearer " + key, "Content-Type": "application/json", "x-rh-llm-app-code": llmAppCode, "X-LLM-Include-Billing": "true" },
-      body: JSON.stringify(payload), timeout: timeoutS,
-    })
+    function sendWithKey(useKey) {
+      return $http.send({
+        url: llmBase + "/chat/completions", method: "POST",
+        // X-LLM-Include-Billing 让响应体带 billing.charged_amount (本次平台现金/元), 用于收益看板归属
+        headers: { "Authorization": "Bearer " + useKey, "Content-Type": "application/json", "x-rh-llm-app-code": llmAppCode, "X-LLM-Include-Billing": "true" },
+        body: JSON.stringify(payload), timeout: timeoutS,
+      })
+    }
+    var res = sendWithKey(key)
     var rawBody = (res && typeof res.raw === "string") ? res.raw : ""
+
+    // 客户端 Key 不被 LLM 网关接受时自动回退到服务端共享 Key 重试一次。
+    // 典型场景：用户填的是「消费级-会员」Key（可跑工作流/钱包计费），但 llm.runninghub.cn
+    // 的 /chat/completions 只接受「企业级共享 SHARED」Key → 直接回退，避免用户手工换 Key。
+    if ((res && res.statusCode === 401) || isRhAuthErr(rawBody)) {
+      var envFallback = envKeyNow && envKeyNow !== key ? envKeyNow : ""
+      if (envFallback) {
+        var res2 = sendWithKey(envFallback)
+        var raw2 = (res2 && typeof res2.raw === "string") ? res2.raw : ""
+        if (res2 && res2.statusCode >= 200 && res2.statusCode < 300) {
+          res = res2; rawBody = raw2; key = envFallback; keyFromClient = false
+        }
+      }
+    }
 
     if ((res && res.statusCode === 401) || isRhAuthErr(rawBody)) {
       jobRec.set("status", "failed"); jobRec.set("error_message", keyFromClient ? "api_key_invalid" : "rh_login_required"); $app.save(jobRec)
@@ -307,7 +324,12 @@ routerAdd("POST", "/api/llm/chat", function (e) {
       if (typeof value === "string") {
         var plain = value.trim()
         if ((plain.charAt(0) === "{" || plain.charAt(0) === "[") && plain.length < 200000) {
-          try { return extractText(JSON.parse(plain), depth + 1) } catch (_) {}
+          // 模型正文本身可能就是 JSON（如识别任务要求「只输出 JSON」）：
+          // 解析后如果抽不到可识别的信封文本，必须回退到原文，不能把整段回答吞成空。
+          try {
+            var innerText = extractText(JSON.parse(plain), depth + 1)
+            if (innerText) return innerText
+          } catch (_) {}
         }
         return plain
       }

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
+import { WB_BTN_DANGER, WB_BTN_SECONDARY, WorkbenchDialog } from "@/components/workbench/common/WorkbenchDialog"
 import brandLogo from "@/assets/brand-logo.png"
 
 const STORAGE_KEY = "workbench_access_lock"
@@ -152,9 +153,9 @@ export function LockScreen({ onUnlock }: { onUnlock: () => void }) {
       >
         <div className="mb-6 flex flex-col items-center text-center">
           <div className="mb-3 flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl bg-card shadow-[0_6px_20px_hsl(var(--primary)/0.18)] ring-1 ring-border/60">
-            <img src={brandLogo} alt="左西电商" className="h-10 w-auto max-w-[2.75rem] object-contain" draggable={false} />
+            <img src={brandLogo} alt="左西视觉" className="h-10 w-auto max-w-[2.75rem] object-contain" draggable={false} />
           </div>
-          <h1 className="text-xl font-bold text-foreground">左西电商工作台</h1>
+          <h1 className="font-brand text-xl font-bold tracking-[0.08em] text-foreground">左西视觉工作台</h1>
           <p className="mt-1 text-sm text-muted-foreground">请输入访问密码</p>
         </div>
         <div className="space-y-3">
@@ -186,23 +187,28 @@ export function LockScreen({ onUnlock }: { onUnlock: () => void }) {
         </div>
       </form>
 
-      {confirmReset && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setConfirmReset(false)}>
-          <div className="w-full max-w-xs rounded-2xl bg-card p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-3 flex items-center gap-2 text-destructive">
-              <AlertTriangle className="h-5 w-5" />
-              <h3 className="text-base font-semibold">重置访问密码</h3>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              确认要清除访问密码吗？清除后直接进入工作台，你可以在设置页重新设一个新密码。
-            </p>
-            <div className="mt-5 flex gap-2">
-              <Button variant="outline" className="flex-1 rounded-xl" onClick={() => setConfirmReset(false)}>取消</Button>
-              <Button variant="destructive" className="flex-1 rounded-xl" onClick={doReset}>确认重置</Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <WorkbenchDialog
+        open={confirmReset}
+        onClose={() => setConfirmReset(false)}
+        title="重置访问密码"
+        icon={<AlertTriangle className="h-4 w-4" />}
+        size="sm"
+        tone="danger"
+        footer={
+          <>
+            <button type="button" className={WB_BTN_SECONDARY} onClick={() => setConfirmReset(false)}>
+              取消
+            </button>
+            <button type="button" className={WB_BTN_DANGER} onClick={doReset}>
+              确认重置
+            </button>
+          </>
+        }
+      >
+        <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+          确认要清除访问密码吗？清除后直接进入工作台，你可以在设置页重新设一个新密码。
+        </p>
+      </WorkbenchDialog>
     </div>
   )
 }

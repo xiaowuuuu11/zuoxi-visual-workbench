@@ -1,73 +1,38 @@
-# React + TypeScript + Vite
+# 左西视觉工作台
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+面向电商视觉创作的本地 AI 工作台：React + TypeScript + Vite 前端，PocketBase 本地后端，调用 RunningHub AIGC 模型 API 出图。
 
-Currently, two official plugins are available:
+## 功能板块
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **自由换衣**：上传人物图 / 模特图 + 多张服装参考（可补细节图），批量生成；提示词支持 `@图N` 引用。
+- **换脸换背景**：上传原图（多图批量）+ 模特图 / 背景参考图，自动按上传状态生成对应提示词，可只换脸、只换背景或都换。
+- **姿势迁移**：上传姿势参考图（多图批量）+ 人物图 + 可选模特形象图；背景、道具、画幅比例、头上配饰可分别指定参照哪张图，自定义要求最高优先级并支持输入 `@` 引用图片。
+- **模特套图**：一张套图参考 + 多张服装 + 模特，按正 / 侧 / 背等角度批量出整套模特图。
+- **自由创作**：对话式生成，上方结果、左侧历史创作卡片、底部输入卡片；多模型（Nano Banana / Seedream / GPT Image）可选。
+- **修图工具**：局部重绘、图片扩图等。
 
-## React Compiler
+所有画板 / 上传的图片都支持画板编辑（裁剪、画笔、框选等）后回传；生成记录与素材保存在本地 PocketBase。
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## 本地运行（Windows）
 
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bat
+run.bat
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+启动后浏览器访问 `http://127.0.0.1:8000`（Vite 开发服务，热更新；后端 PocketBase 在 `7000` 端口）。
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+首次使用或换机器后：
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+1. 复制 `.env.example` 为 `.env.local`，填入自己的 API Key（不要提交 `.env.local`）。
+2. 在页面「API 设置 → RunningHub」中填写对应站点的密钥（模型 API 使用 CN 站企业级-共享 Key）。
+
+## 目录结构
+
+- `src/` — 前端源码（`config/` 板块与提示词模板、`components/workbench/` 各工具界面、`lib/` AIGC 调用与素材存储、`pages/Workbench/` 状态编排）
+- `pocketbase/pb_hooks/` — PocketBase 后端 hook（AIGC 上传 / 提交 / 轮询 / 询价等）
+- `vibex-local/` — 本机启动脚本与 Vite 代理配置
+- `pose-worker/` — 旧版本机姿势迁移 worker（当前姿势迁移已改走云端模型 API，仅作保留）
+
+## 版本
+
+- **v1.0.0** — 首个正式版本：自由换衣 / 换脸换背景 / 姿势迁移 / 模特套图 / 自由创作 + 局部重绘 / 图片扩图；接入 RunningHub CN / 国际站 AIGC 模型；画板编辑；动态询价。

@@ -323,6 +323,7 @@ export function PromptMentionInput({
   disabled,
   registerClear,
   registerUndo,
+  registerReplace,
   onCanUndoChange,
   mentionIds = [],
   onMentionIdsChange,
@@ -338,6 +339,8 @@ export function PromptMentionInput({
   registerClear?: (clear: (() => void) | null) => void
   /** 父组件注册撤回函数，用于标题旁「撤回」按钮 */
   registerUndo?: (undo: (() => void) | null) => void
+  /** 父组件注册「整段替换并保留撤回」函数（如提示词优化回填） */
+  registerReplace?: (fn: ((next: string) => void) | null) => void
   /** 撤回是否可用 */
   onCanUndoChange?: (canUndo: boolean) => void
   /** 按提示词中出现顺序保存每个 @图片引用对应的稳定图片 ID */
@@ -1146,6 +1149,30 @@ export function PromptMentionInput({
     registerUndo(performUndo)
     return () => registerUndo(null)
   }, [registerUndo, performUndo])
+
+  /** 外部整段替换（如提示词优化）：先压入旧内容快照，让「撤回」能回到润色前 */
+  const replaceWithUndo = useCallback(
+    (nextPlain: string) => {
+      const el = editorRef.current
+      const next = normalizeAt(nextPlain)
+      if (!el) {
+        onChange(next)
+        return
+      }
+      selectingRef.current = false
+      const prevPlain = normalizeAt(lastValueRef.current || htmlRootToPlain(el))
+      if (next === prevPlain) return
+      pushUndoSnapshot(prevPlain, prevPlain.length)
+      applyPlainToEditor(next, next.length)
+    },
+    [applyPlainToEditor, onChange, pushUndoSnapshot],
+  )
+
+  useEffect(() => {
+    if (!registerReplace) return
+    registerReplace(replaceWithUndo)
+    return () => registerReplace(null)
+  }, [registerReplace, replaceWithUndo])
 
   // 挂载时同步一次 canUndo
   useEffect(() => {

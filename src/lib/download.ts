@@ -37,6 +37,79 @@ function base64ToBlob(b64: string, contentType: string): Blob {
   return new Blob([bytes], { type: contentType || "image/png" })
 }
 
+export type ImageFormat = "png" | "jpg"
+
+/** 按用户选择把图片转成 PNG / JPG；JPG 用白底避免透明区域变黑 */
+export async function convertBlobToImageFormat(
+  blob: Blob,
+  format: ImageFormat,
+  quality = 0.92,
+): Promise<Blob> {
+  const targetType = format === "jpg" ? "image/jpeg" : "image/png"
+  if (!blob || blob.size < 32 || (blob.type || "").toLowerCase() === targetType) return blob
+
+  try {
+    let bitmap: ImageBitmap | null = null
+    if (typeof createImageBitmap === "function") {
+      try {
+        bitmap = await createImageBitmap(blob)
+      } catch {
+        bitmap = null
+      }
+    }
+
+    let width = 0
+    let height = 0
+    let source: CanvasImageSource
+
+    if (bitmap) {
+      width = bitmap.width
+      height = bitmap.height
+      source = bitmap
+    } else {
+      // createImageBitmap 不可用时用 Image + objectURL 兜底
+      const url = URL.createObjectURL(blob)
+      try {
+        const img = await new Promise<HTMLImageElement | null>((resolve) => {
+          const image = new Image()
+          image.onload = () => resolve(image)
+          image.onerror = () => resolve(null)
+          image.src = url
+        })
+        if (!img || !img.naturalWidth || !img.naturalHeight) return blob
+        width = img.naturalWidth
+        height = img.naturalHeight
+        source = img
+      } finally {
+        URL.revokeObjectURL(url)
+      }
+    }
+
+    if (!width || !height) return blob
+    const canvas = document.createElement("canvas")
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext("2d")
+    if (!ctx) return blob
+    if (format === "jpg") {
+      ctx.fillStyle = "#FFFFFF"
+      ctx.fillRect(0, 0, width, height)
+    }
+    ctx.drawImage(source, 0, 0)
+    try {
+      bitmap?.close()
+    } catch {
+      /* ignore */
+    }
+    const out = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((b) => resolve(b), targetType, format === "jpg" ? quality : undefined)
+    })
+    return out && out.size >= 32 ? out : blob
+  } catch {
+    return blob
+  }
+}
+
 /**
  * 二进制代理：后端直接回原图字节（不转 base64）。
  * 老接口在 PocketBase(Goja) 里逐字节手写 base64，几 MB 的图要几十秒；
@@ -98,23 +171,33 @@ function triggerBlobDownload(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(objectUrl), 4000)
 }
 
-async function writeWithSavePicker(blob: Blob, filename: string): Promise<boolean> {
+function savePickerTypes(format?: ImageFormat) {
+  if (format === "jpg") {
+    return [{ description: "JPG 图片", accept: { "image/jpeg": [".jpg", ".jpeg"] } }]
+  }
+  if (format === "png") {
+    return [{ description: "PNG 图片", accept: { "image/png": [".png"] } }]
+  }
+  return [
+    {
+      description: "Image",
+      accept: {
+        "image/png": [".png"],
+        "image/jpeg": [".jpg", ".jpeg"],
+        "image/webp": [".webp"],
+      },
+    },
+  ]
+}
+
+async function writeWithSavePicker(blob: Blob, filename: string, format?: ImageFormat): Promise<boolean> {
   const w = window as any
   if (typeof w.showSaveFilePicker !== "function") return false
   // 注意：showSaveFilePicker 必须尽量贴近用户点击。调用方应在 click 后尽早进入本函数。
   try {
     const handle = await w.showSaveFilePicker({
       suggestedName: filename,
-      types: [
-        {
-          description: "Image",
-          accept: {
-            "image/png": [".png"],
-            "image/jpeg": [".jpg", ".jpeg"],
-            "image/webp": [".webp"],
-          },
-        },
-      ],
+      types: savePickerTypes(format),
     })
     const writable = await handle.createWritable()
     await writable.write(blob)
@@ -130,22 +213,13 @@ async function writeWithSavePicker(blob: Blob, filename: string): Promise<boolea
 }
 
 /** 在仍有用户手势时先弹出保存框，拿到 handle 后再写（解决 async 丢手势） */
-async function openSavePickerHandle(filename: string): Promise<any | null> {
+async function openSavePickerHandle(filename: string, format?: ImageFormat): Promise<any | null> {
   const w = window as any
   if (typeof w.showSaveFilePicker !== "function") return null
   try {
     return await w.showSaveFilePicker({
       suggestedName: filename,
-      types: [
-        {
-          description: "Image",
-          accept: {
-            "image/png": [".png"],
-            "image/jpeg": [".jpg", ".jpeg"],
-            "image/webp": [".webp"],
-          },
-        },
-      ],
+      types: savePickerTypes(format),
     })
   } catch (e: any) {
     if (e && (e.name === "AbortError" || e.name === "NotAllowedError")) {
@@ -319,6 +393,10 @@ async function blobFromImageElement(img: HTMLImageElement): Promise<Blob | null>
 export type DownloadImageOpts = {
   /** 页面上已显示的 img，可优先从中导出 */
   imgEl?: HTMLImageElement | null
+  /** 强制输出格式；不传时保留源图格式 */
+  format?: ImageFormat
+  /** ask=弹系统另存为；direct=直接下载到浏览器默认文件夹 */
+  saveMode?: "ask" | "direct"
 }
 
 export async function downloadImage(
@@ -328,29 +406,38 @@ export async function downloadImage(
 ): Promise<void> {
   if (!url) throw new Error("没有可下载的图片")
 
-  const safeName = filename.includes(".") ? filename : `${filename}.png`
+  const format = opts?.format
+  const baseName = format ? filename.replace(/\.[a-z0-9]{2,5}$/i, "") : filename
+  const safeName = format ? `${baseName}.${format}` : filename.includes(".") ? filename : `${filename}.png`
+  const direct = opts?.saveMode === "direct"
 
   // —— 关键：在用户点击的同步延续里，先弹出系统保存框（若支持）——
   // 这样后面无论 fetch 多慢，都还能写入，不会被浏览器当“无手势下载”拦掉。
+  // 选择「直接下载」时跳过 picker，交给浏览器默认下载目录。
   let saveHandle: any | null = null
-  try {
-    saveHandle = await openSavePickerHandle(safeName)
-  } catch (e) {
-    // 用户取消
-    if (e instanceof Error && e.message.includes("取消")) throw e
-    saveHandle = null
+  if (!direct) {
+    try {
+      saveHandle = await openSavePickerHandle(safeName, format)
+    } catch (e) {
+      // 用户取消
+      if (e instanceof Error && e.message.includes("取消")) throw e
+      saveHandle = null
+    }
   }
 
   const finish = async (blob: Blob) => {
-    const finalName = guessExt(blob, safeName)
+    const converted = format ? await convertBlobToImageFormat(blob, format) : blob
+    const finalName = format ? safeName : guessExt(converted, safeName)
     if (saveHandle) {
-      await writeToHandle(saveHandle, blob)
+      await writeToHandle(saveHandle, converted)
       return
     }
-    // 再试一次 picker（部分环境第一次失败）
-    const ok = await writeWithSavePicker(blob, finalName)
-    if (ok) return
-    triggerBlobDownload(blob, finalName)
+    if (!direct) {
+      // 再试一次 picker（部分环境第一次失败）
+      const ok = await writeWithSavePicker(converted, finalName, format)
+      if (ok) return
+    }
+    triggerBlobDownload(converted, finalName)
   }
 
   // 1) 已显示的 img

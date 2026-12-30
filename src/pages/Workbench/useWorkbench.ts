@@ -6,14 +6,9 @@ import type { SlotItem } from '@/components/workbench/common/MultiImageUploader'
 import { recordGenerated } from "@/lib/downloadStats"
 import {
   pingComfy,
-  uploadImageToComfy,
-  queuePrompt,
   pollForResult,
   getComfyBaseUrl,
-  setComfyBaseUrl,
   viewImageUrlFromRef,
-  interruptPrompt,
-  cancelComfyJob,
   getHistory,
   getQueue,
   findRecentHistoryWithSaves,
@@ -24,7 +19,9 @@ import {
   saveJobInputSnapshot,
   loadJobInputSnapshot,
   listJobGeneratedImages,
+  listGeneratedAssets,
   listAssets,
+  assetHasVisual,
   type AssetRecord,
   type ParamsSnapshot,
   type SnapshotImage,
@@ -40,38 +37,26 @@ export { proxiedImageUrl } from '@/lib/imageProxy'
 import { loadProviders, getDefaultProvider, type Provider } from '@/lib/apiSettings'
 import { logUsageTask, syncUsageFromHistory } from '@/lib/usageLog'
 import { loadRhConfig, getActiveKey, getActiveWalletKey, getRhNodeBaseUrl, getAiNodeBaseUrl, getAiWalletKey, hasAnyActiveKey } from '@/lib/rhStore'
-import { CREATIVE_AIGC_KEY_HINT, CREATIVE_AIGC_KEY_INVALID_HINT, creativeAigcKey } from '@/config/creativeApi'
+import { CREATIVE_AIGC_KEY_HINT, CREATIVE_AIGC_KEY_INVALID_HINT, creativeAigcKey, isRunowChannelSlug } from '@/config/creativeApi'
+import { CREATIVE_MODEL_DEFS, resolveCreativeSlug } from '@/config/creativeModels'
 import { getRhAccessToken } from '@/lib/rhLogin'
-import { cancelRhTask, runRhBottomOutfitWorkflow, runRhFaceSwapWorkflow, runRhMultiOutfitWorkflow, runRhWorkflowFull, runRhTopOutfitWorkflow, pollWorkflow, fetchWorkflowSchema, type RhInput } from '@/lib/runninghub'
-import { callAiAppAndPoll, uploadAiAppMedia, formatAiAppFailureMessage, type AiAppRunResponse } from '@/lib/aigc'
+import { cancelRhTask, runRhBottomOutfitWorkflow, runRhFaceSwapWorkflow, runRhMultiOutfitWorkflow, runRhWorkflowFull, runRhTopOutfitWorkflow, fetchWorkflowSchema, type RhInput } from '@/lib/runninghub'
+import { callAiAppAndPoll, uploadAiAppMedia, formatAiAppFailureMessage, resumeAigcJob, type AiAppRunResponse } from '@/lib/aigc'
+import { reconcileRunowTasks } from '@/lib/runowChannel'
 import { ensureImageWithinApiLimits } from '@/lib/imageCompress'
-import { buildCreativeAigcPlan, runCreativeAigcJob, uploadCreativeAigcFiles } from '@/lib/creativeAigc'
+import { buildCreativeAigcPlan, creativeRunAuth, runCreativeAigcJob, uploadCreativeAigcFiles } from '@/lib/creativeAigc'
+import { imagesLookIdentical } from '@/lib/imageIdentityCheck'
 import {
-  loadRuntimeMode,
-  saveRuntimeMode,
-  runtimeModeLabel,
-  type RuntimeMode,
-} from '@/lib/runtimeMode'
-import {
-  buildFaceUpscaleLocalWorkflow,
   listFaceUpscaleLocalSaveNodeIds,
-  listFaceUpscaleLocalSaveNodeIdsForVariant,
-  resolveFaceUpscaleLocalVariant,
 } from '@/config/faceUpscaleLocalWorkflow'
 import {
-  buildPoseTransferLocalWorkflow,
   listPoseTransferLocalSaveNodeIds,
-  resolvePoseTransferLocalVariant,
 } from '@/config/poseTransferLocalWorkflow'
 import {
-  buildFaceSwapLocalWorkflow,
   listFaceSwapLocalSaveNodeIds,
 } from '@/config/faceSwapLocalWorkflow'
 import {
-  buildOutfitChangeLocalWorkflow,
   listOutfitChangeLocalSaveNodeIds,
-  OUTFIT_LOCAL_META,
-  resolveOutfitLocalVariant,
 } from '@/config/outfitChangeLocalWorkflow'
 import { listProductShootLocalSaveNodeIds } from '@/config/productShootLocalWorkflow'
 import {
@@ -85,7 +70,6 @@ import {
 } from '@/config/outdoorShootLocalWorkflow'
 import {
   listColorSwapLocalSaveNodeIds,
-  COLOR_SWAP_LOCAL_META,
   COLOR_SWAP_CLOUD_WORKFLOW_ID,
 } from '@/config/colorSwapLocalWorkflow'
 import {
@@ -174,27 +158,6 @@ async function ensureSlotStateFile(slot: SlotState | undefined, fallbackName: st
     status: 'done',
     previewUrl: slot.previewUrl?.startsWith('blob:') ? slot.previewUrl : URL.createObjectURL(file),
   }
-}
-
-async function captureSlotImage(
-  slot: SlotState | undefined,
-  filename: string,
-  comfyUrl: string,
-): Promise<SnapshotImage | null> {
-  if (!filename) return null
-  if (slot?.file) {
-    return { filename, blob: slot.file, mime: slot.file.type || guessMime(filename) }
-  }
-  if (slot?.previewUrl) {
-    const b = await blobFromUrl(slot.previewUrl)
-    if (b) return { filename, blob: b, mime: b.type || guessMime(filename) }
-  }
-  const viewUrl = viewImageUrlFromRef(filename, 'input', comfyUrl)
-  if (viewUrl) {
-    const b = await blobFromUrl(viewUrl)
-    if (b) return { filename, blob: b, mime: b.type || guessMime(filename) }
-  }
-  return null
 }
 
 /** 从当前 slots/multi 抓一份输入快照（开跑/入队立刻落库，点最近任务回填用） */
@@ -445,6 +408,13 @@ function friendlyBatchError(raw: string, toolKey?: string): string {
   // 换衣/换脸走 AIGC 模型接口时，后端原始报错必须原样显示：
   // 之前被下面的「图片读取失败，请重新上传」等规则吞掉，用户只看到点了生成没反应。
   if (msg.startsWith(AIGC_DIRECT_ERROR_PREFIX)) return msg.slice(AIGC_DIRECT_ERROR_PREFIX.length)
+  // 创意生图自己拼的报错带槽位名（哪张图读不出 / 哪张图上传失败），原样展示，别再被下面泛化成一句「图片读取失败」
+  if (/^(?:图片读取失败|参考图上传失败)[：:]/.test(msg)) return msg
+  // 上传通道中断 = fetch 反复失败（网络波动 / 上游 COS 超时），跟「页面是否 localhost」无关：
+  // 云端任务在本地页面打开时，旧文案会误报「请重启 run.bat」，其实本地服务一直在跑。
+  if (/图片上传通道中断/.test(msg)) {
+    return '图片上传中断（网络波动），请点「重试」；若反复失败请检查网络后重试'
+  }
   if (/^(?:多人模式|固定背景多人)?请上传|^缺少.+图片|至少上传\s*\d+/i.test(msg)) {
     return msg
   }
@@ -463,8 +433,11 @@ function friendlyBatchError(raw: string, toolKey?: string): string {
   if (/余额|balance|insufficient|欠费|积分不足|quota/i.test(msg)) {
     return '账户余额或额度不足，请充值后再试'
   }
+  if (/File download timed out|文件下载超时/i.test(msg)) {
+    return '平台读取参考图超时，请点「重试」；若反复出现，可缩小图片或换张图再试'
+  }
   if (/timeout|超时|ETIMEDOUT|deadline/i.test(msg)) {
-    return '任务超时，请缩小图片或稍后重试'
+    return '云端任务超时或处理卡住，请稍后重试；反复失败再尝试缩小图片或换图'
   }
   if (/content|审核|违规|nsfw|sensitive/i.test(msg)) {
     return '内容未通过审核，请换一张图再试'
@@ -484,23 +457,18 @@ function friendlyBatchError(raw: string, toolKey?: string): string {
     return /^RunningHub 工作流错误[：:]/i.test(msg) ? msg : `RunningHub 工作流错误：${msg}`
   }
   if (/network|failed to fetch|fetch failed|ECONN|连接失败|断开/i.test(msg)) {
-    return isLocalPage()
-      ? '本地服务连接已中断，请重新运行 run.bat 并刷新页面后重试'
-      : '网络连接不稳定，请检查网络后重试'
+    return '网络连接中断，请点「重试」；任务可能仍在后台生成，恢复后刷新页面即可找回结果'
+  }
+  // 上游模型明确报「未返回图片」：任务其实失败了，不能再写成「任务已完成」；把上游原因一并带上，方便排查
+  if (/upstream returned no image|上游没有返回图片/i.test(msg)) {
+    const detail = msg.replace(/\s+/g, ' ').trim().slice(0, 160)
+    return `上游模型没有返回图片（模型瞬时失败或被内容策略拦截），请点「重试」重新生成。上游原因：${detail}`
   }
   if (/没有产出图片|没有图片|未返回成片|no image|empty result/i.test(msg)) {
-    return '任务已完成，但没有返回成片，请重新生成'
+    const detail = msg.replace(/\s+/g, ' ').trim().slice(0, 160)
+    return `上游未返回成片，请点「重试」重新生成。上游原因：${detail}`
   }
   return msg
-}
-
-function isLocalPage(): boolean {
-  try {
-    const host = window.location.hostname
-    return host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || window.location.protocol === 'file:'
-  } catch {
-    return false
-  }
 }
 
 export type UploadStatus = 'idle' | 'uploading' | 'done' | 'error'
@@ -612,6 +580,33 @@ async function blobToDataUrl(blob: Blob): Promise<string | null> {
     fr.onerror = () => resolve(null)
     fr.readAsDataURL(blob)
   })
+}
+
+/** 历史写入上限：按功能分散，避免某个功能短时间大量生成把其它功能的历史全挤掉 */
+const HISTORY_PER_TOOL_MAX = 60
+const HISTORY_PERSIST_MAX = 200
+function capHistoryForPersist<T extends LocalHistoryItem>(list: T[]): T[] {
+  const inFlight = list.filter((h) => h.status === 'running' || h.status === 'queued')
+  const rest = list.filter((h) => h.status !== 'running' && h.status !== 'queued')
+  const byTool = new Map<string, T[]>()
+  for (const h of rest) {
+    const key = String(h.toolKey || '')
+    const arr = byTool.get(key) || []
+    arr.push(h)
+    byTool.set(key, arr)
+  }
+  const out: T[] = [...inFlight]
+  for (const arr of byTool.values()) {
+    arr.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+    out.push(...arr.slice(0, HISTORY_PER_TOOL_MAX))
+  }
+  out.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+  const capped = out.slice(0, HISTORY_PERSIST_MAX)
+  const cappedIds = new Set(capped.map((h) => h.id))
+  for (const h of inFlight) {
+    if (!cappedIds.has(h.id)) capped.unshift(h)
+  }
+  return capped
 }
 
 /** 是否是刷新后几乎必挂的临时地址（blob / 本机 Comfy view 代理） */
@@ -870,7 +865,7 @@ function bindRhTaskToHistory(
       })
       changed = true
     }
-    if (changed) localStorage.setItem('workbench_history_v1', JSON.stringify(next.slice(0, 40)))
+    if (changed) localStorage.setItem('workbench_history_v1', JSON.stringify(capHistoryForPersist(next)))
   } catch {
     /* ignore */
   }
@@ -1102,6 +1097,7 @@ function capResultUrlsByInputCount(
     'face-swap',
     'outfit-change',
     'retouch-inpaint',
+    'retouch-outpaint',
     'face-upscale',
     'product-shoot',
     'pose-transfer',
@@ -1304,10 +1300,10 @@ export function useWorkbench() {
       const knownTool = getTool(fromQuery)
       // 已启用 / 即将上线 / 暂时下线：都允许进对应页（未启用走预告页）
       if (knownTool) return knownTool.toolKey
-      // 旧 RunningHub / API 设置 / 平台外观设置都已下线，统一落到账号管理；素材库落到历史记录
-      if (fromQuery === 'runninghub' || fromQuery === 'api-settings' || fromQuery === PLATFORM_SETTINGS_KEY) return 'account'
+      // 旧 RunningHub / 平台外观设置已下线，统一落到账号管理；素材库落到历史记录
+      if (fromQuery === 'runninghub' || fromQuery === PLATFORM_SETTINGS_KEY) return 'account'
       if (fromQuery === ASSET_LIBRARY_KEY) return HISTORY_KEY
-      const resourceKeys = new Set(['history', 'usage', 'account'])
+      const resourceKeys = new Set(['history', 'usage', 'account', 'api-settings'])
       if (resourceKeys.has(fromQuery)) return fromQuery
     } catch { /* ignore */ }
     return DEFAULT_TOOL_KEY
@@ -1540,18 +1536,6 @@ export function useWorkbench() {
     abortRef.current = abortByToolRef.current[toolKey] || null
   }
 
-  const [comfyOnline, setComfyOnline] = useState<boolean | null>(null)
-  const [comfyUrl, setComfyUrlState] = useState<string>(getComfyBaseUrl())
-  const [refreshing, setRefreshing] = useState(false)
-  const [comfyApiKey, setComfyApiKey] = useState<string>(() => {
-    try { return localStorage.getItem('comfyui_youchuang_api_key') || '' } catch { return '' }
-  })
-  // 运行版本：已统一走云端 API（RunningHub），保留状态位仅为兼容旧调用
-  const [runtimeMode, setRuntimeModeState] = useState<RuntimeMode>(() => loadRuntimeMode())
-  const setRuntimeMode = useCallback((mode: RuntimeMode) => {
-    setRuntimeModeState(mode)
-    saveRuntimeMode(mode)
-  }, [])
   // 云端是否可用：线上认 VibeX 登录态，本地认已保存的国内站 RH 币 Key 或钱包 Key。
   // 部分工作流（如新版棚拍）只配置钱包 Key；不能在按钮层提前拦截，必须让请求到达代理并返回真实上游结果。
   const readCloudReady = () => Boolean(getRhAccessToken()) || hasAnyActiveKey(loadRhConfig())
@@ -1569,12 +1553,7 @@ export function useWorkbench() {
     }
   }, [])
 
-  const setApiKey = useCallback((k: string) => {
-    setComfyApiKey(k)
-    try { localStorage.setItem('comfyui_youchuang_api_key', k) } catch {}
-  }, [])
-
-  // API 平台列表（从 localStorage 读，在 ApiSettings 保存后通过 storage 事件同步）
+  // API 平台列表（从 localStorage 读，供模型/平台设置同步）
   const [providerList, setProviderList] = useState<Provider[]>(() => loadProviders())
   const [activeProviderId, setActiveProviderIdState] = useState<string>(() => {
     try { return localStorage.getItem('workbench_active_provider') || '' } catch { return '' }
@@ -1608,23 +1587,6 @@ export function useWorkbench() {
     setActiveProviderIdState(id)
     try { localStorage.setItem('workbench_active_provider', id) } catch {}
   }, [])
-  // 选中的平台（空字符串=本地 ComfyUI）
-  const activeProvider = useMemo(
-    () => providerList.find((p) => p.id === activeProviderId) || null,
-    [providerList, activeProviderId],
-  )
-  // 把选中平台的 baseUrl/apiKey 作为 comfyUrl/comfyApiKey 生效（保持原返回字段名兼容下游）
-  const effectiveComfyUrl = activeProvider?.baseUrl
-    ? activeProvider.baseUrl.replace(/\/+$/, '')
-    : comfyUrl
-  const effectiveApiKey = activeProvider?.apiKey || comfyApiKey
-  // 同步给旧的 setComfyUrl / setApiKey 调用路径（用户仍可在 ComfyStatusBar 改本地 ComfyUI 地址）
-  useEffect(() => {
-    if (!activeProvider && comfyUrl !== getComfyBaseUrl()) {
-      // 本地 ComfyUI：沿用用户在状态栏改过的地址
-    }
-  }, [activeProvider, comfyUrl])
-
   // 本地历史（localStorage）
   // 同 id 只留一条（优先更新/更完整的），防止排队开跑时并排两个「生成中」
   const dedupeHistoryById = (list: LocalHistoryItem[]): LocalHistoryItem[] => {
@@ -1857,10 +1819,8 @@ export function useWorkbench() {
       // 持久化：绝不大批量写 dataURL（一张图几百 KB～数 MB，30 条会 OOM / DataCloneError）
       // 成片真身在 IndexedDB；localStorage 只留元数据 + 可选 1 张极小封面
       // 关键：必须保留 hasResult/resultCount，否则本机 Comfy 链刷新后任务会被当「无图」删掉
-      // 进行中/排队必须优先保留在前 40，防止被旧成功条目挤出 localStorage 后「刷新全没」
-      const inFlight = genHistory.filter((h) => h.status === 'running' || h.status === 'queued')
-      const rest = genHistory.filter((h) => h.status !== 'running' && h.status !== 'queued')
-      const orderedForPersist = [...inFlight, ...rest].slice(0, 60)
+      // 进行中/排队优先保留；按功能分散上限，避免某一功能把其它功能的历史挤掉
+      const orderedForPersist = capHistoryForPersist(genHistory)
       const serializable = orderedForPersist.map((h) => {
         const stableImgs = (h.images || []).filter(
           (u) => u && !isEphemeralResultUrl(u) && !String(u).startsWith('data:'),
@@ -1902,9 +1862,9 @@ export function useWorkbench() {
       })
       localStorage.setItem('workbench_history_v1', JSON.stringify(serializable))
     } catch {
-      // 配额超限：再瘦到 15 条，彻底不存任何 data，但元数据必须在
+      // 配额超限：只存精简元数据（最多 80 条），成片真身在 IndexedDB，启动会再补齐
       try {
-        const slim = genHistory.slice(0, 15).map((h) => {
+        const slim = capHistoryForPersist(genHistory).slice(0, 80).map((h) => {
           const resultCount = Math.max(countResultSignals(h), Number(h.resultCount) || 0)
           const hasResult = Boolean(h.hasResult || resultCount > 0 || h.status === 'succeeded')
           return {
@@ -1948,6 +1908,56 @@ export function useWorkbench() {
     // 通知数据看板刷新（合并进持久日统计）
     try { window.dispatchEvent(new Event('gen-history-updated')) } catch { /* ignore */ }
   }, [genHistory])
+
+  /**
+   * 从 IndexedDB 成片资产补齐 localStorage 被容量上限挤掉的历史条目。
+   * localStorage 只存有限元数据，真图一直在本地资产库，因此刷新后历史不会「凭空消失」。
+   * 已删除的任务会同时从资产库移除，不会被重新加回来。
+   */
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      try {
+        const assets = await listGeneratedAssets()
+        const byJob = new Map<string, AssetRecord>()
+        for (const a of assets) {
+          if (a.kind !== 'generated' || !assetHasVisual(a)) continue
+          const jobId = String(a.jobId || '').trim()
+          if (!jobId) continue
+          const prev = byJob.get(jobId)
+          if (!prev || (a.createdAt || 0) > (prev.createdAt || 0)) byJob.set(jobId, a)
+        }
+        if (!alive || !byJob.size) return
+        const recovered: LocalHistoryItem[] = [...byJob.values()]
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+          .map((a) => ({
+            id: a.jobId,
+            toolKey: a.toolKey || '',
+            images: a.url && /^https?:\/\//i.test(a.url) ? [a.url] : [],
+            createdAt: a.createdAt || Date.now(),
+            prompt: a.prompt || a.paramsSnapshot?.prompt || '',
+            scalars: a.scalars || a.paramsSnapshot?.scalars || {},
+            paramsSnapshot: a.paramsSnapshot,
+            favorite: Boolean(a.favorite),
+            rating: Number(a.rating) || 0,
+            status: 'succeeded',
+            hasResult: true,
+            resultCount: 1,
+            title: a.name,
+            coverUrl: a.url && /^https?:\/\//i.test(a.url) ? a.url : null,
+          }))
+        setGenHistory((prev) => {
+          const have = new Set(prev.map((h) => h.id))
+          const missing = recovered.filter((h) => !have.has(h.id))
+          if (!missing.length) return prev
+          return [...prev, ...missing]
+        })
+      } catch (e) {
+        console.warn('[history-recover] failed', e)
+      }
+    })()
+    return () => { alive = false }
+  }, [])
 
   /** 点开某条任务后清未读 */
   function markHistoryRead(id: string) {
@@ -2850,7 +2860,6 @@ export function useWorkbench() {
       })
       // VibeX 在线版可依赖隐式登录态；本地续查必须继续转发用户保存的国内站 RH 币 Key。
       const rhKey = getActiveKey(loadRhConfig())
-      const rhBase = 'https://www.runninghub.cn'
 
       const resumeCloudOne = async (item: LocalHistoryItem) => {
         if (cancelled) return
@@ -2921,37 +2930,19 @@ export function useWorkbench() {
               }
             } catch { /* ignore */ }
             try {
-              const res = await pollWorkflow(rhBase, rhKey, rhId, {
-                intervalMs: 3000,
+              // 统一走本地 /api/aigc/jobs/{id}/poll：后端按记录的 note 自动区分 runow 通道 / 普通 RH，
+              // 以前直接拿 API Key 调 RH openapi/v2/query，runow 任务（rh_task_id 是 runow 的 id）永远查不到。
+              const res = await resumeAigcJob({ jobId: rhId }, {
+                pollIntervalMs: 3000,
                 deadlineMs: 25 * 60 * 1000,
                 signal: ctrl.signal,
-                onStatus: (s) => {
-                  if (s === 'success' || s === 'failed') return
-                  const msg =
-                    ids.length > 1
-                      ? `云端 ${i + 1}/${ids.length} · ${s}`
-                      : `云端生成中 · ${s}`
-                  setGenHistory((prev) =>
-                    prev.map((h) =>
-                      h.id === item.id
-                        ? { ...h, status: 'running' as const, statusMessage: msg }
-                        : h,
-                    ),
-                  )
-                  try {
-                    const ui = readRunUi(item.toolKey)
-                    if (!ui.resultTaskId || ui.resultTaskId === item.id) {
-                      writeRunUi(item.toolKey, {
-                        isGenerating: true,
-                        runningTaskId: ui.runningTaskId || item.id,
-                        jobDisplayStatus: msg,
-                      })
-                      if (activeToolKeyRef.current === item.toolKey) setJobDisplayStatus(msg)
-                    }
-                  } catch { /* ignore */ }
-                },
+                apiKey: rhKey,
+                region: 'cn',
               })
-              const urls = Array.from(new Set((res.images || []).filter(Boolean)))
+              if (res.status !== 'success') throw new Error(res.error || '续接失败')
+              const urls = Array.from(new Set(
+                [res.url, ...((res.outputs || []).map((o) => o.url))].filter((u): u is string => typeof u === 'string' && !!u),
+              ))
               const picked = pickPrimaryResultUrl(item.toolKey, urls) || urls[0]
               if (picked) collected.push(picked)
               else failedMsgs.push(`任务 ${i + 1} 完成但没有成片`)
@@ -3052,94 +3043,81 @@ export function useWorkbench() {
     return tool.buildPrompt({ ...scalars, poseList })
   }, [tool, scalars, multiSlots])
 
-  // 运行提示严格跟顶栏选择走；未接入的路径点生成时弹窗拦截，绝不静默改道
+  // 运行提示（全部走云端）
   const outdoorSceneModeUi = String(scalars.outdoorSceneMode || 'free').toLowerCase()
   const outdoorFixedUi =
     outdoorSceneModeUi === 'fixed' ||
     outdoorSceneModeUi === 'fixed-bg' ||
     outdoorSceneModeUi === 'fixed_background'
-  const effectiveRuntimeMode: RuntimeMode =
-    runtimeMode === 'local'
-      ? 'local'
-      : runtimeMode === 'cloud'
-        ? 'cloud'
-        : (tool.backend === 'comfyui-local' ? 'local' : 'cloud')
   const outdoorPersonModeUi = String(scalars.personMode || 'single').toLowerCase() === 'multi' ? 'multi' : 'single'
   const priceText: string | null =
-    tool.toolKey === 'outdoor-shoot' && outdoorFixedUi && outdoorPersonModeUi === 'multi' && effectiveRuntimeMode === 'cloud'
+    tool.toolKey === 'outdoor-shoot' && outdoorFixedUi && outdoorPersonModeUi === 'multi'
       ? '固定背景多人 · 云端生成'
-      : tool.toolKey === 'outdoor-shoot' && outdoorFixedUi && effectiveRuntimeMode === 'cloud'
+      : tool.toolKey === 'outdoor-shoot' && outdoorFixedUi
         ? '固定背景 · 云端生成'
-        : tool.toolKey === 'outdoor-shoot' && outdoorFixedUi && effectiveRuntimeMode === 'local'
-          ? '固定背景 · 本机生成'
-          : tool.toolKey === 'color-swap' && effectiveRuntimeMode === 'cloud'
-            ? '一键换色 · 云端生成'
-            : tool.toolKey === 'person-three-view' && effectiveRuntimeMode === 'cloud'
-              ? '人物三视图 · 云端生成'
-              : effectiveRuntimeMode === 'local'
-                ? '本机生成（不扣费）'
-                : '云端生成'
+        : tool.toolKey === 'color-swap'
+          ? '一键换色 · 云端生成'
+          : tool.toolKey === 'person-three-view'
+            ? '人物三视图 · 云端生成'
+            : '云端生成'
 
   type PathBlockAlert = { title: string; description: string }
   const [pathBlockAlert, setPathBlockAlert] = useState<PathBlockAlert | null>(null)
 
-  /** 顶栏选了哪条路就检查哪条；未落地则返回拦截文案，禁止静默改道 */
+  /** 云端能力未配置时返回拦截文案，禁止静默改道 */
   function getUnsupportedPathAlert(
     toolKey: string,
-    mode: RuntimeMode,
     scalarMap: Record<string, string | boolean>,
   ): PathBlockAlert | null {
     const scene = String(scalarMap.outdoorSceneMode || 'free').toLowerCase()
     const isFixed =
       scene === 'fixed' || scene === 'fixed-bg' || scene === 'fixed_background'
-    if (mode === 'cloud') {
-      // 其它工具：若云端能力未配置，友好拦截（不暴露内部配置细节）
-      const t = getTool(toolKey)
-      if (t?.rhConfig?.rhWorkflows) {
-        let variant = String(scalarMap.bgMode || scalarMap.modelVariant || '1')
-        if (toolKey === 'face-upscale') {
-          const m = String(scalarMap.mode || 'upscale-only')
-          // 云端脸部修复只使用通用版；旧任务里的 personKey 不参与云端选型。
-          variant = m === 'upscale-only' ? 'upscale-only' : 'face-generic'
-        }
-        if (toolKey === 'outfit-change') {
-          const om = String(scalarMap.outfitMode || 'single')
-          const part = String(scalarMap.singlePart || 'top')
-          variant = om === 'multi' ? 'multi' : (part === 'bottom' ? 'bottom' : 'top')
-        }
-        if (toolKey === 'outdoor-shoot') {
-          const pm = String(scalarMap.personMode || 'single').toLowerCase() === 'multi' ? 'multi' : 'single'
-          if (isFixed) variant = pm === 'multi' ? 'fixed-multi' : 'fixed-single'
-          else variant = pm === 'multi' ? 'multi' : 'single'
-        }
-        let wf = t.rhConfig.rhWorkflows[variant]
-        if (!wf && variant === 'multi') wf = t.rhConfig.rhWorkflows['normal']
-        if (!wf || !String(wf.workflowId || '').trim()) {
-          if (toolKey === 'outdoor-shoot' && isFixed) {
-            return {
-              title:
-                variant === 'fixed-multi'
-                  ? '固定背景多人暂未接入'
-                  : '固定背景暂不支持当前云端方式',
-                description:
-                  variant === 'fixed-multi'
-                  ? '请上传 2～3 张替换人物后生成。'
-                  : '请把顶部切换到「本地」后再生成；若要用云端，也可先改选「自由外景」。',
-            }
-          }
-          return {
-            title: `「${t.name}」暂不支持云端`,
-            description: '请把顶部切换到「本地」后再生成。相关能力上线后会自动开放。',
-          }
-        }
+    const t = getTool(toolKey)
+    // 换衣 / 换脸 / 套图 / 局部重绘 / 扩图 的云端已统一走所选模型的 AIGC 标准接口，
+    // 不再依赖旧 rhWorkflows 工作流表；这里跳过旧表校验，避免历史标量或切换模型后
+    // 误弹「暂不支持云端」。模型与 Key 是否可用由提交链路按所选模型校验。
+    const usesCreativeAigcCloud =
+      toolKey === 'outfit-change' ||
+      toolKey === 'face-swap' ||
+      toolKey === 'model-set' ||
+      toolKey === 'retouch-inpaint' ||
+      toolKey === 'retouch-outpaint' ||
+      toolKey === 'pose-transfer'
+    if (!usesCreativeAigcCloud && t?.rhConfig?.rhWorkflows) {
+      let variant = String(scalarMap.bgMode || scalarMap.modelVariant || '1')
+      if (toolKey === 'face-upscale') {
+        const m = String(scalarMap.mode || 'upscale-only')
+        // 云端脸部修复只使用通用版；旧任务里的 personKey 不参与云端选型。
+        variant = m === 'upscale-only' ? 'upscale-only' : 'face-generic'
       }
-    }
-    if (mode === 'local') {
-      const t = getTool(toolKey)
-      if (t && !t.buildComfyWorkflow) {
+      if (toolKey === 'outfit-change') {
+        const om = String(scalarMap.outfitMode || 'single')
+        const part = String(scalarMap.singlePart || 'top')
+        variant = om === 'multi' ? 'multi' : (part === 'bottom' ? 'bottom' : 'top')
+      }
+      if (toolKey === 'outdoor-shoot') {
+        const pm = String(scalarMap.personMode || 'single').toLowerCase() === 'multi' ? 'multi' : 'single'
+        if (isFixed) variant = pm === 'multi' ? 'fixed-multi' : 'fixed-single'
+        else variant = pm === 'multi' ? 'multi' : 'single'
+      }
+      let wf = t.rhConfig.rhWorkflows[variant]
+      if (!wf && variant === 'multi') wf = t.rhConfig.rhWorkflows['normal']
+      if (!wf || !String(wf.workflowId || '').trim()) {
+        if (toolKey === 'outdoor-shoot' && isFixed) {
+          return {
+            title:
+              variant === 'fixed-multi'
+                ? '固定背景多人暂未接入'
+                : '固定背景暂不支持当前方式',
+            description:
+              variant === 'fixed-multi'
+                ? '请上传 2～3 张替换人物后生成。'
+                : '请先改选「自由外景」或换一种方式后再试。',
+          }
+        }
         return {
-          title: `「${t.name}」暂不支持本机生成`,
-          description: '请把顶部切换到「云端」后再生成。',
+          title: `「${t.name}」暂不支持当前方式`,
+          description: '相关能力上线后会自动开放，请更换选项后再试。',
         }
       }
     }
@@ -3277,49 +3255,6 @@ export function useWorkbench() {
     // 只回填表单，绝不碰 isGenerating / runningTaskId / 结果区。
     // 点「生成中」任务时若在这里清 running，右侧会误显示成完成态、左侧参数也会乱。
 
-    // 后台把本地 blob 重新上传到当前 ComfyUI，保证 fileName/serverUrl 可用
-    void reuploadRestoredImages(nextSlots, nextMulti, baseUrl)
-  }
-
-  async function reuploadRestoredImages(
-    slotMap: Record<string, SlotState>,
-    multiMap: Record<string, SlotItem[]>,
-    baseUrl: string,
-  ) {
-    // 单图
-    for (const [key, s] of Object.entries(slotMap)) {
-      if (!s?.file) continue
-      try {
-        const r = await uploadImageToComfy(s.file, baseUrl)
-        setSlots((prev) => {
-          const cur = prev[key]
-          if (!cur) return prev
-          return {
-            ...prev,
-            [key]: { ...cur, fileName: r.filename, status: 'done' },
-          }
-        })
-      } catch {
-        // 预览已回填；生成前还有兜底补传
-      }
-    }
-    // 多图
-    for (const [key, list] of Object.entries(multiMap)) {
-      for (const item of list || []) {
-        if (!item.file) continue
-        try {
-          const r = await uploadImageToComfy(item.file, baseUrl)
-          setMultiSlots((prev) => ({
-            ...prev,
-            [key]: (prev[key] || []).map((x) =>
-              x.id === item.id ? { ...x, serverUrl: r.filename, status: 'done' } : x,
-            ),
-          }))
-        } catch {
-          // 同上
-        }
-      }
-    }
   }
 
   // 切换工具时保存各自的表单（slots/multiSlots/scalars），互不干扰。
@@ -3551,31 +3486,6 @@ export function useWorkbench() {
     hydrateRunUiToView(activeToolKey)
   }, [tool, activeToolKey])
 
-  const refreshComfy = useCallback(async () => {
-    // 云端版本不依赖本机 ComfyUI：标记在线即可，避免 connection refused 刷屏
-    if (runtimeMode === 'cloud') {
-      setComfyOnline(true)
-      setRefreshing(false)
-      return
-    }
-    setRefreshing(true)
-    setComfyOnline(null)
-    const ok = await pingComfy(comfyUrl)
-    setComfyOnline(ok)
-    setTimeout(() => setRefreshing(false), 300)
-  }, [comfyUrl, runtimeMode])
-
-  // 初次加载 / 切换运行版本时检测一次；之后由用户手动「测试连接」触发
-  useEffect(() => {
-    refreshComfy()
-  }, [refreshComfy])
-
-  const setComfyUrl = useCallback((url: string) => {
-    const trimmed = url.replace(/\/$/, '')
-    setComfyBaseUrl(trimmed)
-    setComfyUrlState(trimmed)
-  }, [])
-
   function setScalar(key: string, value: string | boolean) {
     const toolKey = activeToolKeyRef.current
     const previous = scalarsLiveRef.current || {}
@@ -3759,22 +3669,10 @@ export function useWorkbench() {
   const setPrompt = useCallback(() => {}, [])
 
   async function uploadSlotFile(key: string, file: File) {
-    // 云端版本 / RH 工具：不上传到本地 ComfyUI，直接保存 File，生成时再走云端
-    const isRh = runtimeMode === 'cloud' || tool?.backend === 'runninghub'
+    // 云端生成直接保存 File，生成时再上传到云端
     const previewUrl = URL.createObjectURL(file)
-    if (isRh) {
-      // RH 工具不需要服务端文件名，直接用本地 name 作为 label 即可
-      setSlots((prev) => {
-        const next = { ...prev, [key]: { previewUrl, fileName: file.name, status: 'done' as UploadStatus, file } }
-        syncAccessorySwitches(next)
-        return next
-      })
-      return
-    }
-    // 本地 ComfyUI：不做即时上传，统一在 runGenerate 里按 targetBaseUrl 上传
-    // 避免用户状态栏地址与实际生成用平台不一致导致文件名对不上
     setSlots((prev) => {
-      const next = { ...prev, [key]: { previewUrl, fileName: null, status: 'done' as UploadStatus, file } }
+      const next = { ...prev, [key]: { previewUrl, fileName: file.name, status: 'done' as UploadStatus, file } }
       syncAccessorySwitches(next)
       return next
     })
@@ -3782,8 +3680,6 @@ export function useWorkbench() {
 
   function clearSlot(key: string) {
     setSlots((prev) => {
-      const old = prev[key]
-      if (old?.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(old.previewUrl)
       const next = { ...prev, [key]: { previewUrl: null, fileName: null, status: 'idle' as UploadStatus, file: null } }
       syncAccessorySwitches(next)
       return next
@@ -3810,7 +3706,6 @@ export function useWorkbench() {
       }))
       return { ...prev, [key]: [...cur, ...newItems] }
     })
-    // ComfyUI 单/多图都不在此上传，统一在 runGenerate 里按 targetBaseUrl 上传
   }
 
   function setMultiSlotItems(key: string, items: SlotItem[]) {
@@ -3869,15 +3764,6 @@ export function useWorkbench() {
           ? (scalarMap.personMode || 'single')
           : (scalarMap.bgMode || ''),
     )
-    // 本地棚拍 + 丁真：人物形象走工作流内置图，不强制上传槽
-    let modelPreset = String(scalarMap.modelPreset || '')
-    if (!modelPreset) {
-      try { modelPreset = localStorage.getItem('workbench_model_preset') || '' } catch { modelPreset = '' }
-    }
-    const dingzhenBuiltinPerson =
-      tool.toolKey === 'product-shoot' &&
-      runtimeMode === 'local' &&
-      (modelPreset === 'dingzhen' || modelPreset === '丁真' || !modelPreset)
     const hasSlotImage = (key: string) => {
       const s = slotMap[key]
       // file / 预览 / 已上传文件名 任一即可（生成前会补 File）
@@ -3892,11 +3778,9 @@ export function useWorkbench() {
       // 带 mode 限制的字段：当前模式不匹配就跳过
       if (f.mode && f.mode !== currentMode) continue
       if (f.type === 'image') {
-        if (dingzhenBuiltinPerson && f.key === 'personImage') continue
         // 换脸换背景（云端 AIGC）：只换背景时可以不传模特图，提示词也只生成换背景段落
         if (
           tool.toolKey === 'face-swap' &&
-          effectiveRuntimeMode === 'cloud' &&
           f.key === 'personImage' &&
           hasSlotImage('backgroundImage')
         ) continue
@@ -3932,8 +3816,9 @@ export function useWorkbench() {
       const people = (multiMap.personImages || []).filter(ready)
       if (people.length === 0) return '参考图'
       const garments = (multiMap.garmentImages || []).filter(ready)
+      const details = (multiMap.garmentDetailImages || []).filter(ready)
       const legacyGarment = hasSlotImage('topImage') || hasSlotImage('bottomImage')
-      if (garments.length === 0 && !legacyGarment) return '服装图'
+      if (garments.length === 0 && details.length === 0 && !legacyGarment) return '服装图'
     }
     // 模特套图：服装 / 模特由通用字段校验，这里兜住「三个角度都选了 0 张」与单次张数上限
     if (tool.toolKey === 'model-set') {
@@ -4057,8 +3942,7 @@ export function useWorkbench() {
     if (toolKey === 'color-swap') return '一键换色'
     if (toolKey === 'person-three-view') return '人物三视图'
     if (toolKey === 'pose-transfer') {
-      const ar = String(nextScalars.aspectRatio ?? '3:4')
-      return poseN > 0 ? `${ar} · ${poseN} 个姿势` : ar
+      return poseN > 1 ? `姿势迁移 · ${poseN} 个姿势` : '姿势迁移'
     }
     if (toolKey === 'product-shoot') {
       const ar = String(nextScalars.aspectRatio ?? '3:4')
@@ -4075,10 +3959,6 @@ export function useWorkbench() {
     )
     if (missing) {
       setErrorMsg(`请先填写：${missing}`)
-      return null
-    }
-    if (runtimeMode === 'local' && !comfyOnline) {
-      setErrorMsg('本机服务未连接，请先启动后再生成，或切换到云端')
       return null
     }
     // 入队时深拷贝当前表单；后续用户改表单 / 继续创建都不影响已排队任务
@@ -4111,18 +3991,8 @@ export function useWorkbench() {
     const q = localJobQueueRef.current[toolKey] || []
     q.push(job)
     localJobQueueRef.current[toolKey] = q
-    // 队列位次：若当前模块已在跑，则新任务是「第 q.length 位」；否则马上会被泵走
-    const cloudN = cloudRunningIdsRef.current[toolKey]?.size || 0
-    // 入队前 q 已 push 了本 job，所以用 q.length-1 看「前面还有几人」
-    const ahead = Math.max(0, q.length - 1)
-    const isCloudMode =
-      runtimeMode === 'cloud' ||
-      (runtimeMode !== 'local' && getTool(toolKey)?.backend === 'runninghub')
-    // 本地：有在跑/有排队就标 queued
-    // 云端直接尝试提交，由 RunningHub 根据账号权益决定是否排队；本地仍然串行。
-    const markQueued = !isCloudMode && (Boolean(readRunUi(toolKey).isGenerating) || cloudN > 0 || ahead > 0)
-    const queuePos = markQueued ? Math.max(1, ahead + 1) : 0
-    // 仅在用户点了「立即生成 / 加入排队」时写入最近任务（cover 只是缩略，不代表已有成片）
+    // 云端直接尝试提交，由 RunningHub 根据账号权益决定是否排队。
+    // 仅在用户点了「立即生成」时写入最近任务（cover 只是缩略，不代表已有成片）
     const pendingEntry: LocalHistoryItem = {
       id: jobId,
       toolKey,
@@ -4132,10 +4002,10 @@ export function useWorkbench() {
       scalars: { ...snapScalars },
       favorite: false,
       rating: 0,
-      status: markQueued ? 'queued' : 'running',
-      statusMessage: markQueued ? `排队中（第 ${queuePos || ahead + 1} 位）` : undefined,
+      status: 'running',
+      statusMessage: undefined,
       coverUrl,
-      title: markQueued ? job.title : String(job.title || '').replace(/排队/, '生成') || '生成中…',
+      title: String(job.title || '').replace(/排队/, '生成') || '生成中…',
       paramsSnapshot: {
         toolKey,
         scalars: { ...snapScalars },
@@ -4179,13 +4049,10 @@ export function useWorkbench() {
             }
           : undefined,
       }
-      localStorage.setItem('workbench_history_v1', JSON.stringify([slim, ...list].slice(0, 40)))
+      localStorage.setItem('workbench_history_v1', JSON.stringify(capHistoryForPersist([slim, ...list])))
     } catch { /* ignore */ }
-    // 不改表单、不打断当前结果预览；仅提示已入队
+    // 不改表单、不打断当前结果预览
     if (activeToolKeyRef.current === toolKey) {
-      if (markQueued) {
-        setJobDisplayStatus(`已加入排队（第 ${queuePos || ahead + 1} 位，有空位后自动开始）`)
-      }
       setErrorMsg(null)
     }
     try {
@@ -4199,25 +4066,16 @@ export function useWorkbench() {
     localQueuePumpingRef.current[toolKey] = true
     try {
       while (true) {
-        const isCloudMode =
-          runtimeMode === 'cloud' ||
-          (runtimeMode !== 'local' && getTool(toolKey)?.backend === 'runninghub')
-        // 本地：同一时间只跑 1 单（isGenerating 即占用）
         // 云端：全部直接尝试提交，实际并发由 RunningHub 判定。
-        if (!isCloudMode) {
-          if (readRunUi(toolKey).isGenerating) break
-        }
         const q = localJobQueueRef.current[toolKey] || []
         const next = q.shift()
         localJobQueueRef.current[toolKey] = q
         if (!next) break
-        // 云端先占坑，避免 fire-and-forget 时还没写 running 就连开超限
-        if (isCloudMode) {
-          const setIds = cloudRunningIdsRef.current[toolKey] || new Set<string>()
-          setIds.add(next.id)
-          cloudRunningIdsRef.current[toolKey] = setIds
-          bumpCloudRunningUi()
-        }
+        // 先占坑，避免 fire-and-forget 时还没写 running 就连开超限
+        const setIds = cloudRunningIdsRef.current[toolKey] || new Set<string>()
+        setIds.add(next.id)
+        cloudRunningIdsRef.current[toolKey] = setIds
+        bumpCloudRunningUi()
         // 只用快照开跑，绝不回填/覆盖当前表单——用户可继续改下一单并再次点生成
         setGenHistory((prev) =>
           prev.map((h) =>
@@ -4257,27 +4115,19 @@ export function useWorkbench() {
           promptOverride: next.prompt,
           fromQueue: true as const,
         }
-        if (isCloudMode) {
-          // 云端不等本单结束，立刻尝试提交下一单。
-          void runGenerate(runArgs).finally(() => {
-            queueMicrotask(() => {
-              try { void pumpLocalQueue(toolKey) } catch { /* ignore */ }
-            })
+        // 云端不等本单结束，立刻尝试提交下一单。
+        void runGenerate(runArgs).finally(() => {
+          queueMicrotask(() => {
+            try { void pumpLocalQueue(toolKey) } catch { /* ignore */ }
           })
-          // 让 cloudRunningIds 有机会被 runGenerate 写入
-          await new Promise((r) => setTimeout(r, 0))
-          continue
-        }
-        await runGenerate(runArgs)
+        })
+        // 让 cloudRunningIds 有机会被 runGenerate 写入
+        await new Promise((r) => setTimeout(r, 0))
       }
     } finally {
       localQueuePumpingRef.current[toolKey] = false
       // 跑完若又有新入队，再泵一轮
-      const isCloudMode2 =
-        runtimeMode === 'cloud' ||
-        (runtimeMode !== 'local' && getTool(toolKey)?.backend === 'runninghub')
-      const canMore = isCloudMode2 || !readRunUi(toolKey).isGenerating
-      if ((localJobQueueRef.current[toolKey] || []).length && canMore) {
+      if ((localJobQueueRef.current[toolKey] || []).length) {
         void pumpLocalQueue(toolKey)
       }
     }
@@ -4373,65 +4223,54 @@ export function useWorkbench() {
     // 兼容旧调用名
     const failAndRequeue = failAndStop
 
-    // 顶栏选哪条就走哪条；未接入路径在 handleGenerate 已弹窗拦截，这里不再静默改道
-    const isRh = runtimeMode === 'cloud' || (runtimeMode !== 'local' && tool.backend === 'runninghub')
-    const comfyLike = !activeProvider?.protocol || activeProvider.protocol === 'comfyui'
-    const targetBaseUrl = isRh
-      ? ''
-      : (activeProvider?.baseUrl && comfyLike)
-        ? activeProvider.baseUrl.replace(/\/+$/, '')
-        : comfyUrl
-    const targetApiKey = isRh ? '' : (comfyLike && activeProvider?.apiKey) || comfyApiKey
-    const usingRemote = Boolean(activeProvider?.baseUrl && comfyLike)
-
-    // 云端外层调用：线上使用 VibeX 登录态，本地使用 RunningHub 设置中的 Key。
-    const isRhTool = isRh
+    // 全部工具统一走云端（RunningHub / AIGC 标准接口）；未接入路径在 handleGenerate 已弹窗拦截
+    const isRhTool = true
     let rhCfg: ReturnType<typeof loadRhConfig> | null = null
     let rhApiKey = ''
     let rhBaseUrl = 'https://www.runninghub.cn'
-    if (isRhTool) {
-      rhCfg = loadRhConfig()
-      // VibeX 线上环境由登录态隐式提供 Key；本地运行的上传、提交、查询、取消
-      // 始终只使用国内站 RH 币 Key。工作流内部节点的钱包 Key 单独注入，不能混用。
-      rhApiKey = getActiveKey(rhCfg)
-      // 换衣/换脸现在走 AIGC 标准模型接口（国内站企业级-共享 API Key）
-      const creativeAigcTool =
-        tool.toolKey === 'outfit-change' ||
-        tool.toolKey === 'face-swap' ||
-        tool.toolKey === 'model-set' ||
-        tool.toolKey === 'retouch-inpaint'
-      if (creativeAigcTool) {
-        if (!creativeAigcKey(rhCfg) && !getRhAccessToken()) {
-          failAndRequeue(CREATIVE_AIGC_KEY_HINT)
-          return
-        }
-      } else if (!rhApiKey.trim() && !getRhAccessToken()) {
-        failAndRequeue('国内站 RH 币 Key 缺失或无效，请到「API 设置 → RunningHub」填写')
+    rhCfg = loadRhConfig()
+    // VibeX 线上环境由登录态隐式提供 Key；本地运行的上传、提交、查询、取消
+    // 始终只使用国内站 RH 币 Key。工作流内部节点的钱包 Key 单独注入，不能混用。
+    rhApiKey = getActiveKey(rhCfg)
+    // 换衣/换脸现在走 AIGC 标准模型接口（国内站企业级-共享 API Key）
+    const creativeAigcTool =
+      tool.toolKey === 'outfit-change' ||
+      tool.toolKey === 'face-swap' ||
+      tool.toolKey === 'model-set' ||
+      tool.toolKey === 'retouch-inpaint' ||
+      tool.toolKey === 'retouch-outpaint' ||
+      tool.toolKey === 'pose-transfer'
+    if (creativeAigcTool) {
+      // 全能图片 V3 / V2.1 / 2.0 低价版走 runow 网页通道，站点与 Key 按模型解析
+      // （由上传/提交链路校验并提示），不能拿「国内站企业级共享 Key」一刀切拦截。
+      const modelKeyByTool: Record<string, string> = {
+        'outfit-change': 'outfitModel',
+        'face-swap': 'faceModel',
+        'model-set': 'msModel',
+        'retouch-inpaint': 'inpaintModel',
+        'retouch-outpaint': 'outpaintModel',
+        'pose-transfer': 'poseModel',
+      }
+      const pickedSlug = resolveCreativeSlug(
+        String(scalars[modelKeyByTool[tool.toolKey] || ''] ?? ''),
+        'image',
+        CREATIVE_MODEL_DEFS,
+      )
+      if (!isRunowChannelSlug(pickedSlug) && !creativeAigcKey(rhCfg) && !getRhAccessToken()) {
+        failAndRequeue(CREATIVE_AIGC_KEY_HINT)
         return
       }
-      // eslint-disable-next-line no-console
-      console.log('[RH] cloud request ready', {
-        toolKey: tool.toolKey,
-        workflowMode: runtimeMode,
-        hasCoinKey: Boolean(getActiveKey(rhCfg)),
-        hasWalletKey: Boolean(getActiveWalletKey(rhCfg)),
-        authSource: 'coin',
-      })
-    } else {
-      // 本地版本：要求本机服务在线，或 API 设置里配了远程兼容平台
-      if (!usingRemote && !comfyOnline) {
-        failAndRequeue('本机服务未连接，请先启动后再生成，或切换到云端')
-        return
-      }
-      if (usingRemote && !activeProvider?.apiKey) {
-        failAndRequeue('当前平台密钥未填写，请先到「平台设置」补全')
-        return
-      }
-      if (!tool.buildComfyWorkflow) {
-        failAndRequeue(`「${tool.name}」暂不支持本机生成，请切换到云端后再试`)
-        return
-      }
+    } else if (!rhApiKey.trim() && !getRhAccessToken()) {
+      failAndRequeue('国内站 RH 币 Key 缺失或无效，请到「API 设置 → RunningHub」填写')
+      return
     }
+    // eslint-disable-next-line no-console
+    console.log('[RH] cloud request ready', {
+      toolKey: tool.toolKey,
+      hasCoinKey: Boolean(getActiveKey(rhCfg)),
+      hasWalletKey: Boolean(getActiveWalletKey(rhCfg)),
+      authSource: 'coin',
+    })
 
     const runToolKey = tool.toolKey
     // 队列任务用入队时的快照，避免用户改表单影响排队中的任务
@@ -4439,24 +4278,8 @@ export function useWorkbench() {
     const runMulti = opts?.multiOverride || multiSlots
     const runScalars = opts?.scalarsOverride || scalars
     const runPrompt = opts?.promptOverride != null ? opts.promptOverride : prompt
-    // 只锁当前模块；其他模块可继续点生成
-    // 本地批量工具：一点生成就先铺结果格（生成中/排队中），不要等上传完才显示
-    const prefillMultiKey =
-      runToolKey === 'face-upscale' ? 'images'
-      : runToolKey === 'face-swap' ? 'poseBgImages'
-      : runToolKey === 'outfit-change' ? 'personImages'
-      : null
-    const prefillFiles = prefillMultiKey
-      ? ((opts?.multiOverride || multiSlots)[prefillMultiKey] || []).filter((i: any) => i?.file)
-      : []
-    const prefillOutputs: ResultItem[] =
-      !isRhTool && prefillFiles.length > 0
-        ? prefillFiles.map((_, i) => ({
-            url: '',
-            status: (i === 0 ? 'processing' : 'pending') as ResultItem['status'],
-            elapsed: 0,
-          }))
-        : []
+    // 云端结果区由任务状态直接驱动，不再预先铺占位格
+    const prefillOutputs: ResultItem[] = []
 
     let runCtrl: AbortController | null = null
 
@@ -4537,8 +4360,7 @@ export function useWorkbench() {
         })
       }
     }
-    // 跟本次 isRhTool 一致：固定背景等强制本机时不算云端并发
-    const isCloudConcurrentRun = Boolean(isRhTool)
+    const isCloudConcurrentRun = true
     const setRunGenerating = (v: boolean) => {
       if (v) {
         writeRunUi(runToolKey, { isGenerating: true, runningTaskId: localTaskId })
@@ -4825,7 +4647,7 @@ export function useWorkbench() {
       // 上传的槽位图按顺序进 imageUrls，与提示词里的 @图1 / @图2 / @图3 对应。
       if (
         isRhTool &&
-        (runToolKey === 'outfit-change' || runToolKey === 'face-swap' || runToolKey === 'model-set' || runToolKey === 'retouch-inpaint')
+        (runToolKey === 'outfit-change' || runToolKey === 'face-swap' || runToolKey === 'model-set' || runToolKey === 'retouch-inpaint' || runToolKey === 'retouch-outpaint' || runToolKey === 'pose-transfer')
       ) {
         runCtrl = new AbortController()
         // AIGC 是纯 API 调用，取消不了远端任务，所以只做耗时计时
@@ -4840,7 +4662,7 @@ export function useWorkbench() {
         // 循环里的闭包（续拍调用）拿不到上面的非空收窄，这里先抓一个本地引用
         const ctrl = runCtrl
         const plan = await buildCreativeAigcPlan({
-          toolKey: runToolKey as 'outfit-change' | 'face-swap' | 'model-set' | 'retouch-inpaint',
+          toolKey: runToolKey as 'outfit-change' | 'face-swap' | 'model-set' | 'retouch-inpaint' | 'retouch-outpaint' | 'pose-transfer',
           slots: runSlots,
           multiSlots: runMulti,
           scalars: runScalars,
@@ -4849,10 +4671,13 @@ export function useWorkbench() {
           prompt: String(runScalars.prompt ?? runPrompt ?? ''),
         })
         setRunStatus('上传参考图…')
+        // 站点与 Key 跟着所选模型走：Seedream 走 CN 站；全能图片V3 优先走 runow 网页通道
+        // （参考图仍上传 CN 站），没配 runow 令牌才回退全球站（国际站 Key）。
+        const runAuth = await creativeRunAuth(plan.slug)
         const uploaded = await uploadCreativeAigcFiles(plan.jobs, runCtrl.signal, (done, total) => {
           setRunStatus(`上传参考图 ${done}/${total}…`)
-        })
-        const walletKey = creativeAigcKey(loadRhConfig())
+        }, { slug: plan.slug })
+        const walletKey = runAuth.apiKey
         const finalImages: string[] = []
         /** 状态文案用板块名（自由换衣 / 换脸换背景），不再把模型 slug 写给用户看；修图类工具用自身名字 */
         const runLabel = boardByToolKey(runToolKey)?.name || getTool(runToolKey)?.name || '生成'
@@ -4867,6 +4692,15 @@ export function useWorkbench() {
           setRunStatus(plan.jobs.length > 1
             ? `${runLabel}中 ${i + 1}/${plan.jobs.length}…`
             : `${runLabel}中…`)
+          // 后端会把 clientTaskId 当 task_id 落库；提交前就把它绑到本地历史，
+          // 这样刷新/切走后还能按同一个 id 续查任务、把成片找回来。
+          const jobTaskId = i === 0 ? localTaskId : `${localTaskId}-b${i}`
+          bindRhTaskToHistory(setGenHistory, {
+            taskId: localTaskId,
+            rhTaskId: jobTaskId,
+            append: i > 0,
+            toolKey: runToolKey,
+          })
           const urls = await runCreativeAigcJob({
             slug: plan.slug,
             prompt: job.prompt,
@@ -4876,7 +4710,16 @@ export function useWorkbench() {
             page: runToolKey,
             apiKey: walletKey,
             signal: ctrl.signal,
+            clientTaskId: jobTaskId,
           })
+          // 防呆：套图参考是编辑底图，模型若把图1原样返回，后面的任务也必然白烧积分。
+          // 第一张就与底图几乎一致时立刻中止整批，明确报错，不把废图当成功结果展示。
+          if (runToolKey === 'model-set' && urls[0] && job.files[0]) {
+            const identical = await imagesLookIdentical(job.files[0], urls[0])
+            if (identical === true) {
+              throw new Error('生成结果与套图参考图几乎完全相同（模型直接复读了参考图），已中止后续任务。请重试或换一张套图参考图；本次已消耗的积分无法退回。')
+            }
+          }
           finalImages.push(...urls)
           if (i === 0) setRunUrl(urls[0])
           setRunOutputs((prev) => prev.map((it, idx) =>
@@ -4930,17 +4773,12 @@ export function useWorkbench() {
         }
       }
 
-      // 生成前兜底：
-      // 1) 历史/素材库回填可能只有 previewUrl 没有 File → 先补成 File
-      // 2) 本地已有预览但还没 serverUrl 的图，再补传到 Comfy
-      // runninghub backend 不需要上传到 ComfyUI，直接用 File 对象
+      // 生成前兜底：历史/素材库回填可能只有 previewUrl 没有 File → 先补成 File
       // 优先用队列快照，避免 React setState 尚未刷进闭包
       let nextMulti = { ...runMulti }
       let nextSlots = { ...runSlots }
       const scalars = runScalars
-      const multiSlots = runMulti
       const slots = runSlots
-      const prompt = runPrompt
 
       // 先把「有预览无 File」的槽位补成真实 File（排队快照 / 历史回填常见）
       {
@@ -4967,97 +4805,9 @@ export function useWorkbench() {
         }
       }
 
-      if (!isRhTool) {
-        for (const f of tool.fields.filter((x) => x.type === 'images')) {
-          const list = nextMulti[f.key] || []
-          const fixed: SlotItem[] = []
-          for (const item of list) {
-            // 仍无 file：可能预览已失效
-            if (!item.file || item.file.size < 32) {
-              // 有本地 Comfy 文件名可直接用，不必 File
-              if (item.serverUrl && !/^https?:\/\//i.test(item.serverUrl) && !item.serverUrl.startsWith('blob:')) {
-                fixed.push({ ...item, status: 'done' })
-                continue
-              }
-              fixed.push({ ...item, status: 'error', serverUrl: undefined })
-              continue
-            }
-            // 单/多图一致：不再信任旧 serverUrl，按当前 targetBaseUrl 重新上传
-            try {
-              const r = await uploadImageToComfy(item.file, targetBaseUrl)
-              fixed.push({ ...item, serverUrl: r.filename, status: 'done' as const })
-            } catch (e) {
-              fixed.push({ ...item, serverUrl: undefined, status: 'error' as const })
-              setRunError(`批量图上传失败：${e instanceof Error ? e.message : '未知错误'}`)
-              throw e
-            }
-          }
-          nextMulti = { ...nextMulti, [f.key]: fixed }
-        }
-      }
-      // 排队任务用快照跑，绝不能把上传后的 serverUrl 写回用户正在编辑的表单
-      if (!opts?.fromQueue && nextMulti !== multiSlots) setMultiSlots(nextMulti)
-
-      if (!isRhTool) {
-        for (const f of tool.fields.filter((x) => x.type === 'image')) {
-          const s = nextSlots[f.key]
-          if (!s) continue
-          if (!s.file || s.file.size < 32) {
-            // 已有本地文件名也可
-            if (s.fileName && !/^https?:\/\//i.test(s.fileName)) {
-              nextSlots = { ...nextSlots, [f.key]: { ...s, status: 'done' as const } }
-            }
-            continue
-          }
-          // 不再信任缓存的 fileName（可能是别的平台/上次 ComfyUI 启动时的名字）
-          // 只要 file 在，就按当前 targetBaseUrl 重新上传，文件名才跟平台对得上
-          try {
-            const r = await uploadImageToComfy(s.file, targetBaseUrl)
-            nextSlots = {
-              ...nextSlots,
-              [f.key]: { ...s, fileName: r.filename, status: 'done' as const },
-            }
-          } catch (e) {
-            nextSlots = { ...nextSlots, [f.key]: { ...s, fileName: null, status: 'error' as const } }
-            setRunError(`「${f.label}」上传失败：${e instanceof Error ? e.message : '未知错误'}`)
-            throw e
-          }
-        }
-      }
-      if (!opts?.fromQueue && nextSlots !== slots) setSlots(nextSlots)
-
       // 用补传后的最新状态 + 本次任务 scalar 做校验（配饰开关关 → 不要求对应图）
       const missing = validateRequired(nextSlots, nextMulti, scalars)
       if (missing) throw new Error(`请先填写/上传「${missing}」`)
-
-      // 收集上传后的文件名：关掉的配饰不传文件名（工作流侧用占位）
-      // 排队任务用入队时的 scalars，避免用户改了下一单的配饰开关影响本任务
-      const uploadedFilenames: Record<string, string> = {}
-      for (const f of tool.fields.filter((x) => x.type === 'image')) {
-        if (!isImageFieldNeeded(f.key, scalars)) continue
-        const s = nextSlots[f.key]
-        if (s?.status === 'done' && s.fileName) uploadedFilenames[f.key] = s.fileName
-      }
-      // 背景：未上传则用 public/defaults/bg.png 兜底（你工作流里的白底背景）
-      {
-        const s = nextSlots.bgImage
-        if (s?.status === 'done' && s.fileName) {
-          uploadedFilenames.bgImage = s.fileName
-        } else {
-          const defaultFile =
-            (await fetchDefaultBackgroundFile()) || makeFallbackBackgroundFile()
-          try {
-            const r = await uploadImageToComfy(defaultFile, targetBaseUrl)
-            uploadedFilenames.bgImage = r.filename
-          } catch {
-            // 上传失败也不阻塞：工作流侧已有占位逻辑
-          }
-        }
-      }
-      const multiUploadedFilenames: Record<string, string[]> = {}
-      for (const f of tool.fields.filter((x) => x.type === 'images')) {
-        multiUploadedFilenames[f.key] = (nextMulti[f.key] || []).filter((i) => i.serverUrl).map((i) => i.serverUrl as string)
-      }
 
       // RunningHub backend：RH AI 应用（走 /api/aigc/ai-app/<slug> 路由，如换脸）
       if (isRhTool && tool.rhConfig?.aiApp && tool.rhConfig.aiAppSlug) {
@@ -5187,10 +4937,10 @@ export function useWorkbench() {
             throw new Error('外景该模式暂未开通，请先完善参考图与选项，或换一种方式生成')
           }
           if (tool.toolKey === 'person-three-view') {
-            throw new Error('人物三视图云端暂未开通，请切换到本地后再试')
+            throw new Error('人物三视图暂未开通，请稍后再试')
           }
           if (tool.toolKey === 'color-swap') {
-            throw new Error('一键换色云端暂未开通，请切换到本地后再试')
+            throw new Error('一键换色暂未开通，请稍后再试')
           }
           const versionLabel =
             variant === 'multi' || variant === 'normal' ? '多件换装'
@@ -6597,1543 +6347,6 @@ export function useWorkbench() {
         return
       }
 
-      console.log('[workbench] 提交生成', {
-        targetBaseUrl,
-        runtimeMode,
-        tool: tool.toolKey,
-        uploadedFilenames,
-        multiUploadedFilenames,
-      })
-
-      // 取消控制器：
-      // - 本地：同模块串行，新开跑前可中断旧的
-      // - 云端：按任务并发，绝不 abort 其它正在跑的单
-      // 以 isRhTool 为准（固定背景强制本机时走串行，不进 cloudRunning）
-      runCtrl = new AbortController()
-      const isCloudConcurrent = Boolean(isRhTool)
-      if (isCloudConcurrent) {
-        abortByTaskRef.current[localTaskId] = runCtrl
-        const setIds = cloudRunningIdsRef.current[runToolKey] || new Set<string>()
-        setIds.add(localTaskId)
-        cloudRunningIdsRef.current[runToolKey] = setIds
-        bumpCloudRunningUi()
-        // 兼容：tool 级 ref 指向「最新一单」，取消按钮默认取消最新
-        bindAbort(runCtrl)
-      } else {
-        // 本地串行：只在「非队列接力」时中断旧单。
-        // 队列自动开下一单时上一单已正常结束，再 abort 会误伤刚绑定的控制器/竞态。
-        if (!opts?.fromQueue) {
-          abortByToolRef.current[runToolKey]?.abort()
-        }
-        bindAbort(runCtrl)
-      }
-
-      // 棚拍/换脸/换装本地工作流内含 RH 生图节点：apiKey 要注国际站钱包/币 Key，不是 Comfy 地址密钥
-      let wfApiKey = targetApiKey
-      if (
-        tool.toolKey === 'product-shoot' ||
-        tool.toolKey === 'face-swap' ||
-        tool.toolKey === 'outfit-change' ||
-        tool.toolKey === 'outdoor-shoot' ||
-        tool.toolKey === 'person-three-view' ||
-        tool.toolKey === 'flat-to-3d'
-      ) {
-        const cfg = loadRhConfig()
-        wfApiKey = getAiWalletKey(cfg) || targetApiKey
-        if (!String(wfApiKey || '').trim()) {
-          const tip =
-            tool.toolKey === 'face-swap' ? '本地换脸'
-            : tool.toolKey === 'outfit-change' ? '换装'
-            : tool.toolKey === 'outdoor-shoot' ? '本地外景'
-            : tool.toolKey === 'person-three-view' ? '本地三视图'
-            : tool.toolKey === 'flat-to-3d' ? '本地平铺转3D'
-            : '本地棚拍'
-          throw new Error(`${tip}需要先配置云端计费密钥，请到「平台设置」补全`)
-        }
-      }
-
-      // 只认当前工具最终 SaveImage，禁止把全模块节点拼进 preferred（会一次收多张串图）
-      const saveNodeIds = (() => {
-        try {
-          if (tool.toolKey === 'outdoor-shoot') {
-            const sceneMode = String(scalars.outdoorSceneMode || '').toLowerCase()
-            const fixed = sceneMode === 'fixed' || sceneMode === 'fixed-bg' || sceneMode === 'fixed_background'
-            return listOutdoorShootLocalSaveNodeIds(fixed).map(String)
-          }
-          if (tool.toolKey === 'color-swap') return listColorSwapLocalSaveNodeIds().map(String)
-          if (tool.toolKey === 'person-three-view') return listPersonThreeViewLocalSaveNodeIds().map(String)
-          if (tool.toolKey === 'flat-to-3d') return listFlatTo3dLocalSaveNodeIds().map(String)
-          if (tool.toolKey === 'product-shoot') return [...listProductShootLocalSaveNodeIds(), '134'].map(String)
-          if (tool.toolKey === 'face-upscale') return listFaceUpscaleLocalSaveNodeIds().map(String)
-          if (tool.toolKey === 'pose-transfer') return listPoseTransferLocalSaveNodeIds().map(String)
-          if (tool.toolKey === 'face-swap') return listFaceSwapLocalSaveNodeIds().map(String)
-          if (tool.toolKey === 'outfit-change') return listOutfitChangeLocalSaveNodeIds().map(String)
-        } catch { /* fallthrough */ }
-        return Array.from(new Set([
-          ...listProductShootLocalSaveNodeIds(),
-          '134',
-          ...listFaceUpscaleLocalSaveNodeIds(),
-          ...listPoseTransferLocalSaveNodeIds(),
-          ...listFaceSwapLocalSaveNodeIds(),
-          ...listOutfitChangeLocalSaveNodeIds(),
-          ...listOutdoorShootLocalSaveNodeIds(),
-          ...listColorSwapLocalSaveNodeIds(),
-          ...listPersonThreeViewLocalSaveNodeIds(),
-          ...listFlatTo3dLocalSaveNodeIds(),
-        ].map(String)))
-      })()
-
-      // 本地批量：高清/换脸/换装按张串行；结果区第1张生成中，其余排队中
-      if (tool.toolKey === 'outfit-change') {
-        const variant = resolveOutfitLocalVariant(scalars)
-        const sourcePersonNames = (multiUploadedFilenames.personImages || []).filter(Boolean)
-        if (sourcePersonNames.length === 0) throw new Error('请先上传待换装图片')
-        // 批量排产：每张参考图按「每张出图张数」重复提交（工作流每次随机 seed，产出不同成片）。
-        // 总任务数 = 参考图张数 × 每张出图张数，与界面上的张数 / 费用计算保持一致。
-        const outfitPerImageCount = parseOutfitPerImageCount(scalars.outfitCount)
-        const personNames = outfitPerImageCount > 1
-          ? sourcePersonNames.flatMap((name) => Array.from({ length: outfitPerImageCount }, () => name))
-          : sourcePersonNames
-        if (variant === 'top' && !uploadedFilenames.topImage) throw new Error('请先上传上衣')
-        if (variant === 'bottom' && !uploadedFilenames.bottomImage) throw new Error('请先上传下装')
-        if (variant === 'multi') {
-          if (!uploadedFilenames.topImage) throw new Error('请先上传上衣')
-          if (!uploadedFilenames.bottomImage) throw new Error('请先上传下装')
-        }
-        const variantLabel = variant === 'multi' ? '多件' : variant === 'bottom' ? '下装' : '上装'
-        // 只认当前变体最终 SaveImage，避免串到其他模块/其他变体节点
-        const outfitSaveNodeIds = [
-          OUTFIT_LOCAL_META[variant]?.saveNode,
-          ...listOutfitChangeLocalSaveNodeIds(),
-        ].filter(Boolean) as string[]
-        const total = personNames.length
-        const startedAt = Date.now()
-        const elapsedTimer = window.setInterval(
-          () => setRunElapsed(Math.floor((Date.now() - startedAt) / 1000)),
-          1000,
-        )
-        setRunOutputs(personNames.map((_, i) => ({
-          url: '',
-          status: (i === 0 ? 'processing' : 'pending') as ResultItem['status'],
-          elapsed: 0,
-        })))
-        setRunUrl(null)
-        setRunStatus(
-          total > 1
-            ? `换装（${variantLabel}）处理中（1/${total}，其余排队）…`
-            : `换装（${variantLabel}）…`,
-        )
-        const doneUrls: string[] = []
-        const batchErrors: string[] = []
-        try {
-          for (let i = 0; i < total; i++) {
-            if (runCtrl.signal.aborted) throw new DOMException('已取消', 'AbortError')
-            const personName = personNames[i]
-            setRunOutputs((prev) => personNames.map((_, j) => {
-              if (doneUrls[j]) return { url: doneUrls[j], status: 'done' as const, elapsed: prev[j]?.elapsed || 0 }
-              if (j === i) return { url: '', status: 'processing' as const, elapsed: 0 }
-              if (prev[j]?.status === 'failed') return { ...prev[j], url: '', status: 'failed' as const }
-              return { url: '', status: 'pending' as const, elapsed: 0 }
-            }))
-            setRunStatus(
-              total > 1
-                ? `换装（${variantLabel}）第 ${i + 1}/${total} 张，其余排队…`
-                : `换装（${variantLabel}）…`,
-            )
-            try {
-              const wf = buildOutfitChangeLocalWorkflow({
-                uploadedFilenames,
-                multiUploadedFilenames: {
-                  ...multiUploadedFilenames,
-                  personImages: [personName],
-                },
-                scalars,
-                apiKey: wfApiKey,
-                personFilename: personName,
-              })
-              const promptId = await queuePrompt(wf, targetBaseUrl)
-              bindComfyPromptToHistory(setGenHistory, {
-                taskId: localTaskId,
-                promptId,
-                baseUrl: targetBaseUrl,
-                expectMin: 1,
-                saveNodeIds,
-              })
-              setRunTaskId(localTaskId)
-              const res = await pollForResult(promptId, {
-                intervalMs: 1500,
-                deadlineMs: 25 * 60 * 1000,
-                signal: runCtrl.signal,
-                onStatus: (t) =>
-                  setRunStatus(
-                    total > 1
-                      ? `第 ${i + 1}/${total} 张：${t || '生成中'}（其余排队）`
-                      : (t || `换装（${variantLabel}）…`),
-                  ),
-                onElapsed: () => setRunElapsed(Math.floor((Date.now() - startedAt) / 1000)),
-                saveNodeIds: outfitSaveNodeIds,
-                expectMinImages: 1,
-                baseUrl: targetBaseUrl,
-                onImages: (partial) => {
-                  if (!partial?.length) return
-                  const url = partial[0]
-                  setRunOutputs((prev) => {
-                    const next = prev.map((it) => ({ ...it }))
-                    while (next.length < total) next.push({ url: '', status: 'pending' as const, elapsed: 0 })
-                    next[i] = { url, status: 'done', elapsed: next[i]?.elapsed || 0 }
-                    return next
-                  })
-                  if (!readRunUi(runToolKey).resultUrl) setRunUrl(url)
-                },
-              })
-              let url = res.images?.[0] || ''
-              if (!url) throw new Error('没有产出图片')
-              const mats = await materializeLocalResultUrls([url])
-              url = mats[0] || url
-              doneUrls[i] = url
-              setRunOutputs((prev) => {
-                const next = prev.map((it) => ({ ...it }))
-                while (next.length < total) next.push({ url: '', status: 'pending' as const, elapsed: 0 })
-                next[i] = { url, status: 'done', elapsed: next[i]?.elapsed || 0 }
-                return next
-              })
-              if (!readRunUi(runToolKey).resultUrl) setRunUrl(url)
-              const partialDone = doneUrls.filter(Boolean)
-              setGenHistory((prev) =>
-                prev.map((h) =>
-                  h.id === localTaskId
-                    ? {
-                        ...h,
-                        images: partialDone,
-                        coverUrl: partialDone[0] || h.coverUrl || null,
-                        status: 'running' as const,
-                        statusMessage: total > 1 ? `已完成 ${partialDone.length}/${total} 张` : '生成中',
-                        title: total > 1 ? `${tool.name} · ${partialDone.length}/${total} 张` : h.title,
-                      }
-                    : h,
-                ),
-              )
-            } catch (itemErr) {
-              if (itemErr instanceof DOMException && itemErr.name === 'AbortError') throw itemErr
-              const rawItemMsg = itemErr instanceof Error ? itemErr.message : '生成失败'
-              const msg = friendlyBatchError(rawItemMsg, runToolKey)
-              batchErrors.push(msg)
-              setRunOutputs((prev) => {
-                const next = prev.map((it) => ({ ...it }))
-                while (next.length < total) next.push({ url: '', status: 'pending' as const, elapsed: 0 })
-                next[i] = { url: '', status: 'failed', error: msg, elapsed: next[i]?.elapsed || 0 }
-                return next
-              })
-              console.warn('[local][outfit-change] batch item failed', i, msg)
-            }
-          }
-        } finally {
-          window.clearInterval(elapsedTimer)
-        }
-        const finalImages = doneUrls.filter(Boolean)
-        if (finalImages.length === 0) {
-          const tip = batchErrors[0] || '没有产出图片'
-          throw new Error(total > 1 ? `全部 ${total} 张都失败了：${tip}` : tip)
-        }
-        setRunUrl(finalImages[0])
-        setRunOutputs(personNames.map((_, j) => {
-          if (doneUrls[j]) return { url: doneUrls[j], status: 'done' as const, elapsed: 0 }
-          return { url: '', status: 'failed' as const, error: batchErrors[0] || '未生成', elapsed: 0 }
-        }))
-        const failN = batchErrors.length
-        setRunStatus(
-          failN > 0
-            ? `已完成（成功 ${finalImages.length}/${total}，失败 ${failN}）`
-            : total > 1
-              ? `已完成（${finalImages.length} 张）`
-              : '已完成',
-        )
-        if (failN > 0) setRunError(null)
-        const paramsSnapshot: ParamsSnapshot = {
-          toolKey: tool.toolKey,
-          scalars: { ...scalars },
-          uploadedFilenames: { ...uploadedFilenames },
-          multiUploadedFilenames: { ...multiUploadedFilenames },
-          prompt,
-        }
-        const coverUrl = finalImages[0] || nextSlots.topImage?.previewUrl || nextSlots.bottomImage?.previewUrl || null
-        const title = `${tool.name} · ${variantLabel}${total > 1 ? ` · ${finalImages.length}张` : ''}`
-        const histId = localTaskId
-        setRunTaskId(histId)
-        setGenHistory((prev) =>
-          prev.map((h) =>
-            h.id === histId
-              ? {
-                  ...h,
-                  images: finalImages,
-                  paramsSnapshot,
-                  coverUrl,
-                  title,
-                  status: 'succeeded' as const,
-                  statusMessage: failN > 0 ? `成功 ${finalImages.length}/${total}，失败 ${failN}` : undefined,
-                  hasResult: finalImages.length > 0,
-                  resultCount: finalImages.length || undefined,
-                }
-              : h,
-          ),
-        )
-        void persistHistoryDataUrls(histId, finalImages, setGenHistory)
-        void (async () => {
-          const uploadedImages: Record<string, SnapshotImage> = {}
-          for (const [key, s] of Object.entries(nextSlots || {})) {
-            if (s?.file) {
-              uploadedImages[key] = {
-                filename: (s.file as File).name,
-                blob: s.file as File,
-                mime: (s.file as File).type || 'image/png',
-              }
-            }
-          }
-          const multiUploadedImages: Record<string, SnapshotImage[]> = {}
-          const people = (nextMulti.personImages || []).filter((item) => item?.file)
-          if (people.length) {
-            multiUploadedImages.personImages = people.map((item, i) => ({
-              filename: (item.file as File).name || `person-${i + 1}.png`,
-              blob: item.file as File,
-              mime: (item.file as File).type || 'image/png',
-            }))
-          }
-          const fullSnap: ParamsSnapshot = { ...paramsSnapshot, uploadedImages, multiUploadedImages }
-          setGenHistory((prev) => prev.map((h) => (h.id === histId ? { ...h, paramsSnapshot: fullSnap } : h)))
-          await persistGeneratedBlobs({
-            jobId: histId,
-            toolKey: tool.toolKey,
-            urls: finalImages,
-            paramsSnapshot: fullSnap,
-            prompt,
-            scalars: { ...scalars },
-            name: tool.name,
-          })
-        })()
-        return
-      }
-
-      // 换脸本地：每次只跑第一张待换脸图
-      if (tool.toolKey === 'face-swap') {
-        const targetNames = (multiUploadedFilenames.poseBgImages || []).filter(Boolean)
-        if (targetNames.length === 0) throw new Error('请先上传待换脸图片')
-        if (!uploadedFilenames.personImage) throw new Error('请先上传人物形象参考图')
-        const total = targetNames.length
-        const startedAt = Date.now()
-        const elapsedTimer = window.setInterval(
-          () => setRunElapsed(Math.floor((Date.now() - startedAt) / 1000)),
-          1000,
-        )
-        setRunOutputs(targetNames.map((_, i) => ({
-          url: '',
-          status: (i === 0 ? 'processing' : 'pending') as ResultItem['status'],
-          elapsed: 0,
-        })))
-        setRunUrl(null)
-        setRunStatus(total > 1 ? `本地换脸处理中（1/${total}，其余排队）…` : '本地换脸处理中…')
-        const doneUrls: string[] = []
-        const batchErrors: string[] = []
-        try {
-          for (let i = 0; i < total; i++) {
-            if (runCtrl.signal.aborted) throw new DOMException('已取消', 'AbortError')
-            const targetName = targetNames[i]
-            setRunOutputs((prev) => targetNames.map((_, j) => {
-              if (doneUrls[j]) return { url: doneUrls[j], status: 'done' as const, elapsed: prev[j]?.elapsed || 0 }
-              if (j === i) return { url: '', status: 'processing' as const, elapsed: 0 }
-              if (prev[j]?.status === 'failed') return { ...prev[j], url: '', status: 'failed' as const }
-              return { url: '', status: 'pending' as const, elapsed: 0 }
-            }))
-            setRunStatus(
-              total > 1
-                ? `本地换脸处理中（第 ${i + 1}/${total} 张，其余排队）…`
-                : '本地换脸处理中…',
-            )
-            try {
-              const wf = buildFaceSwapLocalWorkflow({
-                uploadedFilenames,
-                multiUploadedFilenames: {
-                  ...multiUploadedFilenames,
-                  poseBgImages: [targetName],
-                },
-                scalars,
-                apiKey: wfApiKey,
-                targetFilename: targetName,
-              })
-              const promptId = await queuePrompt(wf, targetBaseUrl)
-              bindComfyPromptToHistory(setGenHistory, {
-                taskId: localTaskId,
-                promptId,
-                baseUrl: targetBaseUrl,
-                expectMin: 1,
-                saveNodeIds,
-              })
-              setRunTaskId(localTaskId)
-              const res = await pollForResult(promptId, {
-                intervalMs: 1500,
-                deadlineMs: 25 * 60 * 1000,
-                signal: runCtrl.signal,
-                onStatus: (t) =>
-                  setRunStatus(
-                    total > 1
-                      ? `第 ${i + 1}/${total} 张：${t || '生成中'}（其余排队）`
-                      : (t || '本地换脸处理中…'),
-                  ),
-                onElapsed: () => setRunElapsed(Math.floor((Date.now() - startedAt) / 1000)),
-                saveNodeIds,
-                expectMinImages: 1,
-                onImages: (partial) => {
-                  if (!partial?.length) return
-                  const url = partial[0]
-                  setRunOutputs((prev) => {
-                    const next = prev.map((it) => ({ ...it }))
-                    while (next.length < total) next.push({ url: '', status: 'pending' as const, elapsed: 0 })
-                    next[i] = { url, status: 'done', elapsed: next[i]?.elapsed || 0 }
-                    return next
-                  })
-                  if (!readRunUi(runToolKey).resultUrl) setRunUrl(url)
-                },
-                baseUrl: targetBaseUrl,
-              })
-              let url = res.images?.[0] || ''
-              if (!url) throw new Error('没有产出图片')
-              const mats = await materializeLocalResultUrls([url])
-              url = mats[0] || url
-              doneUrls[i] = url
-              setRunOutputs((prev) => {
-                const next = prev.map((it) => ({ ...it }))
-                while (next.length < total) next.push({ url: '', status: 'pending' as const, elapsed: 0 })
-                next[i] = { url, status: 'done', elapsed: next[i]?.elapsed || 0 }
-                return next
-              })
-              if (!readRunUi(runToolKey).resultUrl) setRunUrl(url)
-              const partialDone = doneUrls.filter(Boolean)
-              setGenHistory((prev) =>
-                prev.map((h) =>
-                  h.id === localTaskId
-                    ? {
-                        ...h,
-                        images: partialDone,
-                        coverUrl: partialDone[0] || h.coverUrl || null,
-                        status: 'running' as const,
-                        statusMessage: total > 1 ? `已完成 ${partialDone.length}/${total} 张` : '生成中',
-                        title: total > 1 ? `${tool.name} · ${partialDone.length}/${total} 张` : h.title,
-                      }
-                    : h,
-                ),
-              )
-            } catch (itemErr) {
-              if (itemErr instanceof DOMException && itemErr.name === 'AbortError') throw itemErr
-              const rawItemMsg = itemErr instanceof Error ? itemErr.message : '生成失败'
-              const msg = friendlyBatchError(rawItemMsg, runToolKey)
-              batchErrors.push(msg)
-              setRunOutputs((prev) => {
-                const next = prev.map((it) => ({ ...it }))
-                while (next.length < total) next.push({ url: '', status: 'pending' as const, elapsed: 0 })
-                next[i] = { url: '', status: 'failed', error: msg, elapsed: next[i]?.elapsed || 0 }
-                return next
-              })
-              console.warn('[local][face-swap] batch item failed', i, msg)
-            }
-          }
-        } finally {
-          window.clearInterval(elapsedTimer)
-        }
-        const finalImages = doneUrls.filter(Boolean)
-        if (finalImages.length === 0) {
-          const tip = batchErrors[0] || '没有产出图片'
-          throw new Error(total > 1 ? `全部 ${total} 张都失败了：${tip}` : tip)
-        }
-        setRunUrl(finalImages[0])
-        setRunOutputs(targetNames.map((_, j) => {
-          if (doneUrls[j]) return { url: doneUrls[j], status: 'done' as const, elapsed: 0 }
-          return { url: '', status: 'failed' as const, error: batchErrors[0] || '未生成', elapsed: 0 }
-        }))
-        const failN = batchErrors.length
-        setRunStatus(
-          failN > 0
-            ? `已完成（成功 ${finalImages.length}/${total}，失败 ${failN}）`
-            : total > 1
-              ? `已完成（${finalImages.length} 张）`
-              : '已完成',
-        )
-        if (failN > 0) setRunError(null)
-        const paramsSnapshot: ParamsSnapshot = {
-          toolKey: tool.toolKey,
-          scalars: { ...scalars },
-          uploadedFilenames: { ...uploadedFilenames },
-          multiUploadedFilenames: { ...multiUploadedFilenames },
-          prompt,
-        }
-        const coverUrl = finalImages[0] || nextSlots.personImage?.previewUrl || null
-        const title = `${tool.name} · 本地${total > 1 ? ` · ${finalImages.length}张` : ''}`
-        const histId = localTaskId
-        setRunTaskId(histId)
-        setGenHistory((prev) =>
-          prev.map((h) =>
-            h.id === histId
-              ? {
-                  ...h,
-                  images: finalImages,
-                  paramsSnapshot,
-                  coverUrl,
-                  title,
-                  status: 'succeeded' as const,
-                  hasResult: true,
-                  resultCount: Math.max(1, (finalImages || []).length || (h.images || []).length || 1),
-                  coverDataUrl: null,
-                  statusMessage: failN > 0 ? `成功 ${finalImages.length}/${total}，失败 ${failN}` : undefined,
-                }
-              : h,
-          ),
-        )
-        void persistHistoryDataUrls(histId, finalImages, setGenHistory)
-        void (async () => {
-          const uploadedImages: Record<string, SnapshotImage> = {}
-          for (const key of ['personImage', 'personAngleImage1', 'personAngleImage2', 'personAngleImage3'] as const) {
-            const s = nextSlots[key]
-            if (s?.file) {
-              const f = s.file as File
-              uploadedImages[key] = { filename: f.name, blob: f, mime: f.type || 'image/png' }
-            }
-          }
-          const multiUploadedImages: Record<string, SnapshotImage[]> = {}
-          const poseList = (nextMulti.poseBgImages || []).filter((item) => item?.file)
-          if (poseList.length) {
-            multiUploadedImages.poseBgImages = poseList.map((item, i) => ({
-              filename: (item.file as File).name || `pose-${i + 1}.png`,
-              blob: item.file as File,
-              mime: (item.file as File).type || 'image/png',
-            }))
-          }
-          const fullSnap: ParamsSnapshot = { ...paramsSnapshot, uploadedImages, multiUploadedImages }
-          setGenHistory((prev) => prev.map((h) => (h.id === histId ? { ...h, paramsSnapshot: fullSnap } : h)))
-          try {
-            await saveJobInputSnapshot({
-              jobId: histId,
-              toolKey: tool.toolKey,
-              uploadedImages,
-              multiUploadedImages,
-            })
-          } catch (e) {
-            console.warn('[history][face-swap-local] saveJobInputSnapshot failed', e)
-          }
-          await persistGeneratedBlobs({
-            jobId: histId,
-            toolKey: tool.toolKey,
-            urls: finalImages,
-            paramsSnapshot: fullSnap,
-            prompt,
-            scalars: { ...scalars },
-            name: title,
-          })
-        })()
-        return
-      }
-
-      // 姿势迁移本地：每次只跑第一张姿势
-      if (tool.toolKey === 'pose-transfer') {
-        const variant = resolvePoseTransferLocalVariant(scalars)
-        const personName = uploadedFilenames.personImage
-        if (!personName) throw new Error('请先上传人物图')
-        const poseName = (multiUploadedFilenames.poseImages || []).filter(Boolean)[0]
-        if (!poseName) throw new Error('请先上传姿势参考图')
-        const startedAt = Date.now()
-        const elapsedTimer = window.setInterval(
-          () => setRunElapsed(Math.floor((Date.now() - startedAt) / 1000)),
-          1000,
-        )
-        let finalImages: string[] = []
-        try {
-          setRunStatus(`姿势迁移（模型${variant}）…`)
-          const wf = buildPoseTransferLocalWorkflow({
-            uploadedFilenames,
-            multiUploadedFilenames,
-            scalars,
-            poseFilename: poseName,
-          })
-          const promptId = await queuePrompt(wf, targetBaseUrl)
-          bindComfyPromptToHistory(setGenHistory, {
-            taskId: localTaskId,
-            promptId,
-            baseUrl: targetBaseUrl,
-            expectMin: 1,
-            saveNodeIds,
-          })
-          // 最近任务 id 固定为 localTaskId，不随 comfy promptId 改名（避免侧栏刷乱）
-          setRunTaskId(localTaskId)
-          const res = await pollForResult(promptId, {
-            intervalMs: 1500,
-            deadlineMs: 20 * 60 * 1000,
-            signal: runCtrl.signal,
-            onStatus: (t) => setRunStatus(t || `姿势迁移（模型${variant}）…`),
-            onElapsed: () => setRunElapsed(Math.floor((Date.now() - startedAt) / 1000)),
-            saveNodeIds,
-            expectMinImages: 1,
-            onImages: (partial) => {
-              if (!partial?.length) return
-              setRunOutputs(partial.map((url) => ({ url, status: 'done' as const })))
-              setRunUrl(partial[0] || null)
-            },
-            baseUrl: targetBaseUrl,
-          })
-          finalImages = res.images?.[0] ? [res.images[0]] : []
-        } finally {
-          window.clearInterval(elapsedTimer)
-        }
-        if (finalImages.length === 0) throw new Error('没有产出图片')
-        // 本机成片转 blob，结果区/历史封面可立刻显示
-        finalImages = await materializeLocalResultUrls(finalImages)
-        setRunUrl(finalImages[0])
-        setRunOutputs(finalImages.map((url) => ({ url, status: 'done' as const })))
-        setRunStatus('已完成')
-        const paramsSnapshot: ParamsSnapshot = {
-          toolKey: tool.toolKey,
-          scalars: { ...scalars },
-          uploadedFilenames: { ...uploadedFilenames },
-          multiUploadedFilenames: { ...multiUploadedFilenames },
-          prompt,
-        }
-        const coverUrl = finalImages[0] || nextSlots.personImage?.previewUrl || null
-        const title = `${tool.name} · 模型${variant}`
-        const histId = localTaskId
-        setRunTaskId(histId)
-        setGenHistory((prev) =>
-          prev.map((h) =>
-            h.id === histId
-              ? {
-                  ...h,
-                  images: finalImages,
-                  paramsSnapshot,
-                  coverUrl,
-                  title,
-                  status: 'succeeded' as const,
-                  hasResult: true,
-                  resultCount: Math.max(1, (finalImages || []).length || (h.images || []).length || 1),
-                  coverDataUrl: null,
-                  statusMessage: undefined,
-                }
-              : h,
-          ),
-        )
-        void persistHistoryDataUrls(histId, finalImages, setGenHistory)
-        void (async () => {
-          const uploadedImages: Record<string, SnapshotImage> = {}
-          if (nextSlots.personImage?.file) {
-            const f = nextSlots.personImage.file as File
-            uploadedImages.personImage = { filename: f.name, blob: f, mime: f.type || 'image/png' }
-          }
-          const multiUploadedImages: Record<string, SnapshotImage[]> = {}
-          const first = (nextMulti.poseImages || []).find((item) => item?.file)
-          if (first?.file) {
-            multiUploadedImages.poseImages = [{
-              filename: (first.file as File).name,
-              blob: first.file as File,
-              mime: (first.file as File).type || 'image/png',
-            }]
-          }
-          const fullSnap: ParamsSnapshot = { ...paramsSnapshot, uploadedImages, multiUploadedImages }
-          setGenHistory((prev) => prev.map((h) => (h.id === histId ? { ...h, paramsSnapshot: fullSnap } : h)))
-          await persistGeneratedBlobs({
-            jobId: histId,
-            toolKey: tool.toolKey,
-            urls: finalImages,
-            paramsSnapshot: fullSnap,
-            prompt,
-            scalars: { ...scalars },
-            name: tool.name,
-          })
-        })()
-        return
-      }
-
-      // 高清放大本地：批量按张串行（本机 Comfy 同时只跑 1 路）
-      // 结果区预填格子：第 1 张「生成中」，其余「排队中」；跑完一张立刻露出成片
-      if (tool.toolKey === 'face-upscale') {
-        const variant = resolveFaceUpscaleLocalVariant(scalars)
-        if (!variant) {
-          throw new Error('初中生脸部修复暂不支持本机，请切换到云端，或改用通用/丁真版本')
-        }
-        const imageNames = (multiUploadedFilenames.images || []).filter(Boolean)
-        if (imageNames.length === 0) throw new Error('请先上传待高清图片')
-        const total = imageNames.length
-        const startedAt = Date.now()
-        const elapsedTimer = window.setInterval(
-          () => setRunElapsed(Math.floor((Date.now() - startedAt) / 1000)),
-          1000,
-        )
-        // 预填批量占位：先让结果区立刻显示 生成中/排队中
-        const batchSlots: ResultItem[] = imageNames.map((_, i) => ({
-          url: '',
-          status: i === 0 ? ('processing' as const) : ('pending' as const),
-          elapsed: 0,
-        }))
-        setRunOutputs(batchSlots)
-        setRunUrl(null)
-        setRunStatus(
-          total > 1
-            ? `本地高清处理中（1/${total}，其余排队）…`
-            : '高清处理中…',
-        )
-        const doneUrls: string[] = []
-        const batchErrors: string[] = []
-        try {
-          for (let i = 0; i < total; i++) {
-            if (runCtrl.signal.aborted) throw new DOMException('已取消', 'AbortError')
-            const filename = imageNames[i]
-            // 当前张 → 生成中；未跑的保持排队
-            setRunOutputs((prev) => {
-              const next = prev.length === total
-                ? prev.map((it) => ({ ...it }))
-                : imageNames.map((_, j) => ({
-                    url: doneUrls[j] || '',
-                    status: (doneUrls[j]
-                      ? 'done'
-                      : j === i
-                        ? 'processing'
-                        : j < i
-                          ? 'failed'
-                          : 'pending') as ResultItem['status'],
-                    elapsed: 0,
-                  }))
-              for (let j = 0; j < total; j++) {
-                if (doneUrls[j]) {
-                  next[j] = { ...next[j], url: doneUrls[j], status: 'done' }
-                } else if (j === i) {
-                  next[j] = { ...next[j], url: '', status: 'processing', elapsed: 0 }
-                } else if (j > i && next[j]?.status !== 'failed') {
-                  next[j] = { ...next[j], url: '', status: 'pending' }
-                }
-              }
-              return next
-            })
-            setRunStatus(
-              total > 1
-                ? `本地高清处理中（第 ${i + 1}/${total} 张，其余排队）…`
-                : '高清处理中…',
-            )
-            try {
-              const wf = buildFaceUpscaleLocalWorkflow({
-                uploadedFilenames,
-                multiUploadedFilenames: {
-                  ...multiUploadedFilenames,
-                  // 每次只注入当前这一张，避免工作流取到整批第一张
-                  images: [filename],
-                },
-                scalars,
-                imageFilename: filename,
-              })
-              const promptId = await queuePrompt(wf, targetBaseUrl)
-              bindComfyPromptToHistory(setGenHistory, {
-                taskId: localTaskId,
-                promptId,
-                baseUrl: targetBaseUrl,
-                expectMin: 1,
-                saveNodeIds,
-              })
-              // 结果区任务号可跟最新 prompt；最近任务始终用 localTaskId 一条聚合，不拆不改 id
-              setRunTaskId(localTaskId)
-              // 丁真/通用/仅高清：只收该变体最终 SaveImage，不要扫中间预览图
-              const variantSaveIds = listFaceUpscaleLocalSaveNodeIdsForVariant(variant)
-              const res = await pollForResult(promptId, {
-                intervalMs: 1500,
-                deadlineMs: 20 * 60 * 1000,
-                signal: runCtrl.signal,
-                onStatus: (t) =>
-                  setRunStatus(
-                    total > 1
-                      ? `第 ${i + 1}/${total} 张：${t || '生成中'}（其余排队）`
-                      : (t || '高清处理中…'),
-                  ),
-                onElapsed: () => setRunElapsed(Math.floor((Date.now() - startedAt) / 1000)),
-                saveNodeIds: variantSaveIds,
-                expectMinImages: 1,
-                onImages: (partial) => {
-                  if (!partial?.length) return
-                  const url = partial[0]
-                  // 边出边写当前格，避免回收失败时结果区空白
-                  setRunOutputs((prev) => {
-                    const next = prev.map((it) => ({ ...it }))
-                    while (next.length < total) {
-                      next.push({ url: '', status: 'pending' as const, elapsed: 0 })
-                    }
-                    next[i] = { url, status: 'done', elapsed: next[i]?.elapsed || 0 }
-                    return next
-                  })
-                  if (!doneUrls[0] && i === 0) setRunUrl(url)
-                  else if (!readRunUi(runToolKey).resultUrl) setRunUrl(url)
-                },
-                baseUrl: targetBaseUrl,
-              })
-              let url = res.images?.[0] || ''
-              if (!url) throw new Error('没有产出图片')
-              // 本机成片转 blob，结果区/历史封面可立刻显示
-              const mats = await materializeLocalResultUrls([url])
-              url = mats[0] || url
-              doneUrls[i] = url
-              setRunOutputs((prev) => {
-                const next = prev.map((it) => ({ ...it }))
-                while (next.length < total) {
-                  next.push({ url: '', status: 'pending' as const, elapsed: 0 })
-                }
-                next[i] = { url, status: 'done', elapsed: next[i]?.elapsed || 0 }
-                // 下一张标为即将处理前的排队态（循环开头会改 processing）
-                return next
-              })
-              if (i === 0 || !readRunUi(runToolKey).resultUrl) setRunUrl(url)
-              // 边跑边把已完成图写进「同一条」最近任务
-              const partialDone = doneUrls.filter(Boolean)
-              setGenHistory((prev) =>
-                prev.map((h) =>
-                  h.id === localTaskId
-                    ? {
-                        ...h,
-                        images: partialDone,
-                        coverUrl: partialDone[0] || h.coverUrl || null,
-                        status: 'running' as const,
-                        statusMessage:
-                          total > 1
-                            ? `已完成 ${partialDone.length}/${total} 张`
-                            : '生成中',
-                        title:
-                          total > 1
-                            ? `${tool.name} · ${partialDone.length}/${total} 张`
-                            : h.title,
-                      }
-                    : h,
-                ),
-              )
-            } catch (itemErr) {
-              if (
-                itemErr instanceof DOMException && itemErr.name === 'AbortError'
-              ) {
-                throw itemErr
-              }
-              const rawItemMsg = itemErr instanceof Error ? itemErr.message : '生成失败'
-              const msg = friendlyBatchError(rawItemMsg, runToolKey)
-              batchErrors.push(msg)
-              setRunOutputs((prev) => {
-                const next = prev.map((it) => ({ ...it }))
-                while (next.length < total) {
-                  next.push({ url: '', status: 'pending' as const, elapsed: 0 })
-                }
-                next[i] = {
-                  url: '',
-                  status: 'failed',
-                  error: msg,
-                  elapsed: next[i]?.elapsed || 0,
-                }
-                return next
-              })
-              // eslint-disable-next-line no-console
-              console.warn('[local][face-upscale] batch item failed', i, msg)
-            }
-          }
-        } finally {
-          window.clearInterval(elapsedTimer)
-        }
-
-        const finalImages = doneUrls.filter(Boolean)
-        if (finalImages.length === 0) {
-          const tip = batchErrors[0] || '没有产出图片'
-          throw new Error(total > 1 ? `全部 ${total} 张都失败了：${tip}` : tip)
-        }
-        const failN = batchErrors.length
-        // 保留失败格
-        const finalOutputs: ResultItem[] = imageNames.map((_, j) => {
-          if (doneUrls[j]) return { url: doneUrls[j], status: 'done' as const, elapsed: 0 }
-          const cached = taskResultCacheRef.current[localTaskId]?.resultOutputs?.[j]
-          if (cached?.status === 'failed') {
-            return {
-              url: '',
-              status: 'failed' as const,
-              error: cached.error || batchErrors[0] || '失败',
-              elapsed: cached.elapsed || 0,
-            }
-          }
-          return {
-            url: '',
-            status: 'failed' as const,
-            error: batchErrors[0] || '未生成',
-            elapsed: 0,
-          }
-        })
-        const statusText =
-          failN > 0
-            ? `已完成（成功 ${finalImages.length}/${total}，失败 ${failN}）`
-            : total > 1
-              ? `已完成（${finalImages.length} 张）`
-              : '已完成'
-        // 强制灌回右侧结果区（修：点过「继续创建」后完成变成空白）
-        commitRunResult({
-          taskId: localTaskId,
-          images: finalImages,
-          outputs: finalOutputs,
-          statusText,
-          errorMsg: null,
-        })
-        const paramsSnapshot: ParamsSnapshot = {
-          toolKey: tool.toolKey,
-          scalars: { ...scalars },
-          uploadedFilenames: { ...uploadedFilenames },
-          multiUploadedFilenames: { ...multiUploadedFilenames },
-          prompt,
-        }
-        const coverUrl = finalImages[0] || null
-        const title = `${tool.name} · ${variant === 'upscale-only' ? '仅高清' : variant === 'face-generic' ? '通用' : '丁真'}${total > 1 ? ` · ${finalImages.length}张` : ''}`
-        const histId = localTaskId
-        setGenHistory((prev) =>
-          prev.map((h) =>
-            h.id === histId
-              ? {
-                  ...h,
-                  images: finalImages,
-                  paramsSnapshot,
-                  coverUrl,
-                  title,
-                  status: 'succeeded' as const,
-                  hasResult: true,
-                  resultCount: Math.max(1, (finalImages || []).length || (h.images || []).length || 1),
-                  coverDataUrl: null,
-                  statusMessage:
-                    failN > 0
-                      ? `成功 ${finalImages.length}/${total}，失败 ${failN}`
-                      : undefined,
-                }
-              : h,
-          ),
-        )
-        void persistHistoryDataUrls(histId, finalImages, setGenHistory)
-        void (async () => {
-          const multiUploadedImages: Record<string, SnapshotImage[]> = {}
-          const captured: SnapshotImage[] = []
-          for (const item of nextMulti.images || []) {
-            if (item?.file) {
-              captured.push({
-                filename: (item.file as File).name,
-                blob: item.file as File,
-                mime: (item.file as File).type || 'image/png',
-              })
-              continue
-            }
-            // 没有 File 时尽量从预览物化，避免回看丢「待高清图片」
-            if (item?.previewUrl) {
-              try {
-                const b = await fetch(item.previewUrl).then((r) => r.blob()).catch(() => null)
-                if (b && b.size >= 32) {
-                  captured.push({
-                    filename: item.serverUrl || `upscale-input-${captured.length + 1}.png`,
-                    blob: b,
-                    mime: b.type || 'image/png',
-                  })
-                }
-              } catch { /* ignore */ }
-            }
-          }
-          if (captured.length) multiUploadedImages.images = captured
-          const fullSnap: ParamsSnapshot = { ...paramsSnapshot, multiUploadedImages }
-          setGenHistory((prev) => prev.map((h) => (h.id === histId ? { ...h, paramsSnapshot: fullSnap } : h)))
-          try {
-            if (captured.length) {
-              await saveJobInputSnapshot({
-                jobId: histId,
-                toolKey: tool.toolKey,
-                uploadedImages: {},
-                multiUploadedImages,
-              })
-            }
-          } catch (e) {
-            console.warn('[history][face-upscale-local] saveJobInputSnapshot failed', e)
-          }
-          // 先物化本机 view，再稳健落库，避免刷新后裂图
-          let toSave = finalImages.slice()
-          try {
-            const mats = await materializeLocalResultUrls(finalImages)
-            if (mats.length) toSave = mats
-          } catch { /* ignore */ }
-          await persistGeneratedBlobs({
-            jobId: histId,
-            toolKey: tool.toolKey,
-            urls: toSave,
-            paramsSnapshot: fullSnap,
-            prompt,
-            scalars: { ...scalars },
-            name: title,
-          })
-        })()
-        return
-      }
-
-      // 本地棚拍：几张姿势参考就串行跑几单（与云端一致；云端最多 3 路并发，本地一台 Comfy 逐张排队）
-      // 右侧先铺 N 个框：第 1 张 processing，其余 pending；先完成的先出图
-      if (tool.toolKey === 'product-shoot') {
-        const poseNames = (multiUploadedFilenames.poseImages || []).filter(Boolean)
-        if (poseNames.length === 0) throw new Error('请先上传姿势参考图')
-        // 模特预设：丁真走工作流内置人物图，可不要求已上传 personImage 文件名
-        let modelPreset = 'dingzhen'
-        try {
-          modelPreset = String(
-            (scalars as any).modelPreset ||
-              localStorage.getItem('workbench_model_preset') ||
-              'dingzhen',
-          )
-        } catch {
-          modelPreset = 'dingzhen'
-        }
-        const useDingzhenBuiltin =
-          modelPreset === 'dingzhen' || modelPreset === '丁真'
-        if (!useDingzhenBuiltin && !uploadedFilenames.personImage) {
-          throw new Error('请先上传人物形象')
-        }
-        if (!uploadedFilenames.figureImage) throw new Error('请先上传身材比例')
-        if (!uploadedFilenames.styleImage) throw new Error('请先上传上装/款式')
-        const shootScalars: Record<string, string | boolean> = {
-          ...scalars,
-          modelPreset,
-        }
-        const total = poseNames.length
-        const startedAt = Date.now()
-        const elapsedTimer = window.setInterval(
-          () => setRunElapsed(Math.floor((Date.now() - startedAt) / 1000)),
-          1000,
-        )
-        setRunOutputs(poseNames.map((_, i) => ({
-          url: '',
-          status: (i === 0 ? 'processing' : 'pending') as ResultItem['status'],
-          elapsed: 0,
-        })))
-        setRunUrl(null)
-        setRunStatus(
-          total > 1
-            ? `本地棚拍处理中（1/${total}，其余排队）…`
-            : '本地棚拍生成中…',
-        )
-        const doneUrls: string[] = []
-        const batchErrors: string[] = []
-        try {
-          for (let i = 0; i < total; i++) {
-            if (runCtrl.signal.aborted) throw new DOMException('已取消', 'AbortError')
-            const poseName = poseNames[i]
-            setRunOutputs((prev) => poseNames.map((_, j) => {
-              if (doneUrls[j]) return { url: doneUrls[j], status: 'done' as const, elapsed: prev[j]?.elapsed || 0 }
-              if (j === i) return { url: '', status: 'processing' as const, elapsed: 0 }
-              if (prev[j]?.status === 'failed') return { ...prev[j], url: '', status: 'failed' as const }
-              return { url: '', status: 'pending' as const, elapsed: 0 }
-            }))
-            setRunStatus(
-              total > 1
-                ? `本地棚拍第 ${i + 1}/${total} 张姿势，其余排队…`
-                : '本地棚拍生成中…',
-            )
-            try {
-              const wf = tool.buildComfyWorkflow!({
-                uploadedFilenames,
-                multiUploadedFilenames: {
-                  ...multiUploadedFilenames,
-                  // 每次只喂当前这一张姿势
-                  poseImages: [poseName],
-                },
-                scalars: shootScalars,
-                apiKey: wfApiKey,
-              })
-              // eslint-disable-next-line no-console
-              console.log('[workbench][product-shoot] batch pose', {
-                index: i + 1,
-                total,
-                pose: poseName,
-                modelPreset,
-                person: (wf as any)['12']?.inputs?.image,
-                save: (wf as any)['38']?.inputs?.images,
-                gen: (wf as any)['65']?.class_type || (wf as any)['64']?.class_type || (wf as any)['58']?.class_type,
-              })
-              const promptId = await queuePrompt(wf, targetBaseUrl)
-              bindComfyPromptToHistory(setGenHistory, {
-                taskId: localTaskId,
-                promptId,
-                baseUrl: targetBaseUrl,
-                expectMin: 1,
-                saveNodeIds,
-              })
-              setRunTaskId(localTaskId)
-              const res = await pollForResult(promptId, {
-                intervalMs: 1500,
-                deadlineMs: 25 * 60 * 1000,
-                signal: runCtrl.signal,
-                onStatus: (t) =>
-                  setRunStatus(
-                    total > 1
-                      ? `第 ${i + 1}/${total} 张：${t || '生成中'}（其余排队）`
-                      : (t || '本地棚拍生成中…'),
-                  ),
-                onElapsed: () => setRunElapsed(Math.floor((Date.now() - startedAt) / 1000)),
-                saveNodeIds,
-                expectMinImages: 1,
-                baseUrl: targetBaseUrl,
-                onImages: (partial) => {
-                  if (!partial?.length) return
-                  const url = partial[0]
-                  setRunOutputs((prev) => {
-                    const next = prev.map((it) => ({ ...it }))
-                    while (next.length < total) next.push({ url: '', status: 'pending' as const, elapsed: 0 })
-                    next[i] = { url, status: 'done', elapsed: next[i]?.elapsed || 0 }
-                    return next
-                  })
-                  // 先出的先展示封面
-                  if (!readRunUi(runToolKey).resultUrl) setRunUrl(url)
-                },
-              })
-              let url = res.images?.[0] || ''
-              if (!url) throw new Error('没有产出图片')
-              const mats = await materializeLocalResultUrls([url])
-              url = mats[0] || url
-              doneUrls[i] = url
-              setRunOutputs((prev) => {
-                const next = prev.map((it) => ({ ...it }))
-                while (next.length < total) next.push({ url: '', status: 'pending' as const, elapsed: 0 })
-                next[i] = { url, status: 'done', elapsed: next[i]?.elapsed || 0 }
-                return next
-              })
-              if (!readRunUi(runToolKey).resultUrl) setRunUrl(url)
-              const partialDone = doneUrls.filter(Boolean)
-              setGenHistory((prev) =>
-                prev.map((h) =>
-                  h.id === localTaskId
-                    ? {
-                        ...h,
-                        images: partialDone,
-                        coverUrl: partialDone[0] || h.coverUrl || null,
-                        status: 'running' as const,
-                        statusMessage: total > 1 ? `已完成 ${partialDone.length}/${total} 张` : '生成中',
-                        title: total > 1
-                          ? `${String(scalars.aspectRatio ?? '2:3')} · ${partialDone.length}/${total} 个姿势`
-                          : h.title,
-                      }
-                    : h,
-                ),
-              )
-            } catch (itemErr) {
-              if (itemErr instanceof DOMException && itemErr.name === 'AbortError') throw itemErr
-              const rawItemMsg = itemErr instanceof Error ? itemErr.message : '生成失败'
-              const msg = friendlyBatchError(rawItemMsg, runToolKey)
-              batchErrors.push(msg)
-              setRunOutputs((prev) => {
-                const next = prev.map((it) => ({ ...it }))
-                while (next.length < total) next.push({ url: '', status: 'pending' as const, elapsed: 0 })
-                next[i] = { url: '', status: 'failed', error: msg, elapsed: next[i]?.elapsed || 0 }
-                return next
-              })
-              // eslint-disable-next-line no-console
-              console.warn('[local][product-shoot] batch pose failed', i, msg)
-            }
-          }
-        } finally {
-          window.clearInterval(elapsedTimer)
-        }
-
-        const finalImages = doneUrls.filter(Boolean)
-        if (finalImages.length === 0) {
-          const tip = batchErrors[0] || '没有产出图片'
-          throw new Error(total > 1 ? `全部 ${total} 张姿势都失败了：${tip}` : tip)
-        }
-        const failN = batchErrors.length
-        // 保留失败格，方便看见哪张姿势挂了；必须按姿势槽位写满，不能收成 1 张
-        const finalOutputs: ResultItem[] = poseNames.map((_, j) => {
-          if (doneUrls[j]) return { url: doneUrls[j], status: 'done' as const, elapsed: 0 }
-          return {
-            url: '',
-            status: 'failed' as const,
-            error: batchErrors[0] || '未生成',
-            elapsed: 0,
-          }
-        })
-        const statusText =
-          failN > 0
-            ? `已完成（成功 ${finalImages.length}/${total}，失败 ${failN}）`
-            : total > 1
-              ? `已完成（${finalImages.length} 张）`
-              : '已完成'
-        // 强制灌回结果区全部成片（与高清批量一致，避免只留封面）
-        commitRunResult({
-          taskId: localTaskId,
-          images: finalImages,
-          outputs: finalOutputs,
-          statusText,
-          errorMsg: failN > 0 ? null : null,
-        })
-        if (failN > 0) setRunError(null)
-
-        const paramsSnapshot: ParamsSnapshot = {
-          toolKey: tool.toolKey,
-          scalars: { ...shootScalars },
-          uploadedFilenames: { ...uploadedFilenames },
-          multiUploadedFilenames: { ...multiUploadedFilenames },
-          prompt,
-        }
-        const coverUrl = finalImages[0] || nextSlots.styleImage?.previewUrl || nextSlots.personImage?.previewUrl || null
-        const ar = String(shootScalars.aspectRatio ?? '3:4')
-        const title = `${ar} · ${finalImages.length}${failN ? `/${total}` : ''} 个姿势`
-        const histId = localTaskId
-        setGenHistory((prev) =>
-          prev.map((h) =>
-            h.id === histId
-              ? {
-                  ...h,
-                  images: finalImages.slice(),
-                  paramsSnapshot,
-                  coverUrl,
-                  title,
-                  status: 'succeeded' as const,
-                  hasResult: true,
-                  resultCount: Math.max(1, (finalImages || []).length || (h.images || []).length || 1),
-                  coverDataUrl: null,
-                  statusMessage: failN > 0 ? `成功 ${finalImages.length}/${total}，失败 ${failN}` : undefined,
-                }
-              : h,
-          ),
-        )
-        void persistHistoryDataUrls(histId, finalImages.slice(), setGenHistory)
-        void (async () => {
-          const uploadedImages: Record<string, SnapshotImage> = {}
-          for (const [key, filename] of Object.entries(uploadedFilenames)) {
-            const img = await captureSlotImage(nextSlots[key], filename, targetBaseUrl)
-            if (img) uploadedImages[key] = img
-          }
-          const multiUploadedImages: Record<string, SnapshotImage[]> = {}
-          for (const [key, names] of Object.entries(multiUploadedFilenames)) {
-            const list = nextMulti[key] || []
-            const captured: SnapshotImage[] = []
-            for (let i = 0; i < names.length; i++) {
-              const filename = names[i]
-              const item = list.find((x) => x.serverUrl === filename) || list[i]
-              if (item?.file) {
-                captured.push({
-                  filename,
-                  blob: item.file,
-                  mime: item.file.type || guessMime(filename),
-                })
-                continue
-              }
-              if (item?.previewUrl) {
-                const b = await blobFromUrl(item.previewUrl)
-                if (b) {
-                  captured.push({ filename, blob: b, mime: b.type || guessMime(filename) })
-                  continue
-                }
-              }
-              const viewUrl = viewImageUrlFromRef(filename, 'input', targetBaseUrl)
-              const b = viewUrl ? await blobFromUrl(viewUrl) : null
-              if (b) captured.push({ filename, blob: b, mime: b.type || guessMime(filename) })
-            }
-            if (captured.length) multiUploadedImages[key] = captured
-          }
-          const fullSnap: ParamsSnapshot = { ...paramsSnapshot, uploadedImages, multiUploadedImages }
-          setGenHistory((prev) =>
-            prev.map((h) => (h.id === histId ? { ...h, paramsSnapshot: fullSnap } : h)),
-          )
-          try {
-            await saveJobInputSnapshot({
-              jobId: histId,
-              toolKey: tool.toolKey,
-              uploadedImages,
-              multiUploadedImages,
-            })
-          } catch (e) {
-            console.warn('[history][product-shoot-local] saveJobInputSnapshot failed', e)
-          }
-          // 稳健落库：blob:/本机 view 都走 XHR，避免 fetch 失败导致刷新后图全丢
-          await persistGeneratedBlobs({
-            jobId: histId,
-            toolKey: tool.toolKey,
-            urls: finalImages,
-            paramsSnapshot: fullSnap,
-            prompt,
-            scalars: { ...shootScalars },
-            name: title,
-          })
-          try { window.dispatchEvent(new Event('gen-history-updated')) } catch { /* ignore */ }
-        })()
-        return
-      }
-
-      const pollSaveNodeIds = saveNodeIds
-      const wf = tool.buildComfyWorkflow!({
-        uploadedFilenames,
-        multiUploadedFilenames,
-        scalars,
-        apiKey: wfApiKey,
-      })
-      console.log('[workbench] 工作流关键节点', {
-        person: (wf as any)['12']?.inputs?.image || (wf as any)['347']?.inputs?.image,
-        figure: (wf as any)['61']?.inputs?.image || (wf as any)['346']?.inputs?.image,
-        style: (wf as any)['6']?.inputs?.image || (wf as any)['83']?.inputs?.image,
-        pose: (wf as any)['59']?.inputs?.image,
-        outdoorScene: (wf as any)['1']?.inputs?.image,
-        outdoorPerson1: (wf as any)['26']?.inputs?.image,
-        outdoorPerson2: (wf as any)['27']?.inputs?.image,
-        colorGarment: (wf as any)[COLOR_SWAP_LOCAL_META.garmentNode]?.inputs?.image,
-        colorRef: (wf as any)[COLOR_SWAP_LOCAL_META.colorRefNode]?.inputs?.image,
-        colorPrompt: (wf as any)[COLOR_SWAP_LOCAL_META.promptNode]?.inputs?.prompt,
-        upscale: (wf as any)['20']?.inputs?.image || (wf as any)['419']?.inputs?.image || (wf as any)['400']?.inputs?.image,
-        rhKeySet: Boolean(
-          (wf as any)['48']?.inputs?.apiKey || (wf as any)['49']?.inputs?.apiKey,
-        ),
-      })
-      const promptId = await queuePrompt(wf, targetBaseUrl)
-      // 最近任务 id 固定为 localTaskId；promptId 仅用于轮询本机 Comfy
-      setRunTaskId(localTaskId)
-
-      // 外景：多人图是输入参考，成片固定 1 张；棚拍等仍按姿势张数
-      const poseCount = (multiUploadedFilenames.poseImages || []).filter(Boolean).length
-      const expectCount =
-        tool.toolKey === 'outdoor-shoot' || tool.toolKey === 'color-swap' || tool.toolKey === 'person-three-view' || tool.toolKey === 'flat-to-3d'
-          ? 1
-          : Math.max(1, poseCount)
-      const deadlineMin =
-        tool.toolKey === 'outdoor-shoot' || tool.toolKey === 'color-swap' || tool.toolKey === 'person-three-view' || tool.toolKey === 'flat-to-3d'
-          ? 25
-          : Math.max(15, Math.max(1, poseCount) * 6)
-      bindComfyPromptToHistory(setGenHistory, {
-        taskId: localTaskId,
-        promptId,
-        baseUrl: targetBaseUrl,
-        expectMin: expectCount,
-        saveNodeIds: pollSaveNodeIds,
-      })
-      // 生成过程只更新状态文字（已拿到 X/N 张），不渲染成片，避免中间态出问题
-      const res = await pollForResult(promptId, {
-        intervalMs: 1500,
-        deadlineMs: deadlineMin * 60 * 1000,
-        signal: runCtrl.signal,
-        onStatus: (t) => setRunStatus(
-          t || (
-            tool.toolKey === 'outdoor-shoot' ? '外景生成中…'
-            : tool.toolKey === 'color-swap' ? '换色生成中…'
-             : tool.toolKey === 'person-three-view' ? '三视图生成中…'
-             : tool.toolKey === 'flat-to-3d' ? '平铺转3D生成中…'
-             : t
-          ),
-        ),
-        onElapsed: (s) => setRunElapsed(s),
-        onImages: (partial) => {
-          if (!partial.length) return
-          // 外景/换色/三视图：中途也只展示 1 张成片，杜绝中间图/多 URL 进结果区
-          const shown = capResultUrlsByInputCount(tool.toolKey, partial, expectCount)
-          if (!shown.length) return
-          setRunStatus(
-            expectCount <= 1
-              ? (tool.toolKey === 'outdoor-shoot' ? '外景生成中…'
-                : tool.toolKey === 'color-swap' ? '换色生成中…'
-             : tool.toolKey === 'person-three-view' ? '三视图生成中…'
-             : tool.toolKey === 'flat-to-3d' ? '平铺转3D生成中…'
-                 : '生成中…')
-              : `生成中…（已出 ${shown.length}/${expectCount} 张）`,
-          )
-          // 中途出图也强制绑回当前任务，避免「继续创建」后结果区仍是空壳
-          writeRunUi(runToolKey, {
-            resultTaskId: localTaskId,
-            resultUrl: shown[0] || null,
-            resultOutputs: shown.map((url) => ({ url, status: 'done' as const })),
-          })
-          setGenHistory((prev) =>
-            prev.map((h) =>
-              h.id === localTaskId
-                ? {
-                    ...h,
-                    images: shown.slice(),
-                    coverUrl: shown[0] || h.coverUrl || null,
-                    status: 'running' as const,
-                    hasResult: true,
-                    resultCount: Math.max(shown.length, 1),
-                    statusMessage:
-                      expectCount <= 1
-                        ? '生成中…'
-                        : `已出 ${shown.length}/${expectCount} 张`,
-                  }
-                : h,
-            ),
-          )
-          // 单成片工具：中途一出图就落本地库，刷新后可秒回填（不必等任务完全收尾）
-          if (
-            tool.toolKey === 'outdoor-shoot' ||
-            tool.toolKey === 'color-swap' ||
-            tool.toolKey === 'person-three-view' ||
-            tool.toolKey === 'flat-to-3d' ||
-            expectCount <= 1
-          ) {
-            void persistGeneratedBlobs({
-              jobId: localTaskId,
-              toolKey: tool.toolKey,
-              urls: shown.slice(0, 1),
-              name: tool.name,
-            })
-          }
-        },
-        saveNodeIds: pollSaveNodeIds,
-        expectMinImages: expectCount,
-        maxImages: (tool.toolKey === 'outdoor-shoot' || tool.toolKey === 'color-swap' || tool.toolKey === 'person-three-view' || tool.toolKey === 'flat-to-3d') ? 1 : 0,
-        baseUrl: targetBaseUrl,
-      })
-
-      if (res.images.length === 0) throw new Error('没有产出图片')
-      // 全部完成后一次性渲染；按工具期望张数硬收口（外景/换色/三视图=1）
-      let finalImages = capResultUrlsByInputCount(tool.toolKey, res.images || [], expectCount)
-      if (finalImages.length === 0) throw new Error('没有产出图片')
-      finalImages = await materializeLocalResultUrls(finalImages)
-      finalImages = capResultUrlsByInputCount(tool.toolKey, finalImages, expectCount)
-      // 外景/换色/三视图绝对单张（RH 节点偶发同一成片两份文件名）
-      if (tool.toolKey === 'outdoor-shoot' || tool.toolKey === 'color-swap' || tool.toolKey === 'person-three-view' || tool.toolKey === 'flat-to-3d') {
-        const one = pickPrimaryResultUrl(tool.toolKey, finalImages)
-        finalImages = one ? [one] : []
-      }
-      if (finalImages.length === 0) throw new Error('没有产出图片')
-      // 强制灌回结果区（即使点过「继续创建」解绑预览，也要把成片钉回当前任务）
-      commitRunResult({
-        taskId: localTaskId,
-        images: finalImages,
-        outputs: finalImages.map((url) => ({ url, status: 'done' as const })),
-        statusText:
-          finalImages.length > 1
-            ? `已完成（${finalImages.length} 张）`
-            : '已完成',
-      })
-      // 对比用输入图：外景主参考 / 换色衣服 / 换装待换装 / 换脸待换脸
-      if (tool.toolKey === 'outdoor-shoot') {
-        const scenePrev =
-          nextSlots?.sceneImage?.previewUrl ||
-          runSlots?.sceneImage?.previewUrl ||
-          (slotsLiveRef.current as any)?.sceneImage?.previewUrl ||
-          null
-        setRunBefore(scenePrev || null)
-      } else if (tool.toolKey === 'color-swap') {
-        setRunBefore(
-          nextSlots?.garmentImage?.previewUrl ||
-          runSlots?.garmentImage?.previewUrl ||
-          null,
-        )
-      } else if (tool.toolKey === 'outfit-change') {
-        setRunBefore(
-          nextMulti?.personImages?.[0]?.previewUrl ||
-          runMulti?.personImages?.[0]?.previewUrl ||
-          nextSlots?.personImage?.previewUrl ||
-          runSlots?.personImage?.previewUrl ||
-          null,
-        )
-      } else if (tool.toolKey === 'face-swap') {
-        setRunBefore(
-          nextMulti?.poseBgImages?.[0]?.previewUrl ||
-          runMulti?.poseBgImages?.[0]?.previewUrl ||
-          nextSlots?.poseBgImage?.previewUrl ||
-          runSlots?.poseBgImage?.previewUrl ||
-          null,
-        )
-      }
-
-      // 先立刻落盘文字参数；参考图 blob 异步补齐后更新资产
-      const paramsSnapshot: ParamsSnapshot = {
-        toolKey: tool.toolKey,
-        scalars: { ...scalars },
-        uploadedFilenames: { ...uploadedFilenames },
-        multiUploadedFilenames: { ...multiUploadedFilenames },
-        prompt,
-      }
-
-      // 任务封面：优先用第一张生成图（成片），不要用款式图 / 不要保留排队时的参考缩略
-      const coverUrl = finalImages[0] || null
-      const ar = String(scalars.aspectRatio ?? '3:4')
-      const outdoorSceneMode = String(scalars.outdoorSceneMode || 'free').toLowerCase()
-      const outdoorIsFixed =
-        outdoorSceneMode === 'fixed' ||
-        outdoorSceneMode === 'fixed-bg' ||
-        outdoorSceneMode === 'fixed_background'
-      const title =
-        tool.toolKey === 'outdoor-shoot'
-          ? `${tool.name} · ${outdoorIsFixed ? '固定背景' : '自由外景'} · ${String(scalars.personMode || 'single') === 'multi' ? '多人' : '单人'} · ${ar}`
-          : tool.toolKey === 'color-swap'
-            ? `${tool.name} · 本地换色`
-            : tool.toolKey === 'person-three-view'
-              ? `${tool.name} · 16:9`
-            : `${ar} · ${poseCount} 个姿势`
-
-      // 更新之前插入的 running 条目为终态（id 始终用 localTaskId，一条任务收多张）
-      const histId = localTaskId
-      setRunTaskId(histId)
-      setGenHistory((prev) =>
-        prev.map((h) =>
-          h.id === histId
-            ? {
-                ...h,
-                images: finalImages,
-                paramsSnapshot,
-                // 立刻切到成片；清掉排队时参考图 coverDataUrl，侧栏才会重做缩略
-                coverUrl,
-                coverDataUrl: null,
-                hasResult: true,
-                resultCount: Math.max(1, finalImages.length),
-                title,
-                status: 'succeeded' as const,
-                statusMessage: undefined,
-              }
-            : h,
-        ),
-      )
-      void persistHistoryDataUrls(histId, finalImages, setGenHistory)
-
-      // 异步：抓取参考图 blob + 成片，写入资产库（含完整可回填图片）
-      void (async () => {
-        const uploadedImages: Record<string, SnapshotImage> = {}
-        for (const [key, filename] of Object.entries(uploadedFilenames)) {
-          const img = await captureSlotImage(nextSlots[key], filename, targetBaseUrl)
-          if (img) uploadedImages[key] = img
-        }
-        const multiUploadedImages: Record<string, SnapshotImage[]> = {}
-        for (const [key, names] of Object.entries(multiUploadedFilenames)) {
-          const list = nextMulti[key] || []
-          const captured: SnapshotImage[] = []
-          for (let i = 0; i < names.length; i++) {
-            const filename = names[i]
-            const item = list.find((x) => x.serverUrl === filename) || list[i]
-            if (item?.file) {
-              captured.push({
-                filename,
-                blob: item.file,
-                mime: item.file.type || guessMime(filename),
-              })
-              continue
-            }
-            if (item?.previewUrl) {
-              const b = await blobFromUrl(item.previewUrl)
-              if (b) {
-                captured.push({ filename, blob: b, mime: b.type || guessMime(filename) })
-                continue
-              }
-            }
-            const viewUrl = viewImageUrlFromRef(filename, 'input', targetBaseUrl)
-            const b = viewUrl ? await blobFromUrl(viewUrl) : null
-            if (b) captured.push({ filename, blob: b, mime: b.type || guessMime(filename) })
-          }
-          if (captured.length) multiUploadedImages[key] = captured
-        }
-
-        const fullSnap: ParamsSnapshot = {
-          ...paramsSnapshot,
-          uploadedImages,
-          multiUploadedImages,
-        }
-
-        // 历史也补上完整快照（带 blob，用于最近任务栏「一键复刻」回填图片）
-        setGenHistory((prev) =>
-          prev.map((h) => (h.id === histId ? { ...h, paramsSnapshot: fullSnap } : h)),
-        )
-
-        await persistGeneratedBlobs({
-          jobId: histId,
-          toolKey: tool.toolKey,
-          urls: finalImages,
-          paramsSnapshot: fullSnap,
-          prompt,
-          scalars: { ...scalars },
-          name: tool.name,
-        })
-      })()
     } catch (e) {
       const msg = e instanceof Error ? e.message : '生成失败'
       const isAbort = msg === '已取消' || (e instanceof DOMException && e.name === 'AbortError')
@@ -8148,7 +6361,7 @@ export function useWorkbench() {
         ? currentUi.resultOutputs
         : []
       let partialImages = (taskCache?.resultOutputs || currentOutputs).map((it) => it.url).filter(Boolean)
-      // 本地已出图但回收/物化阶段报错：有成片就按成功展示，绝不骗人标失败
+      // 已出图但回收/物化阶段报错：有成片就按成功展示，绝不骗人标失败
       if (!isAbort && partialImages.length > 0) {
         try {
           partialImages = await materializeLocalResultUrls(partialImages)
@@ -8266,18 +6479,9 @@ export function useWorkbench() {
           bumpCloudRunningUi()
         }
       } catch { /* ignore */ }
-      // 微任务后再泵：本地等空闲；云端继续直接提交，由 RunningHub 判定并发。
+      // 云端继续直接提交，由 RunningHub 判定并发。
       queueMicrotask(() => {
-        try {
-          const cloudMode =
-            runtimeMode === 'cloud' ||
-            (runtimeMode !== 'local' && getTool(runToolKey)?.backend === 'runninghub')
-          if (cloudMode) {
-            void pumpLocalQueue(runToolKey)
-          } else if (!readRunUi(runToolKey).isGenerating) {
-            void pumpLocalQueue(runToolKey)
-          }
-        } catch { /* ignore */ }
+        try { void pumpLocalQueue(runToolKey) } catch { /* ignore */ }
       })
     }
   }
@@ -8293,15 +6497,9 @@ export function useWorkbench() {
   function handleGenerate() {
     const key = tool.toolKey
     const scalarMap = { ...(scalarsLiveRef.current || {}), ...scalars }
-    const modeNow: RuntimeMode =
-      runtimeMode === 'local'
-        ? 'local'
-        : runtimeMode === 'cloud'
-          ? 'cloud'
-          : (tool.backend === 'comfyui-local' ? 'local' : 'cloud')
 
-    // 选了未落地的路径：弹窗提醒，绝不静默改道
-    const blocked = getUnsupportedPathAlert(key, modeNow, scalarMap)
+    // 云端能力未配置：弹窗提醒，绝不静默改道
+    const blocked = getUnsupportedPathAlert(key, scalarMap)
     if (blocked) {
       setPathBlockAlert(blocked)
       setErrorMsg(blocked.title)
@@ -8309,36 +6507,19 @@ export function useWorkbench() {
       return
     }
 
-    const isLocalRun =
-      modeNow === 'local' ||
-      (runtimeMode !== 'cloud' && tool.backend !== 'runninghub')
     const cloudNTool = countCloudRunning(key)
     const qLen = (localJobQueueRef.current[key] || []).length
 
     writeRunUi(key, { errorMsg: null })
 
-    if (isLocalRun) {
-      // 本地：始终串行队列（忙也入队）
-      const jobId = enqueueLocalJob(key)
-      if (jobId) {
-        transferDraftToolsRef.current.delete(key)
-        void pumpLocalQueue(key)
-      }
-      return
+    if (cloudNTool === 0 && qLen === 0) {
+      writeRunUi(key, { resultTaskId: null, elapsedSec: 0, errorMsg: null })
     }
-
-    const startCloudRun = () => {
-      if (cloudNTool === 0 && qLen === 0) {
-        writeRunUi(key, { resultTaskId: null, elapsedSec: 0, errorMsg: null })
-      }
-      const jobId = enqueueLocalJob(key)
-      if (jobId) {
-        transferDraftToolsRef.current.delete(key)
-        void pumpLocalQueue(key)
-      }
+    const jobId = enqueueLocalJob(key)
+    if (jobId) {
+      transferDraftToolsRef.current.delete(key)
+      void pumpLocalQueue(key)
     }
-
-    startCloudRun()
   }
 
   function renumberLocalQueue(toolKey: string) {
@@ -8367,69 +6548,6 @@ export function useWorkbench() {
     return true
   }
 
-  /**
-   * 真正停掉本机 Comfy：用历史里的 comfyPromptId（不是前端 taskId）。
-   * 与当前顶栏是本地/云端无关——切到云端后取消，也必须 interrupt 本机。
-   */
-  async function killLocalComfyForTask(taskId: string | null | undefined): Promise<boolean> {
-    const tid = String(taskId || '').trim()
-    const hist = tid
-      ? genHistoryRef.current.find((h) => h.id === tid)
-      : null
-    const pid = String(hist?.comfyPromptId || '').trim()
-    const base = String(hist?.comfyBaseUrl || comfyUrl || getComfyBaseUrl() || '').replace(/\/+$/, '')
-    if (pid && base) {
-      try {
-        await cancelComfyJob(pid, base)
-        return true
-      } catch {
-        return false
-      }
-    }
-    // 还没拿到 promptId（上传/排队中）或历史丢了：若本工具仍挂着本地 abort，打断当前本机执行
-    if (base) {
-      try {
-        await interruptPrompt(base)
-        return true
-      } catch {
-        return false
-      }
-    }
-    return false
-  }
-
-  /** 取消本工具下所有仍挂着 comfyPromptId 的 running/queued（防切云端后残留） */
-  async function killLocalComfyOrphansForTool(toolKey: string): Promise<number> {
-    const items = genHistoryRef.current.filter(
-      (h) =>
-        h.toolKey === toolKey &&
-        (h.status === 'running' || h.status === 'queued') &&
-        String(h.comfyPromptId || '').trim(),
-    )
-    let n = 0
-    const bases = new Set<string>()
-    for (const h of items) {
-      const pid = String(h.comfyPromptId || '').trim()
-      const base = String(h.comfyBaseUrl || comfyUrl || getComfyBaseUrl() || '').replace(/\/+$/, '')
-      if (!pid || !base) continue
-      bases.add(base)
-      try {
-        await cancelComfyJob(pid, base)
-        n += 1
-      } catch { /* ignore */ }
-    }
-    // 没有 promptId 的 running 也 interrupt 一次当前机
-    if (!items.length) {
-      const base = String(comfyUrl || getComfyBaseUrl() || '').replace(/\/+$/, '')
-      if (base && (abortByToolRef.current[toolKey] || runtimeMode === 'local')) {
-        try {
-          await interruptPrompt(base)
-        } catch { /* ignore */ }
-      }
-    }
-    return n
-  }
-
   async function cancelGenerate() {
     const key = tool.toolKey
     const ui = readRunUi(key)
@@ -8447,12 +6565,12 @@ export function useWorkbench() {
         (h) =>
           h.toolKey === key &&
           (h.status === 'running' || h.status === 'queued') &&
-          (String(h.comfyPromptId || '').trim() || String(h.aigcJobId || '').trim()),
+          String(h.aigcJobId || '').trim(),
       ) ||
       null
     const effectiveId = runningId || histTarget?.id || null
     if (effectiveId) cancelRequestedTaskIdsRef.current.add(effectiveId)
-    // 任务尚未被 pump 取出时，直接从本地等待队列移除，避免取消后又被提交。
+    // 任务尚未被 pump 取出时，直接从等待队列移除，避免取消后又被提交。
     if (effectiveId) {
       const queued = localJobQueueRef.current[key] || []
       const remaining = queued.filter((job) => job.id !== effectiveId)
@@ -8480,77 +6598,36 @@ export function useWorkbench() {
         }
       }
     }
-    const hasLocalComfy =
-      Boolean(String(histTarget?.comfyPromptId || '').trim()) ||
-      Boolean(abortByToolRef.current[key]) ||
-      // 本地模式，或历史写明本机任务
-      runtimeMode === 'local' ||
-      Boolean(histTarget?.comfyPromptId || histTarget?.comfyBaseUrl)
 
-    // 没有前端 abort，也可能本机 Comfy 仍在跑（例如已切到云端、只停了轮询）
     if (!ctrl) {
-      const qLen = (localJobQueueRef.current[key] || []).length
-      const cloudN = countCloudRunning(key)
-      let killed = 0
-      if (hasLocalComfy) {
-        if (effectiveId) {
-          const ok = await killLocalComfyForTask(effectiveId)
-          if (ok) killed = 1
-        }
-        // 同工具其它残留本机任务一并停掉，避免「页面已取消、Comfy 还在跑」
-        killed += await killLocalComfyOrphansForTool(key)
-        if (effectiveId || killed > 0) {
-          setGenHistory((prev) =>
-            prev.map((h) =>
-              h.toolKey === key &&
-              (h.status === 'running' || h.status === 'queued') &&
-              (h.id === effectiveId || String(h.comfyPromptId || '').trim())
-                ? {
-                    ...h,
-                    status: 'cancelled' as const,
-                    statusMessage: '已取消',
-                    comfyPromptId: undefined,
-                  }
-                : h,
-            ),
-          )
-        }
-      } else if (effectiveId) {
+      // 没有前端 abort：任务已在远端排队/执行，标记取消并同步界面状态
+      if (effectiveId) {
         setGenHistory((prev) => prev.map((h) => h.id === effectiveId
           ? { ...h, status: 'cancelled' as const, statusMessage: '已取消' }
           : h))
       }
+      const cloudN = countCloudRunning(key)
+      const qLen = (localJobQueueRef.current[key] || []).length
       if (activeToolKeyRef.current === key) {
         writeRunUi(key, {
           isGenerating: cloudN > 0,
           runningTaskId: cloudN > 0 ? ui.runningTaskId : null,
           jobDisplayStatus: cloudN > 0
             ? `仍有 ${cloudN} 个任务在跑`
-            : killed > 0
-              ? 'cancelled'
-              : qLen
-                ? `队列中还有 ${qLen} 个任务，可点「加入排队」继续添加`
-                : readRunUi(key).jobDisplayStatus,
-          errorMsg: rhCancelError
-            ? `本地已停止，但云端取消失败：${rhCancelError}`
-            : rhTaskIds.length > 0
-              ? '已同步取消 RunningHub 任务'
-              : killed > 0
-            ? '已取消，并已停止本机生成'
-            : cloudN > 0
-              ? null
-              : null,
+            : qLen
+              ? `队列中还有 ${qLen} 个任务`
+              : 'cancelled',
+          errorMsg: rhCancelError ? `云端取消失败：${rhCancelError}` : null,
         })
       }
       try {
         window.dispatchEvent(new Event('gen-history-updated'))
       } catch { /* ignore */ }
-      // 若误显示 isGenerating 但其实没在跑，尝试泵队列
-      if (qLen && !readRunUi(key).isGenerating && killed === 0) void pumpLocalQueue(key)
+      if (qLen) void pumpLocalQueue(key)
       return
     }
 
-    // 只取消目标这一单；云端其它并发继续
+    // 只取消目标这一单；其它并发继续
     ctrl.abort()
     if (runningId) delete abortByTaskRef.current[runningId]
     if (runningId && cloudRunningIdsRef.current[key]) {
@@ -8563,30 +6640,11 @@ export function useWorkbench() {
       if (activeToolKeyRef.current === key) abortRef.current = null
     }
 
-    // 关键：只要这单（或本工具）挂过本机 Comfy，就必须真 interrupt + 从队列删除。
-    // 以前只在 !isCloud 时 interrupt，且误把前端 taskId 当成 promptId 删队列 →
-    // 切到云端后点取消，页面停了、本机还在跑。
-    try {
-      if (effectiveId) await killLocalComfyForTask(effectiveId)
-      // 同工具其它仍带 comfyPromptId 的 running 也清掉（防批量/残留）
-      await killLocalComfyOrphansForTool(key)
-    } catch { /* ignore */ }
-
     if (effectiveId) {
       setGenHistory((prev) =>
         prev.map((h) =>
-          (h.id === effectiveId ||
-            (h.toolKey === key &&
-              (h.status === 'running' || h.status === 'queued') &&
-              String(h.comfyPromptId || '').trim())) &&
-          (h.status === 'running' || h.status === 'queued')
-            ? {
-                ...h,
-                status: 'cancelled' as const,
-                statusMessage: '已取消',
-                // 清掉 promptId，避免刷新后续跑又把已取消任务捡回来
-                comfyPromptId: h.id === effectiveId || h.toolKey === key ? undefined : h.comfyPromptId,
-              }
+          h.id === effectiveId && (h.status === 'running' || h.status === 'queued')
+            ? { ...h, status: 'cancelled' as const, statusMessage: '已取消' }
             : h,
         ),
       )
@@ -8597,25 +6655,16 @@ export function useWorkbench() {
     const nextRunning = stillIds && stillIds.size
       ? Array.from(stillIds)[stillIds.size - 1]
       : null
-    // 本地串行：取消后不应再显示 isGenerating，除非云端还有
-    const localStill = Boolean(abortByToolRef.current[key])
     writeRunUi(key, {
-      isGenerating: stillCloud > 0 || localStill,
+      isGenerating: stillCloud > 0,
       runningTaskId: nextRunning,
       jobDisplayStatus: stillCloud > 0 ? `仍有 ${stillCloud} 个任务在跑` : 'cancelled',
-      errorMsg: rhCancelError
-        ? `本地已停止，但云端取消失败：${rhCancelError}`
-        : stillCloud > 0
-        ? `已取消一单，还有 ${stillCloud} 单在跑`
-        : rhTaskIds.length > 0
-          ? '已同步取消 RunningHub 任务'
-          : '已取消当前任务（本机任务已停止）',
+      errorMsg: rhCancelError ? `云端取消失败：${rhCancelError}` : null,
     })
     try {
       window.dispatchEvent(new Event('gen-history-updated'))
     } catch { /* ignore */ }
 
-    // 当前取消后，自动开跑队列里下一个（仅本地队列；已取消的不会再入）
     void pumpLocalQueue(key)
   }
 
@@ -8630,8 +6679,6 @@ export function useWorkbench() {
       setSlots((prev) => {
         const next = { ...prev }
         for (const k of keys) {
-          const old = prev[k]
-          if (old?.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(old.previewUrl)
           next[k] = { previewUrl: null, fileName: null, status: 'idle', file: null }
         }
         return next
@@ -8660,8 +6707,6 @@ export function useWorkbench() {
     const putPreview = (key: 'personImage' | 'figureImage' | 'bgImage', file: File | null) => {
       if (!file) return
       setSlots((prev) => {
-        const old = prev[key]
-        if (old?.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(old.previewUrl)
         return {
           ...prev,
           [key]: {
@@ -8679,8 +6724,6 @@ export function useWorkbench() {
     setSlots((prev) => {
       const hasBg = Boolean(prev.bgImage?.file || prev.bgImage?.previewUrl)
       if (hasBg || !bgFile) return prev
-      const old = prev.bgImage
-      if (old?.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(old.previewUrl)
       return {
         ...prev,
         bgImage: {
@@ -8691,19 +6734,6 @@ export function useWorkbench() {
         },
       }
     })
-
-    // 本机环境再尝试同步上传到 ComfyUI（失败不挡预览）
-    const local = isLocalPage()
-    if (local && comfyOnline !== false) {
-      if (personFile) void uploadSlotFile('personImage', personFile)
-      if (figureFile) void uploadSlotFile('figureImage', figureFile)
-      if (bgFile) {
-        const curBg = slotsLiveRef.current?.bgImage
-        if (!curBg?.fileName && (curBg?.file === bgFile || !curBg?.file)) {
-          void uploadSlotFile('bgImage', bgFile)
-        }
-      }
-    }
 
     if (!personFile || !figureFile) {
       // 缺哪张清哪张（已在开头清过；这里再确保空态）
@@ -8738,8 +6768,6 @@ export function useWorkbench() {
         const bgFile = await ensureDefaultBackgroundFile()
         setSlots((prev) => {
           if (prev.bgImage?.file || prev.bgImage?.previewUrl) return prev
-          const old = prev.bgImage
-          if (old?.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(old.previewUrl)
           return {
             ...prev,
             bgImage: {
@@ -9235,7 +7263,6 @@ export function useWorkbench() {
       // 刷新后恢复任务也必须使用 API 设置中的国内站 RH 币 Key。
       // 之前这里固定为空字符串，导致本地 PocketBase 无法鉴权查询云端任务。
       const rhKey = getActiveKey(loadRhConfig())
-      const rhBase = 'https://www.runninghub.cn'
       try {
         writeRunUi(targetKey, {
           previewMode: 'history',
@@ -9254,11 +7281,16 @@ export function useWorkbench() {
         const collected: string[] = []
         for (let i = 0; i < ids.length; i++) {
           if (readRunUi(targetKey).resultTaskId !== item.id) return
-          const res = await pollWorkflow(rhBase, rhKey, ids[i], {
-            intervalMs: 2500,
+          const res = await resumeAigcJob({ jobId: ids[i] }, {
+            pollIntervalMs: 2500,
             deadlineMs: 8 * 60 * 1000,
+            apiKey: rhKey,
+            region: 'cn',
           })
-          const urls = Array.from(new Set((res.images || []).filter(Boolean)))
+          if (res.status !== 'success') throw new Error(res.error || '云端任务未成功')
+          const urls = Array.from(new Set(
+            [res.url, ...((res.outputs || []).map((o) => o.url))].filter((u): u is string => typeof u === 'string' && !!u),
+          ))
           const one = pickPrimaryResultUrl(targetKey, urls) || urls[0]
           if (one) collected.push(one)
         }
@@ -9609,7 +7641,6 @@ export function useWorkbench() {
     for (const k of toolKeys) {
       if (removeQueuedJob(k, id)) break
     }
-    const item = genHistoryRef.current.find((h) => h.id === id)
     const activeKey = activeToolKeyRef.current
     const ui = readRunUi(activeKey)
     // 删除历史记录不能因为同工具存在另一单任务就误取消云端任务。
@@ -9621,21 +7652,9 @@ export function useWorkbench() {
     const isActiveRun =
       taskIsRunning &&
       (ui.isGenerating || Boolean(abortByTaskRef.current[id]) || cloudRunningIdsRef.current[activeKey]?.has(id) === true)
-    // 删正在跑/排队的本机任务：必须真停 Comfy，不能只删侧栏条目
+    // 删正在跑/排队的任务：先取消再删
     if (isActiveRun) {
       void cancelGenerate()
-    } else if (
-      item &&
-      (item.status === 'running' || item.status === 'queued') &&
-      String(item.comfyPromptId || '').trim()
-    ) {
-      // 非当前预览的本机残留任务：单独 interrupt + 删队列
-      const ctrl = abortByTaskRef.current[id]
-      if (ctrl) {
-        try { ctrl.abort() } catch { /* ignore */ }
-        delete abortByTaskRef.current[id]
-      }
-      void killLocalComfyForTask(id)
     }
     setGenHistory((prev) => prev.filter((h) => h.id !== id))
     // 如果删的是当前选中任务，清空结果区（不打断其它任务）
@@ -9691,6 +7710,7 @@ export function useWorkbench() {
         'outfit-change',
         'model-set',
         'retouch-inpaint',
+        'retouch-outpaint',
         'face-swap',
         'face-upscale',
         'pose-transfer',
@@ -9800,6 +7820,7 @@ export function useWorkbench() {
         'outfit-change',
         'model-set',
         'retouch-inpaint',
+        'retouch-outpaint',
         'face-swap',
         'face-upscale',
         'pose-transfer',
@@ -9851,17 +7872,7 @@ export function useWorkbench() {
     const key = tool.toolKey
     transferDraftToolsRef.current.delete(key)
     const ui = readRunUi(key)
-    const previousSlots = slotsLiveRef.current
-    const previousMultiSlots = multiLiveRef.current
-    for (const slot of Object.values(previousSlots)) {
-      if (slot?.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(slot.previewUrl)
-    }
-    for (const items of Object.values(previousMultiSlots)) {
-      for (const item of items || []) {
-        if (item?.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(item.previewUrl)
-      }
-    }
-
+    // 预览 blob URL 可能被任务快照 / 历史回填共享，这里不再 revoke，避免别的上传框突然变空白。
     const nextSlots = makeSlotsFor(tool)
     const nextMultiSlots = makeMultiSlotsFor(tool)
     const nextScalars = makeScalarsFor(tool)
@@ -10133,10 +8144,10 @@ export function useWorkbench() {
   }
 
   function switchTool(key: string) {
-    // 素材库入口已隐藏：统一落到历史记录；旧 RunningHub / API 设置 / 平台设置 → 账号管理
+    // 素材库入口已隐藏：统一落到历史记录；旧 RunningHub / 平台设置 → 账号管理
     const nextKey =
       key === ASSET_LIBRARY_KEY ? HISTORY_KEY
-      : key === 'runninghub' || key === 'api-settings' || key === PLATFORM_SETTINGS_KEY ? 'account'
+      : key === 'runninghub' || key === PLATFORM_SETTINGS_KEY ? 'account'
       : key
     setActiveToolKey(nextKey)
     try {
@@ -10156,7 +8167,7 @@ export function useWorkbench() {
       setActiveToolKey(knownTool.toolKey)
       return
     }
-    if (fromQuery === 'runninghub' || fromQuery === 'api-settings' || fromQuery === PLATFORM_SETTINGS_KEY) {
+    if (fromQuery === 'runninghub' || fromQuery === PLATFORM_SETTINGS_KEY) {
       setActiveToolKey('account')
       return
     }
@@ -10164,7 +8175,7 @@ export function useWorkbench() {
       setActiveToolKey(HISTORY_KEY)
       return
     }
-    const resourceKeys = new Set(['history', 'usage', 'account'])
+    const resourceKeys = new Set(['history', 'usage', 'account', 'api-settings'])
     if (resourceKeys.has(fromQuery)) setActiveToolKey(fromQuery)
   }, [searchParams, activeToolKey])
 
@@ -10179,6 +8190,69 @@ export function useWorkbench() {
   // 依赖 tick，保证云端运行任务数变化时按钮文案刷新
   void cloudRunningTick
   const cloudRunningCount = countCloudRunning(tool.toolKey)
+
+  // runow 通道兜底对账：runow 任务只有前端轮询会写终态，刷新/取消后没人轮询就会永远 running。
+  // 后端 /api/aigc/runow/reconcile 主动向 runow 查 batchStatus 落终态，这里把结果回填到本地历史。
+  useEffect(() => {
+    let alive = true
+    const run = async () => {
+      const items = await reconcileRunowTasks()
+      if (!alive || !items.length) return
+      const done = items.filter((it) => it.status !== 'running')
+      if (!done.length) return
+      for (const it of done) {
+        const matchIds = (h: LocalHistoryItem) =>
+          h.aigcJobId === it.taskId || (Array.isArray(h.aigcJobIds) && h.aigcJobIds.includes(it.taskId))
+        if (it.status === 'success' && it.url) {
+          const target = genHistoryRef.current.find((h) => matchIds(h))
+          setGenHistory((prev) =>
+            prev.map((h) =>
+              matchIds(h) && h.status !== 'succeeded'
+                ? {
+                    ...h,
+                    status: 'succeeded' as const,
+                    statusMessage: undefined,
+                    images: [it.url as string],
+                    coverUrl: it.url as string,
+                    coverDataUrl: null,
+                    hasResult: true,
+                    resultCount: Math.max(1, Number(h.resultCount) || 1),
+                  }
+                : h,
+            ),
+          )
+          if (target) {
+            try {
+              void persistHistoryDataUrls(target.id, [it.url], setGenHistory)
+              void persistGeneratedBlobs({
+                jobId: target.id,
+                toolKey: target.toolKey,
+                urls: [it.url],
+                prompt: target.prompt,
+                scalars: target.scalars,
+                name: target.title,
+              })
+            } catch { /* ignore */ }
+          }
+        } else if (it.status === 'failed') {
+          const tip = friendlyBatchError(it.error || '任务失败', undefined)
+          setGenHistory((prev) =>
+            prev.map((h) =>
+              matchIds(h) && h.status !== 'succeeded'
+                ? { ...h, status: 'failed' as const, statusMessage: tip }
+                : h,
+            ),
+          )
+        }
+      }
+    }
+    void run()
+    const timer = window.setInterval(() => { void run() }, 60000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [setGenHistory])
 
   // 安全网：云端/本地在跑 id 若从 genHistory 丢失，立刻补回「生成中」条目，禁止侧栏空窗
   useEffect(() => {
@@ -10257,7 +8331,7 @@ export function useWorkbench() {
         have.add(m.id)
         changed = true
       }
-      if (changed) localStorage.setItem('workbench_history_v1', JSON.stringify(list.slice(0, 60)))
+      if (changed) localStorage.setItem('workbench_history_v1', JSON.stringify(capHistoryForPersist(list)))
     } catch { /* ignore */ }
   }, [cloudRunningTick, genHistory])
 
@@ -10304,13 +8378,9 @@ export function useWorkbench() {
     currentModel: (() => {
       try { return localStorage.getItem('workbench_model_preset') || 'dingzhen' } catch { return 'dingzhen' }
     })(),
-    // API 平台选择：默认平台 + 用户可在 ParamsForm 切换
     providerList,
     activeProviderId,
-    activeProvider,
     setActiveProviderId,
-    effectiveComfyUrl,
-    effectiveApiKey,
     genHistory, historyLoading, resumingJobIds,
     markHistoryRead,
     handleUpdateHistory: (id: string, u: { favorite?: boolean; rating?: number }) => handleUpdateHistory(id, u),
@@ -10326,13 +8396,6 @@ export function useWorkbench() {
     activeTaskId: resultTaskId,
     priceText,
     account, setAccount,
-    comfyOnline, comfyUrl, setComfyUrl, comfyApiKey, setApiKey, refreshing, refreshComfy,
-    // 全局运行版本（本地 / 云端）
-    runtimeMode,
-    setRuntimeMode,
-    runtimeModeLabel: runtimeModeLabel(runtimeMode),
-    /** 与顶栏一致的有效路径（仅展示；未接入会弹窗拦截） */
-    effectiveRuntimeMode,
     pathBlockAlert,
     dismissPathBlockAlert: () => setPathBlockAlert(null),
     showPathBlockAlert: (alert: { title: string; description: string }) => setPathBlockAlert(alert),

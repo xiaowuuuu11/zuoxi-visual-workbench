@@ -158,6 +158,24 @@ function Show-Welcome {
 Show-Welcome
 $portBusy = Test-AppPort
 if ($portBusy -eq $true) {
+  # 前端 8000 已在跑时也要确保后端存活：PocketBase 检测到 hooks 文件变化会自动退出，
+  # 旧逻辑在这里直接 return，导致页面能开但上传/生成全部 502。
+  Ensure-PocketBase
+  if (-not (Test-PocketBaseHealth)) {
+    $pbArgsBusy = @(
+      "serve", "--http=127.0.0.1:7000",
+      "--dir", $PbDir,
+      "--hooksDir", (Join-Path $PbDir "pb_hooks"),
+      "--migrationsDir", (Join-Path $PbDir "pb_migrations")
+    )
+    $pbBusy = Start-Process -FilePath $PbBin -ArgumentList $pbArgsBusy -WorkingDirectory $Root -WindowStyle Hidden -RedirectStandardOutput (Join-Path $PbLogDir "stdout.log") -RedirectStandardError (Join-Path $PbLogDir "stderr.log") -PassThru
+    for ($i = 0; $i -lt 30; $i++) {
+      if ($pbBusy.HasExited) { break }
+      if (Test-PocketBaseHealth) { break }
+      Start-Sleep -Seconds 1
+    }
+    if (-not (Test-PocketBaseHealth)) { Show-PocketBaseLogTail }
+  }
   Start-Process "http://127.0.0.1:8000"
   Write-Host "工作台已在运行：http://127.0.0.1:8000" -ForegroundColor Green
   return
@@ -176,6 +194,25 @@ function Wait-PocketBase($Process) {
   throw "PocketBase did not become healthy at http://127.0.0.1:7000/api/health."
 }
 
+function Test-PoseWorkerHealth {
+  try {
+    $h = Invoke-RestMethod "http://127.0.0.1:8791/health" -TimeoutSec 1
+    return ($h.ok -eq $true)
+  } catch {
+    return $false
+  }
+}
+
+function Start-PoseWorker {
+  $workerScript = Join-Path $Root "pose-worker\server.mjs"
+  $workerNode = Join-Path $LocalDir "runtime\node\node.exe"
+  if (!(Test-Path $workerScript) -or !(Test-Path $workerNode)) { return }
+  if (Test-PoseWorkerHealth) { return }
+  $dataDir = Join-Path $Root "pose-worker\data"
+  New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+  Start-Process -FilePath $workerNode -ArgumentList ('"' + $workerScript + '"') -WorkingDirectory $Root -WindowStyle Hidden -RedirectStandardOutput (Join-Path $dataDir "worker.stdout.log") -RedirectStandardError (Join-Path $dataDir "worker.stderr.log") | Out-Null
+}
+
 Ensure-PocketBase
 $pbArgs = @(
   "serve", "--http=127.0.0.1:7000",
@@ -187,6 +224,7 @@ $pb = Start-Process -FilePath $PbBin -ArgumentList $pbArgs -WorkingDirectory $Ro
 try {
   Wait-PocketBase $pb
   $vite = Ensure-NodePm
+  Start-PoseWorker
   $env:Path = (Join-Path $Root "node_modules\.bin") + ";" + $env:Path
   Start-Job -ScriptBlock { Start-Sleep -Seconds 3; Start-Process "http://127.0.0.1:8000" } | Out-Null
   Write-Host "工作台正在启动：http://127.0.0.1:8000" -ForegroundColor Green

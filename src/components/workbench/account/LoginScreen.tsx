@@ -72,10 +72,10 @@ export function LoginScreen() {
       <div className="w-full max-w-[420px]">
         <div className="mb-7 flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl bg-white shadow-[0_4px_14px_rgba(23,26,33,0.08)] ring-1 ring-[#ECEBE4]">
-            <img src={brandLogo} alt="左西电商" className="h-9 w-auto max-w-[2.5rem] object-contain" draggable={false} />
+            <img src={brandLogo} alt="左西视觉" className="h-9 w-auto max-w-[2.5rem] object-contain" draggable={false} />
           </div>
           <div>
-            <div className="text-[15px] font-bold tracking-tight text-foreground">左西电商视觉工作台</div>
+            <div className="font-brand text-[16px] font-bold tracking-[0.08em] text-foreground">左西视觉工作台</div>
             <div className="text-[11px] text-muted-foreground">用手机号登录，开启你的创作</div>
           </div>
         </div>

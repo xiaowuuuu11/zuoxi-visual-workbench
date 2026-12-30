@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from "react"
-import { ZoomIn, Pencil, Trash2, X, ImageOff, Plus } from "lucide-react"
+import { ZoomIn, Pencil, Trash2, ImageOff, Plus, Loader2, Images } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
   UPLOAD_EMPTY_BLOCK,
@@ -8,10 +8,50 @@ import {
   UPLOAD_CAPTION,
   UPLOAD_LINK,
 } from "./uploadTheme"
-import { listAssets, assetObjectUrl, type AssetCategory, type AssetRecord } from "@/lib/assetStore"
+import { listGeneratedAssets, assetObjectUrl, ASSETS_CHANGED_EVENT, type AssetCategory, type AssetRecord } from "@/lib/assetStore"
 import { DrawingCanvas } from "./DrawingCanvas"
 import { ImageLightbox } from "./ImageLightbox"
+import { ImageSourceDialog } from "./ImageSourceDialog"
 import { useImageLimitGate } from "./ImageCompressDialog"
+import { WB_BTN_PRIMARY, WB_BTN_SECONDARY, WorkbenchDialog } from "./WorkbenchDialog"
+
+/**
+ * 历史成片列表缓存：IndexedDB getAll 较慢，弹窗每次现读会先空后刷，非常误导。
+ * 这里做一次进程内缓存 + 启动预热，资产库变更时通过 ASSETS_CHANGED_EVENT 失效。
+ */
+let generatedCache: AssetRecord[] | null = null
+let generatedPromise: Promise<AssetRecord[]> | null = null
+
+function readGeneratedAssets(): Promise<AssetRecord[]> {
+  return listGeneratedAssets().then((list) => {
+    const next = list
+      .filter(
+        (a) =>
+          a.kind === "generated" &&
+          ((a.blob && a.blob.size > 0) || (!!a.url && /^https?:\/\//i.test(a.url))),
+      )
+      .sort((a, b) => b.createdAt - a.createdAt)
+    generatedCache = next
+    return next
+  })
+}
+
+function getGeneratedAssets(): Promise<AssetRecord[]> {
+  if (generatedCache) return Promise.resolve(generatedCache)
+  if (!generatedPromise) {
+    generatedPromise = readGeneratedAssets().finally(() => { generatedPromise = null })
+  }
+  return generatedPromise
+}
+
+// 进入工作台就预热，用户点「历史记录」时通常已就绪；资产变更后全局失效
+if (typeof window !== "undefined") {
+  window.addEventListener(ASSETS_CHANGED_EVENT, () => {
+    generatedCache = null
+    generatedPromise = null
+  })
+}
+void getGeneratedAssets().catch(() => { /* ignore */ })
 
 /**
  * 图库选择弹窗：只展示历史成片。
@@ -27,33 +67,39 @@ export function AssetPickerDialog({
   onPick: (file: File) => void
   title?: string
 }) {
-  const [items, setItems] = useState<AssetRecord[]>([])
+  const [items, setItems] = useState<AssetRecord[]>(() => generatedCache || [])
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     if (!open) return
-    // 只取历史成片：素材库入口已隐藏，不再读取用户上传素材
-    listAssets().then((list) => {
-      const filtered = list.filter(
-        (a) =>
-          a.kind === "generated" &&
-          ((a.blob && a.blob.size > 0) ||
-            (!!a.url && /^https?:\/\//i.test(a.url))),
-      )
-      setItems(filtered.sort((a, b) => b.createdAt - a.createdAt))
+    let alive = true
+    setLoading(true)
+    if (generatedCache) setItems(generatedCache)
+    void getGeneratedAssets().then((list) => {
+      if (!alive) return
+      setItems(list)
+      setLoading(false)
+    }).catch(() => {
+      if (alive) setLoading(false)
     })
+    const onChanged = () => {
+      void getGeneratedAssets().then((list) => {
+        if (alive) setItems(list)
+      }).catch(() => { /* ignore */ })
+    }
+    window.addEventListener(ASSETS_CHANGED_EVENT, onChanged)
+    return () => {
+      alive = false
+      window.removeEventListener(ASSETS_CHANGED_EVENT, onChanged)
+    }
   }, [open])
 
   useEffect(() => {
     const next: Record<string, string> = {}
     items.forEach((it) => { next[it.id] = assetObjectUrl(it) })
     setUrls(next)
-    return () => {
-      Object.values(next).forEach((u) => {
-        if (u.startsWith("blob:")) URL.revokeObjectURL(u)
-      })
-    }
   }, [items])
 
   if (!open) return null
@@ -79,53 +125,66 @@ export function AssetPickerDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-foreground/60 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-card shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between border-b border-border px-5 py-3">
-          <h3 className="text-base font-semibold text-foreground">{title || "从历史记录选择"}</h3>
-          <button onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-muted">
-            <X className="h-4 w-4" />
+    <WorkbenchDialog
+      open={open}
+      onClose={onClose}
+      title={title || "从历史记录选择"}
+      icon={<Images className="h-4 w-4" />}
+      size="2xl"
+      footer={
+        <>
+          <button type="button" onClick={onClose} className={WB_BTN_SECONDARY}>
+            取消
           </button>
-        </div>
-        <div className="flex-1 overflow-y-auto p-5">
-          {items.length === 0 ? (
-            <div className="flex h-full min-h-[280px] flex-col items-center justify-center gap-3 text-muted-foreground">
-              <ImageOff className="h-12 w-12 opacity-40" />
-              <p className="text-sm">还没有历史记录</p>
-              <p className="text-xs">先去生成几张图再来选择</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
-              {items.map((it) => {
-                const url = urls[it.id]
-                const active = selectedId === it.id
-                return (
-                  <button
-                    key={it.id}
-                    type="button"
-                    onClick={() => setSelectedId(it.id)}
-                    className={cn(
-                      "group relative aspect-square overflow-hidden rounded-lg border transition-all",
-                      active ? "border-primary ring-2 ring-primary/30" : "border-border hover:border-primary/40",
-                    )}
-                  >
-                    {url && <img src={url} alt="" className="h-full w-full object-cover" />}
-                  </button>
-                )
-              })}
-            </div>
-          )}
-        </div>
-        <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3">
-          <button onClick={onClose} className="rounded-lg border border-border px-4 py-2 text-sm text-foreground hover:bg-muted">取消</button>
-          <button
-            onClick={confirm}
-            disabled={!selectedId}
-            className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-[0_4px_12px_hsl(var(--primary)/0.35)] disabled:cursor-not-allowed disabled:opacity-50"
-          >确认选择</button>
-        </div>
+          <button type="button" onClick={confirm} disabled={!selectedId} className={WB_BTN_PRIMARY}>
+            确认选择
+          </button>
+        </>
+      }
+    >
+      <div className="min-h-[300px]">
+        {loading && items.length === 0 ? (
+          <div className="flex min-h-[300px] flex-col items-center justify-center gap-3 text-muted-foreground">
+            <Loader2 className="h-8 w-8 animate-spin text-[#B98A3E]/70" />
+            <p className="text-[12.5px]">正在读取历史成片…</p>
+            <p className="text-[11px]">稍等一下，马上就好</p>
+          </div>
+        ) : items.length === 0 ? (
+          <div className="flex min-h-[300px] flex-col items-center justify-center gap-3 text-muted-foreground">
+            <ImageOff className="h-10 w-10 opacity-40" />
+            <p className="text-[12.5px]">还没有历史记录</p>
+            <p className="text-[11px]">先去生成几张图再来选择</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+            {items.map((it) => {
+              const url = urls[it.id]
+              const active = selectedId === it.id
+              return (
+                <button
+                  key={it.id}
+                  type="button"
+                  onClick={() => setSelectedId(it.id)}
+                  className={cn(
+                    "group relative aspect-square overflow-hidden rounded-xl border transition-all",
+                    active
+                      ? "border-[#B98A3E] ring-2 ring-[#B98A3E]/35"
+                      : "border-[#E7E1D2] hover:border-[#C9A15C] dark:border-border",
+                  )}
+                >
+                  {url && <img src={url} alt="" className="h-full w-full object-cover" />}
+                  {active && (
+                    <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#B98A3E] text-[11px] font-bold text-white shadow">
+                      ✓
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        )}
       </div>
-    </div>
+    </WorkbenchDialog>
   )
 }
 
@@ -147,6 +206,20 @@ export function DropUploadBox({
   height?: number
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
+  /** 点空上传框或已有图（重新上传）先弹二选一 */
+  const [sourceOpen, setSourceOpen] = useState(false)
+  /** 调用方没接 onPickLibrary 时，用内置的历史成片弹窗 */
+  const [internalHistoryOpen, setInternalHistoryOpen] = useState(false)
+  const openSource = () => setSourceOpen(true)
+  const chooseLocal = () => {
+    setSourceOpen(false)
+    inputRef.current?.click()
+  }
+  const chooseHistory = () => {
+    setSourceOpen(false)
+    if (onPickLibrary) onPickLibrary()
+    else setInternalHistoryOpen(true)
+  }
   const [dragOver, setDragOver] = useState(false)
   const [lightbox, setLightbox] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -178,7 +251,7 @@ export function DropUploadBox({
               alt={label}
               title="点击重新上传"
               className="absolute inset-0 h-full w-full cursor-pointer object-contain p-1"
-              onClick={() => inputRef.current?.click()}
+              onClick={openSource}
             />
             {badge != null && (
               <span className="pointer-events-none absolute left-1 top-1 z-[1] flex h-5 w-5 items-center justify-center rounded-full bg-[#8C8C8C] text-[11px] font-semibold leading-none text-white shadow">
@@ -213,14 +286,25 @@ export function DropUploadBox({
               imageUrl={value}
               title={`编辑${label}`}
               onCancel={() => setEditing(false)}
-              onConfirm={(blob) => {
-                const file = new File([blob], `edited-${Date.now()}.png`, { type: "image/png" })
+              onConfirm={(file) => {
                 onFile(file)
                 setEditing(false)
               }}
             />
           )}
         </div>
+        <ImageSourceDialog
+          open={sourceOpen}
+          onClose={() => setSourceOpen(false)}
+          onLocal={chooseLocal}
+          onHistory={chooseHistory}
+        />
+        <AssetPickerDialog
+          open={internalHistoryOpen}
+          onClose={() => setInternalHistoryOpen(false)}
+          onPick={(file) => onFile(file)}
+          title="从历史记录选择"
+        />
       </>
     )
   }
@@ -233,8 +317,8 @@ export function DropUploadBox({
           role="button"
           aria-label={label}
           tabIndex={0}
-          onClick={() => inputRef.current?.click()}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") inputRef.current?.click() }}
+          onClick={openSource}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") openSource() }}
           onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
           onDragLeave={() => setDragOver(false)}
           onDrop={(e) => {
@@ -257,14 +341,16 @@ export function DropUploadBox({
             )}
             strokeWidth={1.8}
           />
-          <input
-            ref={inputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={(e) => onFile(e.target.files?.[0] || null)}
-          />
         </div>
+        {/* 文件输入框必须放在可点击区域外面：程序化 input.click() 会冒泡触发外层 onClick，
+            否则「本地上传」选完图后会把「选择图片来源」弹窗重新顶出来 */}
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => onFile(e.target.files?.[0] || null)}
+        />
         {!compact && (
           <div className="mt-1.5 text-center">
             <div className={UPLOAD_CAPTION}>{hint ?? "点击或拖拽上传图片"}</div>
@@ -280,6 +366,18 @@ export function DropUploadBox({
           </div>
         )}
       </div>
+      <ImageSourceDialog
+        open={sourceOpen}
+        onClose={() => setSourceOpen(false)}
+        onLocal={chooseLocal}
+        onHistory={chooseHistory}
+      />
+      <AssetPickerDialog
+        open={internalHistoryOpen}
+        onClose={() => setInternalHistoryOpen(false)}
+        onPick={(file) => onFile(file)}
+        title="从历史记录选择"
+      />
     </>
   )
 }

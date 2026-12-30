@@ -1,8 +1,6 @@
 import { useState } from "react"
 import { Info } from "lucide-react"
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
-} from "@/components/ui/dialog"
+import { WB_BTN_SECONDARY, WorkbenchDialog } from "@/components/workbench/common/WorkbenchDialog"
 import { MultiImageUploader, type SlotItem } from "@/components/workbench/common/MultiImageUploader"
 import { AssetPickerDialog } from "@/components/workbench/common/DropUploadBox"
 
@@ -88,23 +86,29 @@ export function FaceUpscaleForm({
         title="从历史记录选择"
       />
 
-      <Dialog open={compareOpen} onOpenChange={setCompareOpen}>
-        <DialogContent className="max-w-[440px]">
-          <DialogHeader>
-            <DialogTitle className="text-[15px]">不同模式对比效果</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3 py-1 text-[12px] leading-relaxed text-muted-foreground">
-            <p>
-              <span className="font-semibold text-foreground">仅高清放大：</span>
-              不勾选，只做整体清晰度与细节增强，保留原有五官和皮肤质感，速度更快。
-            </p>
-            <p>
-              <span className="font-semibold text-foreground">脸部肌肤增加真实肌理：</span>
-              勾选后在高清放大的同时重绘脸部，补充真实皮肤纹理与五官细节，适合人像特写。
-            </p>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <WorkbenchDialog
+        open={compareOpen}
+        onClose={() => setCompareOpen(false)}
+        title="不同模式对比效果"
+        icon={<Info className="h-4 w-4" />}
+        size="lg"
+        footer={
+          <button type="button" onClick={() => setCompareOpen(false)} className={WB_BTN_SECONDARY}>
+            知道了
+          </button>
+        }
+      >
+        <div className="space-y-3 text-[12.5px] leading-relaxed text-muted-foreground">
+          <p>
+            <span className="font-semibold text-foreground">仅高清放大：</span>
+            不勾选，只做整体清晰度与细节增强，保留原有五官和皮肤质感，速度更快。
+          </p>
+          <p>
+            <span className="font-semibold text-foreground">脸部肌肤增加真实肌理：</span>
+            勾选后在高清放大的同时重绘脸部，补充真实皮肤纹理与五官细节，适合人像特写。
+          </p>
+        </div>
+      </WorkbenchDialog>
     </div>
   )
 }

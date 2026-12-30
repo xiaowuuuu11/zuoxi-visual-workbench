@@ -51,3 +51,9 @@ vibex-local/bin/
 # 本地校验用的临时构建产物
 .tmp-*/
 .darkcheck-build/
+
+# 本机浏览器配置 / 任务运行数据 / 临时探测文件（含登录态，绝不入库）
+vibex-local/rh-browser-profile/
+pose-worker/data/
+pose-worker/_tmp_*
+.runow-probe/

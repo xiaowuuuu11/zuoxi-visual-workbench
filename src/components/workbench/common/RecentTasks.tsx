@@ -7,18 +7,9 @@ import {
   isLoopbackHttpUrl,
   makeThumbDataUrl,
 } from "@/lib/imageThumb"
-import { Shirt, Plus, Loader2, AlertCircle, XCircle, X, ChevronRight, Clock, Images } from "lucide-react"
+import { Shirt, Plus, Loader2, AlertCircle, XCircle, X, ChevronRight, Clock, Images, Trash2 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+import { WorkbenchConfirmDialog } from "@/components/workbench/common/WorkbenchDialog"
 
 /** 最近任务栏：优先从 IndexedDB（资产库）读，blob 封面 Comfy 离线也能显示；
  *  同时合并 genHistory 里的 running/failed 条目（这些只有内存里有）。
@@ -91,6 +82,7 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
   /** jobId → 侧栏轻量 JPEG dataURL，避免 2K 原图塞进 80px 方格 */
   const [thumbByJob, setThumbByJob] = useState<Record<string, string>>({})
   const thumbInflightRef = useRef<Set<string>>(new Set())
+  const lastAssetSigRef = useRef("")
 
   const refresh = async () => {
     // 最近任务只认 AI 成片（kind=generated）。上传参数 / 任务输入图绝不能进这里。
@@ -106,9 +98,14 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
       })
       .filter((a) => matchItem(a))
       .sort((a, b) => b.createdAt - a.createdAt)
+    // 列表没变就不要 setAssets：每 4 秒重建一次会让整条侧栏跟着重渲染，明显拖慢页面
+    const sig = list.map((a) => `${a.id}:${a.createdAt}:${(a.blob as Blob)?.size || 0}`).join("|")
+    if (sig === lastAssetSigRef.current) return
+    lastAssetSigRef.current = sig
     setAssets(list)
   }
   useEffect(() => {
+    lastAssetSigRef.current = ""
     refresh()
     // 轮询：生成完成 saveGeneratedImage 后刷新列表（略放慢，减轻 IDB 压力）
     const t = window.setInterval(refresh, 4000)
@@ -763,6 +760,8 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
       void deleteAssets(assetIds).then(() => {
         setRefreshTick((t) => t + 1)
         refresh()
+        // 通知结果流同步移除（结果流也会读取 IndexedDB 兜底老任务）
+        try { window.dispatchEvent(new Event("gen-history-updated")) } catch { /* ignore */ }
       })
     }
     onDeleteTask?.(targetId)
@@ -1071,25 +1070,19 @@ export function RecentTasks({ p, filterToolKey, filterMatch, onDeleteTask, onVie
         </button>
       )}
 
-      <AlertDialog open={Boolean(pendingDelete)} onOpenChange={(open) => { if (!open) setPendingDelete(null) }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>删除这条任务？</AlertDialogTitle>
-            <AlertDialogDescription>
-              删除后，最近任务和历史记录里的相关图片都会一起移除。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={confirmDelete}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              删除
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <WorkbenchConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="删除这条任务？"
+        description="删除后，最近任务和历史记录里的相关图片都会一起移除。"
+        confirmText="删除"
+        cancelText="取消"
+        tone="danger"
+        icon={<Trash2 className="h-4 w-4" />}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          void confirmDelete()
+        }}
+      />
     </aside>
   )
 }

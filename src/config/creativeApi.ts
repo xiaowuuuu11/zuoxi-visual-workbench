@@ -1,4 +1,5 @@
 import { getAiWalletKey, getCnSharedApiKey, loadRhConfig, type RhConfig } from "@/lib/rhStore"
+import { isRunowOnlyCreativeSlug as runowIsRunowOnlySlug, runowModelSpec } from "@/lib/runowChannel"
 
 /**
  * 「自由换衣 / 换脸换背景 / 自由创作」三个板块调用 RunningHub 标准模型 API 的站点。
@@ -60,6 +61,16 @@ export function isIntlOnlyCreativeSlug(slug: string): boolean {
   return INTL_ONLY_SLUG_RE.test(String(slug || ""))
 }
 
+/** 只能走 CN 站 runow 网页通道的模型（V3：标准 API 已下线） */
+export function isRunowOnlyCreativeSlug(slug: string): boolean {
+  return runowIsRunowOnlySlug(slug)
+}
+
+/** 已接入 runow 网页通道的模型（V3 / V2.1 / 2.0 低价版） */
+export function isRunowChannelSlug(slug: string): boolean {
+  return !!runowModelSpec(slug)
+}
+
 /** 某模型该走哪个站点：全球站独有模型 → intl，其余沿用全局常量 */
 export function creativeAigcRegionFor(slug: string): "cn" | "intl" {
   return isIntlOnlyCreativeSlug(slug) ? "intl" : CREATIVE_AIGC_REGION
@@ -106,6 +117,41 @@ export const CREATIVE_RESOLUTION_LABELS: Record<CreativeResolution, string> = {
   "2k": "智能 2K",
   "4k": "超清 4K",
   "8k": "超清 8K",
+}
+
+/**
+ * 全局图片比例（各创作工具共用，对齐格调大师的选择面板）：
+ *   auto = 智能，不强制比例、跟随参考图 / 输入图；
+ *   其余为显式比例，Seedream 走 width/height，全能图片V3 走 aspectRatio。
+ */
+export const CREATIVE_ASPECT_RATIO_OPTIONS = [
+  "auto",
+  "3:4",
+  "1:1",
+  "9:16",
+  "16:9",
+  "4:3",
+  "3:2",
+  "2:3",
+  "5:4",
+  "4:5",
+  "21:9",
+] as const
+
+export function normalizeCreativeAspectRatio(value: unknown): string {
+  const v = String(value ?? "").trim()
+  if (!v || v === "auto" || v === "智能") return "auto"
+  return /^\d+:\d+$/.test(v) ? v : "auto"
+}
+
+export function creativeAspectRatioLabel(value: unknown): string {
+  const r = normalizeCreativeAspectRatio(value)
+  return r === "auto" ? "智能" : r
+}
+
+/** 显式比例（非智能）。智能时不传比例参数，让模型跟随输入图 / 参考图。 */
+export function isExplicitCreativeAspectRatio(value: unknown): boolean {
+  return normalizeCreativeAspectRatio(value) !== "auto"
 }
 
 /**
@@ -180,16 +226,44 @@ function creativeAspectSize(
   return { width, height }
 }
 
+/**
+ * 全能图片 G-2.6-高质量（runow Sunburst）没有 resolution / aspectRatio 字段，
+ * 尺寸只走 size：auto（跟随参考图）或 "宽x高"（16 的倍数，比值 1:3~3:1，
+ * 单边 ≤3840，总像素 655360~8294400）。这里把界面档位+比例换算成合法 size。
+ */
+export function gptImage26Size(
+  resolution: string,
+  aspectRatio?: string,
+  forceAspectRatio = false,
+): string {
+  if (!forceAspectRatio) return "auto"
+  const r = String(resolution || "2k").trim().toLowerCase()
+  const pixels = r === "1k" ? 1024 * 1024 : r === "4k" ? CREATIVE_MAX_PIXELS : 2048 * 2048
+  const raw = creativeAspectSize(aspectRatio, pixels)
+  const round16 = (n: number) => Math.max(16, Math.min(3840, Math.floor(n / 16) * 16))
+  let width = round16(raw.width)
+  let height = round16(raw.height)
+  while (width * height > CREATIVE_MAX_PIXELS) height -= 16
+  if (width * height < 655360) return "1024x1024"
+  return `${width}x${height}`
+}
+
 export function creativeResolutionParams(
   resolution: string,
   aspectRatio?: string,
   slug?: string,
   forceAspectRatio = false,
 ): Record<string, string | number> {
-  // 全能图片V3 只有 resolution 一个尺寸入口（没有 width/height），
-  // 且上游枚举是大写的 1K/2K/4K/8K —— 走 Seedream 那套 4k→empty+宽高会直接报错。
-  if (isIntlOnlyCreativeSlug(String(slug || ""))) {
-    return { resolution: nanoBanana3Resolution(resolution) }
+  // runow 网页通道：V3 是大写 1K/2K/4K/8K；V2.1 / 2.0 低价版是小写 1k/2k/4k；
+  // G-2.6 高质量没有 resolution 字段，尺寸与比例一并合成 size（auto 或 WxH）。
+  const spec = runowModelSpec(String(slug || ""))
+  if (spec) {
+    if (spec.style === "gptImage26") {
+      return { size: gptImage26Size(resolution, aspectRatio, forceAspectRatio) }
+    }
+    if (spec.style === "nanoV3") return { resolution: nanoBanana3Resolution(resolution) }
+    const r = String(resolution || "2k").trim().toLowerCase()
+    return { resolution: r === "1k" || r === "4k" ? r : "2k" }
   }
   let r = String(resolution || "2k").trim().toLowerCase()
   // v5-flash 官方只支持 1K/1.5K/2K；历史快照残留的 4k 归位到 2k，
@@ -226,12 +300,12 @@ export const CREATIVE_AIGC_KEY_INVALID_HINT =
     ? `${CREATIVE_AIGC_KEY_LABEL}无效或已过期，请到「API 设置 → RunningHub → 国内站密钥」重新填写（确认是 API Key 页面的企业级-共享 Key）`
     : `${CREATIVE_AIGC_KEY_LABEL}无效或已过期，请到「API 设置 → RunningHub」重新填写`
 
-/** 全球站独有模型（全能图片V3）缺 Key 时不能提示“国内站密钥”，那会把人带沟里 */
+/** 全球站独有模型（全能图片V3）：API 设置页已移除国际站密钥入口，提示改用国内站模型 */
 export const CREATIVE_AIGC_INTL_KEY_HINT =
-  "全能图片V3 只在全球站（runninghub.ai）开放，请到「API 设置 → RunningHub → 国际站密钥」填入全球站 AI 钱包 Key"
+  "全能图片V3 仅在全球站（runninghub.ai）开放，当前 API 设置未配置国际站密钥，请改用国内站可用模型"
 
 export const CREATIVE_AIGC_INTL_KEY_INVALID_HINT =
-  "全球站 Key 无效或余额不足：请检查「API 设置 → RunningHub → 国际站密钥」，并确认 runninghub.ai 账户已充值（余额不足会报 605）"
+  "全球站模型 Key 无效或余额不足，当前 API 设置未提供国际站密钥配置，请改用国内站可用模型"
 
 export function creativeKeyHintFor(slug: string): string {
   return isIntlOnlyCreativeSlug(slug) ? CREATIVE_AIGC_INTL_KEY_HINT : CREATIVE_AIGC_KEY_HINT

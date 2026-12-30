@@ -800,6 +800,12 @@ async function pollAigcToResult(
     : null
   const deadline = Date.now() + (opts.deadlineMs ?? defaultDeadline)
   let interval = opts.pollIntervalMs ?? 2500
+  // 后端进程挂掉 / 重启时 fetch 会一直抛网络错，旧逻辑直接 continue 空转到 8 分钟 deadline：
+  // 用户看到"生成中"卡几分钟，其实 RH 早就出图了。连续失败超过阈值就明确报错。
+  let consecutiveErrors = 0
+  const MAX_CONSECUTIVE_ERRORS = 6
+  const serviceDownError =
+    "服务连接中断（任务可能仍在后台生成），请稍后重试；恢复后刷新页面即可找回结果"
 
   while (Date.now() < deadline) {
     if (opts.signal?.aborted) {
@@ -824,7 +830,11 @@ async function pollAigcToResult(
       if (aborted) {
         return { status: "failed", taskId, errorKind: "aborted", error: "aborted" }
       }
-      // 网络抖动 / PB 重启窗口 → 当作 RUNNING, 继续 poll
+      // 网络抖动 / PB 重启窗口 → 当作 RUNNING, 继续 poll；但连续失败太多次说明服务已断
+      consecutiveErrors += 1
+      if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+        return { status: "failed", taskId, errorKind: "poll", error: serviceDownError }
+      }
       continue
     }
 
@@ -842,7 +852,15 @@ async function pollAigcToResult(
     if (pollRes.status === 404) {
       return { status: "failed", taskId, errorKind: "poll", error: "poll route not found (HTTP 404)" }
     }
-    if (!pollRes.ok) continue // 5xx / 其它 4xx 当瞬时, 继续 poll
+    if (!pollRes.ok) {
+      // 5xx / 其它 4xx 当瞬时, 继续 poll；连续多次同样视为服务异常
+      consecutiveErrors += 1
+      if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+        return { status: "failed", taskId, errorKind: "poll", error: serviceDownError }
+      }
+      continue
+    }
+    consecutiveErrors = 0
 
     const data = (await pollRes.json().catch(() => ({}))) as AigcPollResponse
     const status = String(data.status || "RUNNING").toUpperCase()

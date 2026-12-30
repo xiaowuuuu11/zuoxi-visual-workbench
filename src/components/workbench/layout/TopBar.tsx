@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 import { isDarkBg, readAppearanceState, setAppearance } from "@/lib/appearance"
 import { useAccount } from "@/hooks/useAccount"
 import { surnameOf } from "@/lib/account"
+import { loadRhAccountStore, maskKey } from "@/lib/rhAccount"
 
 interface TopBarProps {
   onToggleSidebar?: () => void
@@ -64,10 +65,25 @@ function ThemeToggle() {
   )
 }
 
-/** 顶栏右上角：深浅色开关 + 账号入口（圆形头像取昵称首字，点击进账号管理） */
+/** 顶栏右上角：深浅色开关 + RunningHub 账号状态 + 本机账号入口 */
 export function TopBar({ onToggleSidebar }: TopBarProps) {
   const { account } = useAccount()
   const [saveOpen, setSaveOpen] = useState(false)
+  const [rhStore, setRhStore] = useState(() => loadRhAccountStore())
+
+  useEffect(() => {
+    const sync = () => setRhStore(loadRhAccountStore())
+    window.addEventListener("zuoxi-rh-account-updated", sync)
+    window.addEventListener("storage", sync)
+    return () => {
+      window.removeEventListener("zuoxi-rh-account-updated", sync)
+      window.removeEventListener("storage", sync)
+    }
+  }, [])
+
+  const rhKey = rhStore.keys.find((k) => k.key === rhStore.activeKey) || rhStore.keys[0] || null
+  const rhStatus = rhStore.lastStatus?.key === rhKey?.key ? rhStore.lastStatus : null
+  const fmt = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? "—" : Number(n).toLocaleString("zh-CN", { maximumFractionDigits: 2 }))
 
   const openAccount = () => {
     window.dispatchEvent(new CustomEvent("switch-tool", { detail: "account" }))
@@ -98,6 +114,19 @@ export function TopBar({ onToggleSidebar }: TopBarProps) {
           <span className="hidden sm:block">保存设置</span>
         </button>
         <ThemeToggle />
+        <button
+          type="button"
+          onClick={openAccount}
+          title={rhKey
+            ? `RunningHub 账号 ${maskKey(rhKey.key)} · RH 币 ${fmt(rhStatus?.remainCoins)} · 钱包 ${fmt(rhStatus?.remainMoney)} ${rhStatus?.currency || "CNY"} · 积分 ${fmt(rhStatus?.remainPoint)}（点击管理）`
+            : "未绑定 RunningHub 账号（点击绑定）"}
+          className="flex h-8 items-center gap-1.5 rounded-full border border-[#E8E5DC] bg-white px-2.5 text-[12px] text-foreground/80 transition-colors hover:border-[#E8D9BC] hover:bg-[#FDFAF4]"
+        >
+          <span className={cn("h-1.5 w-1.5 rounded-full", rhKey ? "bg-emerald-500" : "bg-[#C4C9D2]")} />
+          <span className="hidden sm:block">
+            {rhKey ? `${fmt(rhStatus?.remainCoins)} RH币` : "未绑定 RH"}
+          </span>
+        </button>
         {account && (
           <button
             type="button"

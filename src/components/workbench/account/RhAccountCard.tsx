@@ -8,14 +8,13 @@ import {
   RefreshCw,
   Settings2,
   Sparkles,
-  Trash2,
+  Users,
   Wallet,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
   apiTypeLabel,
   applyRhKeysToApiSettings,
-  fetchRhKeyList,
   loadRhAccountStore,
   maskKey,
   saveRhAccountStore,
@@ -27,6 +26,7 @@ import { loadRhConfig, type RhRegion } from "@/lib/rhStore"
 import { WB_BTN_PRIMARY, WB_BTN_SECONDARY, WorkbenchDialog } from "@/components/workbench/common/WorkbenchDialog"
 
 const RH_KEYS_URL = "https://www.runninghub.cn/call-api/bill-task?tab=keys"
+const RH_SHARED_KEYS_URL = "https://www.runninghub.cn/call-api/bill-task?tab=keys&type=shared"
 
 function fmtTime(ts?: number | null) {
   if (!ts) return "—"
@@ -40,20 +40,25 @@ function fmtNum(n: number | null | undefined) {
   return Number(n).toLocaleString("zh-CN", { maximumFractionDigits: 2 })
 }
 
+/** 账号级展示名：优先备注名，否则用脱敏 Key */
+function accountName(k: RhBoundKey | null) {
+  if (!k) return ""
+  return k.label ? `${k.label}（${maskKey(k.key)}）` : maskKey(k.key)
+}
+
 /**
- * 账号管理顶部的 RunningHub 绑定卡：
- * 绑定自己的 RH Key → 验证并读取真实余额 → 按密钥类型自动填入 API 设置。
+ * 账号管理顶部的 RunningHub 账号卡（对齐视频工作台「即梦账号」的绑定体验）：
+ * 绑定凭证就是部署时填的那把 RH API Key → 校验并读取真实账号与余额
+ * → 按 Key 类型自动填入 API 设置。支持团队多人绑定同一个 RH 账号（并发 100 共享）。
  */
 export function RhAccountCard() {
   const [store, setStore] = useState<RhAccountStore>(() => loadRhAccountStore())
   const [dialogOpen, setDialogOpen] = useState(false)
   const [input, setInput] = useState("")
   const [region, setRegion] = useState<RhRegion>("cn")
-  const [label, setLabel] = useState("")
   const [busy, setBusy] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [results, setResults] = useState<{ key: string; ok: boolean; message: string }[]>([])
-  const [keyCount, setKeyCount] = useState<number | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
   const activeKey = store.keys.find((k) => k.key === store.activeKey) || store.keys[0] || null
@@ -79,6 +84,7 @@ export function RhAccountCard() {
       }
       saveRhAccountStore(next)
       setStore(next)
+      if (!silent) setNotice("已重新授权并刷新账号余额")
     } finally {
       if (!silent) setRefreshing(false)
     }
@@ -105,6 +111,7 @@ export function RhAccountCard() {
     }
   }, [])
 
+  /** 验证并绑定：以账号为单位，成功后替换当前绑定（同样支持多把 Key 一起验证） */
   const verifyAndBind = async (unique: string[], defaultLabel: string, clearInput: boolean) => {
     if (!unique.length) {
       setResults([{ key: "", ok: false, message: "没有找到可绑定的 RunningHub API Key" }])
@@ -115,45 +122,39 @@ export function RhAccountCard() {
     setNotice(null)
     try {
       const cur = loadRhAccountStore()
-      const existing = new Set(cur.keys.map((k) => k.key))
       const verified: RhBoundKey[] = []
       const out: { key: string; ok: boolean; message: string }[] = []
+      let lastStatus: RhAccountStore["lastStatus"] = cur.lastStatus
       for (const key of unique) {
         const r = await verifyRhKey(key, region)
         if (r.ok) {
-          out.push({ key: maskKey(key), ok: true, message: `${apiTypeLabel(r.apiType)} · RH 币 ${fmtNum(r.status.remainCoins)} · 钱包 ${fmtNum(r.status.remainMoney)} ${r.status.currency}` })
-          if (!existing.has(key)) {
-            verified.push({
-              key,
-              label: label.trim() || defaultLabel,
-              region,
-              apiType: r.apiType,
-              verifiedAt: Date.now(),
-            })
-          } else {
-            const old = cur.keys.find((k) => k.key === key)
-            if (old) { old.apiType = r.apiType; old.verifiedAt = Date.now() }
-          }
-          if (r.status.remainCoins != null) {
-            cur.lastStatus = { ...r.status, key, checkedAt: Date.now() }
-          }
+          out.push({
+            key: maskKey(key),
+            ok: true,
+            message: `${apiTypeLabel(r.apiType)} · RH 币 ${fmtNum(r.status.remainCoins)} · 钱包 ${fmtNum(r.status.remainMoney)} ${r.status.currency}`,
+          })
+          verified.push({
+            key,
+            label: defaultLabel,
+            region,
+            apiType: r.apiType,
+            verifiedAt: Date.now(),
+          })
+          lastStatus = { ...r.status, key, checkedAt: Date.now() }
         } else {
           out.push({ key: maskKey(key), ok: false, message: r.error })
         }
       }
       setResults(out)
-      const keys = [...cur.keys, ...verified]
-      if (keys.length) {
-        // 优先选用企业级-共享 Key 作为当前余额展示主体
-        const preferred = keys.find((k) => k.apiType === "SHARED" && k.region === region)
-          || verified[0]
-          || cur.keys.find((k) => k.key === cur.activeKey)
-          || keys[0]
-        commit({ ...cur, keys, activeKey: preferred.key })
+      if (verified.length) {
+        const existing = cur.keys.filter((k) => k.region !== region)
+        const keys = [...existing, ...verified]
+        // 优先选用企业级-共享 Key 作为当前账号主体
+        const preferred = verified.find((k) => k.apiType === "SHARED") || verified[0]
+        commit({ ...cur, keys, activeKey: preferred.key, lastStatus })
+        if (clearInput) { setInput("") }
+        setNotice(`已绑定 RunningHub 账号：${maskKey(preferred.key)}`)
       }
-      if (clearInput && verified.length) { setInput(""); setLabel("") }
-      const list = await fetchRhKeyList(unique[0], region)
-      setKeyCount(list.length || null)
     } finally {
       setBusy(false)
     }
@@ -166,10 +167,10 @@ export function RhAccountCard() {
       .filter((s) => s.length >= 16)
     const unique = Array.from(new Set(lines))
     if (!unique.length) {
-      setResults([{ key: "", ok: false, message: "请粘贴至少一把完整的 RunningHub API Key（32 位）" }])
+      setResults([{ key: "", ok: false, message: "请粘贴一把完整的 RunningHub API Key（32 位）" }])
       return
     }
-    await verifyAndBind(unique, "我的 RH Key", true)
+    await verifyAndBind(unique, "我的 RH 账号", true)
   }
 
   const handleImportFromSettings = async () => {
@@ -185,17 +186,14 @@ export function RhAccountCard() {
     await verifyAndBind(unique, "从 API 设置导入", false)
   }
 
-  const handleRemove = (key: string) => {
-    const cur = loadRhAccountStore()
-    const keys = cur.keys.filter((k) => k.key !== key)
-    const next: RhAccountStore = {
-      ...cur,
-      keys,
-      activeKey: cur.activeKey === key ? (keys[0]?.key || "") : cur.activeKey,
-      lastStatus: cur.lastStatus?.key === key ? null : cur.lastStatus,
-    }
-    commit(next, keys.length > 0)
+  const handleUnbind = () => {
+    commit({ ...loadRhAccountStore(), keys: [], activeKey: "", lastStatus: null }, false)
+    setNotice("已解绑 RunningHub 账号")
   }
+
+  const concurrency = status?.queue?.concurrentLimit || 0
+  const running = Math.max(status?.queue?.runningCount || 0, status?.currentTaskCounts || 0)
+  const nearLimit = concurrency > 0 && running >= concurrency * 0.8
 
   return (
     <>
@@ -208,8 +206,19 @@ export function RhAccountCard() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-[15px] font-semibold text-foreground">RunningHub 账号</h2>
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-2 py-[1px] text-[10px] font-medium",
+                    activeKey
+                      ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : "border border-[#E5E4DC] bg-[#F6F5F2] text-muted-foreground",
+                  )}
+                >
+                  <span className={cn("h-1.5 w-1.5 rounded-full", activeKey ? "bg-emerald-500" : "bg-[#C4C9D2]")} />
+                  {activeKey ? "已授权" : "未授权"}
+                </span>
                 <span className="rounded-full border border-[#E8D9BC] bg-[#FBF6EC] px-2 py-[1px] text-[10px] font-medium text-[#8A6B33]">
-                  国内站
+                  {activeKey?.region === "intl" ? "国际站" : "国内站"}
                 </span>
                 {activeKey && (
                   <span className="rounded-full bg-[#F8F2E5] px-2 py-[1px] text-[10px] font-medium text-[#8A6B33]">
@@ -219,30 +228,51 @@ export function RhAccountCard() {
               </div>
               <p className="mt-1 text-[11.5px] text-muted-foreground">
                 {activeKey
-                  ? `已绑定 ${maskKey(activeKey.key)}${status ? ` · 余额更新于 ${fmtTime(status.checkedAt)}` : ""}`
-                  : "绑定自己的 RH 账号，自动识别可用密钥并实时查看余额"}
+                  ? `${accountName(activeKey)}${status ? ` · 余额更新于 ${fmtTime(status.checkedAt)}` : ""}`
+                  : "部署只需填一把 RH API Key 即可绑定账号、自动同步 API 设置并查看余额"}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {activeKey && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void refreshStatus(activeKey)}
+                  disabled={refreshing}
+                  className="flex h-8 items-center gap-1.5 rounded-lg border border-[#E3E7EE] bg-white px-2.5 text-[12px] text-foreground/80 transition-colors hover:border-[#C79A4B] hover:text-[#8A6B33] disabled:opacity-50"
+                >
+                  <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} /> 刷新余额
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setResults([]); setNotice(null); setDialogOpen(true) }}
+                  className="flex h-8 items-center gap-1.5 rounded-lg border border-[#E3E7EE] bg-white px-2.5 text-[12px] text-foreground/80 transition-colors hover:border-[#C79A4B] hover:text-[#8A6B33]"
+                >
+                  <Settings2 className="h-3.5 w-3.5" /> 切换账号
+                </button>
+              </>
+            )}
+            {activeKey ? (
               <button
                 type="button"
-                onClick={() => void refreshStatus(activeKey)}
+                onClick={() => void refreshStatus(activeKey, false)}
                 disabled={refreshing}
-                className="flex h-8 items-center gap-1.5 rounded-lg border border-[#E3E7EE] bg-white px-2.5 text-[12px] text-foreground/80 transition-colors hover:border-[#C79A4B] hover:text-[#8A6B33] disabled:opacity-50"
+                className="flex h-8 items-center gap-1.5 rounded-lg bg-[#B98A3E] px-3 text-[12px] font-medium text-white transition-colors hover:bg-[#A6792F] disabled:opacity-50"
               >
-                <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} /> 刷新余额
+                {refreshing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
+                重新授权当前账号
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => { setResults([]); setNotice(null); setDialogOpen(true) }}
+                className="flex h-8 items-center gap-1.5 rounded-lg bg-[#B98A3E] px-3 text-[12px] font-medium text-white transition-colors hover:bg-[#A6792F]"
+              >
+                <KeyRound className="h-3.5 w-3.5" /> 绑定 RH 账号
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => { setResults([]); setNotice(null); setDialogOpen(true) }}
-              className="flex h-8 items-center gap-1.5 rounded-lg bg-[#B98A3E] px-3 text-[12px] font-medium text-white transition-colors hover:bg-[#A6792F]"
-            >
-              <Settings2 className="h-3.5 w-3.5" /> {activeKey ? "管理绑定" : "绑定 RH 账号"}
-            </button>
           </div>
         </div>
 
@@ -271,14 +301,23 @@ export function RhAccountCard() {
                 <div className="mt-1 text-[17px] font-semibold tabular-nums text-foreground">{fmtNum(status?.remainPoint)}</div>
               </div>
               <div className="rounded-xl border border-[#EFE6D4] bg-white/90 px-3.5 py-2.5">
-                <div className="text-[10.5px] text-muted-foreground">运行中任务</div>
+                <div className="text-[10.5px] text-muted-foreground">运行中任务（账号共享）</div>
                 <div className="mt-1 text-[17px] font-semibold tabular-nums text-foreground">
                   {fmtNum(status?.currentTaskCounts)}
-                  {status?.queue?.concurrentLimit != null && (
-                    <span className="ml-1 text-[11px] font-normal text-muted-foreground">/ 并发 {status.queue.concurrentLimit}</span>
+                  {concurrency > 0 && (
+                    <span className="ml-1 text-[11px] font-normal text-muted-foreground">/ 并发 {concurrency}</span>
                   )}
                 </div>
               </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-[#EFE6D4] bg-[#FCF9F2] px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+              <Users className="h-3.5 w-3.5 shrink-0 text-[#B98A3E]" />
+              <span>
+                支持团队多人绑定同一个 RH 账号：各台电脑填同一把「企业级-共享」Key 即可，余额与并发按账号共享
+                （{concurrency > 0 ? `当前并发上限 ${concurrency}` : "企业级-共享并发 100"}），一般不会因并发不足而受影响。
+              </span>
+              {nearLimit && <span className="ml-auto font-medium text-[#B45309]">并发接近上限，新任务可能排队</span>}
             </div>
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
@@ -299,6 +338,9 @@ export function RhAccountCard() {
                 >
                   立即同步 API 设置
                 </button>
+                <button type="button" onClick={handleUnbind} className="text-muted-foreground hover:text-destructive hover:underline">
+                  解绑账号
+                </button>
                 <a href={RH_KEYS_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-[#8A6B33] hover:underline">
                   RH 控制台 <ExternalLink className="h-3 w-3" />
                 </a>
@@ -309,7 +351,7 @@ export function RhAccountCard() {
         ) : (
           <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#E3D3B3] bg-[#FCF9F2] px-3.5 py-2.5 text-[11.5px] text-muted-foreground">
             <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#B98A3E]" />
-            <span>粘贴你在 RunningHub 创建的 API Key，工作台会自动识别 Key 类型、填入 API 设置，并显示 RH 币 / 钱包 / 积分余额。</span>
+            <span>粘贴一把 RunningHub API Key 即可绑定账号，工作台会自动识别 Key 类型、填入 API 设置，并显示 RH 币 / 钱包 / 积分余额。</span>
             {notice && <span className="text-destructive">{notice}</span>}
           </div>
         )}
@@ -318,7 +360,7 @@ export function RhAccountCard() {
       <WorkbenchDialog
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
-        title="绑定 RunningHub 账号"
+        title={activeKey ? "切换 RunningHub 账号" : "绑定 RunningHub 账号"}
         icon={<KeyRound className="h-4 w-4" />}
         size="md"
         footer={
@@ -331,7 +373,7 @@ export function RhAccountCard() {
             >
               从「API 设置」导入已填密钥
             </button>
-            <button type="button" onClick={() => setDialogOpen(false)} className={WB_BTN_SECONDARY}>关闭</button>
+            <button type="button" onClick={() => setDialogOpen(false)} className={WB_BTN_SECONDARY}>取消</button>
             <button type="button" onClick={() => void handleBind()} disabled={busy} className={WB_BTN_PRIMARY}>
               {busy ? <Loader2 className="mr-1.5 inline h-3.5 w-3.5 animate-spin" /> : null}
               验证并绑定
@@ -340,10 +382,23 @@ export function RhAccountCard() {
         }
       >
         <div className="space-y-3.5">
-          <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-            RunningHub 暂未提供第三方扫码授权，请粘贴自己在 RH 控制台创建的 API Key（支持一次粘贴多把、换行分隔）。
-            密钥仅保存在本机浏览器，用于校验账号与自动填入 API 设置。
-          </p>
+          <div className="rounded-lg border border-[#EFE6D4] bg-[#FCF9F2] px-3 py-2.5 text-[11.5px] leading-relaxed text-muted-foreground">
+            <p className="font-medium text-foreground">部署只需填一把 RunningHub API Key</p>
+            <p className="mt-1">
+              1. 打开 RH 控制台创建并复制「企业级-共享」API Key；
+              2. 粘贴到下方并点击「验证并绑定」；
+              3. 工作台会自动识别 Key 类型、同步到「API 设置」，并显示账号的 RH 币 / 钱包 / 积分余额。
+            </p>
+            <p className="mt-1">
+              团队多人可绑定同一个 RH 账号，各台电脑填同一把共享 Key 即可，并发上限 100、余额按账号共享。
+            </p>
+          </div>
+
+          {activeKey && (
+            <p className="text-[11.5px] text-muted-foreground">
+              当前已绑定：<span className="font-mono text-foreground">{maskKey(activeKey.key)}</span>（{apiTypeLabel(activeKey.apiType)}），绑定新 Key 后将替换当前账号。
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[11px] text-muted-foreground">站点</span>
@@ -363,7 +418,7 @@ export function RhAccountCard() {
               </button>
             ))}
             <a
-              href={region === "cn" ? RH_KEYS_URL : "https://www.runninghub.ai/"}
+              href={region === "cn" ? RH_SHARED_KEYS_URL : "https://www.runninghub.ai/"}
               target="_blank"
               rel="noreferrer"
               className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium text-[#8A6B33] hover:underline"
@@ -373,24 +428,14 @@ export function RhAccountCard() {
           </div>
 
           <label className="block">
-            <span className="mb-1 block text-[11px] text-muted-foreground">API Key（每行一把）</span>
+            <span className="mb-1 block text-[11px] text-muted-foreground">RunningHub API Key</span>
             <textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
               rows={3}
               spellCheck={false}
-              placeholder="粘贴 32 位 RunningHub API Key，多个 Key 用换行分隔"
+              placeholder="粘贴 32 位 RunningHub「企业级-共享」API Key"
               className="w-full resize-none rounded-lg border border-[#E5E4DC] bg-white px-3 py-2 font-mono text-[12px] text-foreground outline-none placeholder:font-sans placeholder:text-muted-foreground/60 focus:border-[#C79A4B] dark:border-border dark:bg-muted"
-            />
-          </label>
-
-          <label className="block">
-            <span className="mb-1 block text-[11px] text-muted-foreground">备注名（可选）</span>
-            <input
-              value={label}
-              onChange={(e) => setLabel(e.target.value.slice(0, 20))}
-              placeholder="例如：我的主账号 / 团队共享 Key"
-              className="h-9 w-full rounded-lg border border-[#E5E4DC] bg-white px-2.5 text-[12px] text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-[#C79A4B] dark:border-border dark:bg-muted"
             />
           </label>
 
@@ -404,58 +449,6 @@ export function RhAccountCard() {
                   </span>
                 </div>
               ))}
-              {keyCount != null && (
-                <p className="pt-1 text-[10.5px] text-muted-foreground">
-                  控制台当前可见 {keyCount} 把 Key（官方列表仅返回脱敏值，完整 Key 需在此粘贴后才能填入 API 设置）。
-                </p>
-              )}
-            </div>
-          )}
-
-          {store.keys.length > 0 && (
-            <div className="border-t border-[#F0EFE9] pt-3">
-              <div className="mb-2 text-[11px] font-medium text-foreground">已绑定的 Key（{store.keys.length}）</div>
-              <div className="space-y-1.5">
-                {store.keys.map((k) => (
-                  <div key={k.key} className="flex items-center gap-2 rounded-lg border border-[#F0EFE9] bg-white px-2.5 py-2 text-[11.5px]">
-                    <button
-                      type="button"
-                      onClick={() => { const next = { ...loadRhAccountStore(), activeKey: k.key }; commit(next, false); void refreshStatus(k) }}
-                      className={cn(
-                        "h-5 w-5 shrink-0 rounded-full border flex items-center justify-center",
-                        k.key === activeKey?.key ? "border-[#B98A3E] bg-[#F3E5C4]" : "border-[#D8D6CE]",
-                      )}
-                      title="设为当前余额展示的 Key"
-                    >
-                      {k.key === activeKey?.key && <span className="h-2 w-2 rounded-full bg-[#B98A3E]" />}
-                    </button>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono text-foreground">{maskKey(k.key)}</span>
-                        <span className="rounded bg-[#F8F2E5] px-1.5 py-[1px] text-[10px] text-[#8A6B33]">{apiTypeLabel(k.apiType)}</span>
-                        <span className="rounded bg-[#F3F4F6] px-1.5 py-[1px] text-[10px] text-muted-foreground">{k.region === "cn" ? "国内站" : "国际站"}</span>
-                      </div>
-                      <div className="mt-0.5 text-[10px] text-muted-foreground">{k.label || "RH Key"} · 验证于 {fmtTime(k.verifiedAt)}</div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void refreshStatus(k)}
-                      title="刷新这把 Key 的余额"
-                      className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted/70 hover:text-foreground"
-                    >
-                      <RefreshCw className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleRemove(k.key)}
-                      title="解绑"
-                      className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
-                ))}
-              </div>
             </div>
           )}
         </div>

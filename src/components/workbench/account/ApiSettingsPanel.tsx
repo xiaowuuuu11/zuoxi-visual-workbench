@@ -367,7 +367,7 @@ export function ApiSettingsPanel() {
       </div>
 
       <p className="px-1 text-[11px] leading-relaxed text-muted-foreground">
-        提示：也可以在「账号管理 → RunningHub 账号」绑定自己的 RH Key，工作台会自动识别密钥类型并填入对应字段。国内站三类 Key 分工不同（RH 币 / 钱包 / 企业级-共享），模型 API 仅支持企业级-共享 Key。
+        提示：也可以在「账号管理 → RunningHub 账号」绑定自己的 RH Key，工作台会自动识别密钥类型并填入对应字段。国内站三类 Key 分工不同（RH 币 / 钱包 / 企业级-共享），模型 API 仅支持企业级-共享 Key。团队多人本地部署时可共用同一个 RH 账号：各台电脑填入同一把企业级-共享 Key，余额与并发上限按账号共享（并发 100）。
       </p>
     </div>
   )

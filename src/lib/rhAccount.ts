@@ -5,6 +5,9 @@
  * 采用用户自己的 API Key 作为凭证：通过官方 POST /uc/openapi/accountStatus 校验，
  * 读取真实 RH 币余额 / 钱包余额 / 积分 / Key 类型，再按类型把最合适的 Key
  * 自动填入 API 设置（rhStore）。所有凭证只保存在本机 localStorage。
+ *
+ * 支持团队多人本地部署绑定同一个 RH 账号 / 同一把企业级-共享 Key：
+ * 不做设备独占或唯一性校验，余额与并发上限按 RH 账号共享（企业级-共享并发 100）。
  */
 
 import { loadRhConfig, saveRhConfig, type RhRegion } from "./rhStore"
